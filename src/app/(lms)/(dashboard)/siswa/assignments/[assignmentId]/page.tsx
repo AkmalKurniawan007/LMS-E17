@@ -10,6 +10,8 @@ import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
 import { logAction } from "@/utils/logger-actions"
 import { submitBnspTask } from "../bnsp-actions"
+import { getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
+import { isEnrollmentTier, hasCapability } from '@/lib/access-tier'
 
 export default function AssignmentSubmissionPage() {
   const params = useParams()
@@ -37,7 +39,7 @@ export default function AssignmentSubmissionPage() {
     // 1. Fetch Task Details
     const { data: task, error: taskError } = await supabase
       .from('tasks')
-      .select('*, sessions(title)')
+      .select('*, sessions(title,batch_id)')
       .eq('id', assignmentId)
       .single()
 
@@ -45,6 +47,10 @@ export default function AssignmentSubmissionPage() {
       toast.error("Gagal memuat tugas.")
       setIsLoading(false)
       return
+    }
+    const authority = await getOwnedClassEnrollment(task.sessions?.batch_id)
+    if (authority.error || authority.data?.user_id !== userData.user.id || !isEnrollmentTier(authority.data?.tier) || (task.is_bnsp && !hasCapability(authority.data.tier,'bnsp_exam'))) {
+      setTaskData(null);setIsLoading(false);return
     }
     setTaskData(task)
     setSessionTitle(task.sessions?.title || "")
@@ -74,6 +80,10 @@ export default function AssignmentSubmissionPage() {
     if (!userData.user) return
 
     const userId = userData.user.id
+    const authority = await getOwnedClassEnrollment(taskData?.sessions?.batch_id)
+    if (authority.error || authority.data?.user_id !== userId || !isEnrollmentTier(authority.data?.tier) || (taskData.is_bnsp && !hasCapability(authority.data.tier,'bnsp_exam'))) {
+      setIsSubmitting(false);return toast.error('Hak tugas pada batch ini tidak tersedia.')
+    }
     let publicUrl = null
 
     try {

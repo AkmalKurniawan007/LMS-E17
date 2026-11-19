@@ -28,10 +28,13 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
   const supabase = await createClient();
   const { isLoggedIn, userId, purchasedProgramId, role, hasLmsAccess } = await getMarketingSession();
   
-  // 1. Fetch Program Data
+  // 1. Fetch Program Data (safe column projection)
   const { data: program, error: programError } = await supabase
     .from('marketing_programs')
-    .select('*, curriculum: marketing_program_curriculum(*)')
+    .select(`
+      id, slug, name, short_name, description, is_active, lms_program_id, rating, students_count, modules_count, sessions_count, thumbnail_text,
+      curriculum: marketing_program_curriculum(id, program_id, title, description, duration, preview_video_url, sort_order, access_tiers, program_session_id)
+    `)
     .eq('slug', resolvedParams.slug)
     .single();
 
@@ -55,7 +58,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
   
   // Calculate total sessions and duration
   let totalSeconds = 0;
-  outline.forEach((mat: MarketingCurriculumItem) => {
+  outline.forEach((mat: { duration?: string | null }) => {
     if (mat.duration) {
       const parts = mat.duration.split(':');
       if (parts.length === 2) {
@@ -74,9 +77,9 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
     totalDurationFormatted = hours > 0 ? `${hours} jam ${mins} menit` : `${mins} menit`;
   }
 
-  const descriptionParagraphs = program.full_description 
-    ? program.full_description.split('\n\n').filter((p: string) => p.trim().length > 0)
-    : [];
+  const descriptionParagraphs = (program as any).full_description 
+    ? (program as any).full_description.split('\n\n').filter((p: string) => p.trim().length > 0)
+    : (program.description ? program.description.split('\n\n').filter((p: string) => p.trim().length > 0) : []);
 
   // 4. Periksa kepemilikan akses spesifik untuk program ini
   const hasPurchased = isLoggedIn && userId 

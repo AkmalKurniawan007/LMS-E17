@@ -2,18 +2,20 @@ import { createClient } from "@/utils/supabase/server"
 import { redirect } from "next/navigation"
 import SiswaDashboardClient from "./client"
 import { syncUserRoleIfEnrolled } from "@/lib/auth.server"
+import { Tier, isEnrollmentTier, TIER_RANK } from "@/lib/access-tier"
+import { getOwnedClassEnrollments } from '@/lib/enrollment-authority-actions'
 
 export const revalidate = 0;
 
 export default async function SiswaDashboardPage() {
   const supabase = await createClient()
-  const { data: userData } = await supabase.auth.getUser()
-  if (!userData.user) {
+  const { data: authData, error: authError } = await supabase.auth.getUser()
+  if (authError || !authData?.user) {
     redirect("/pembeli/login")
   }
 
-  const userId = userData.user.id
-  // Pastikan role tersinkronisasi jika user sudah memiliki enrollment aktif
+  const userId = authData.user.id
+  // Pastikan role tersinkronisasi jika user memiliki enrollment aktif yang sah
   await syncUserRoleIfEnrolled(userId)
 
   let initialData: any = {
@@ -24,7 +26,8 @@ export default async function SiswaDashboardPage() {
     latestAnnouncement: null,
     videoAccesses: [],
     hasPendingOrder: false,
-    pendingOrderData: null
+    pendingOrderData: null,
+    isPendingVerification: false,
   }
 
   // Fetch Latest Announcement
@@ -41,7 +44,9 @@ export default async function SiswaDashboardPage() {
   }
 
   // 1. Get Enrollments & Active Bootcamp
-  let { data: enrollments, error: enrollError } = await supabase
+  // Kueri enrollment aktif dengan tier kanonikal.
+  // Jika terjadi query error, fail-closed (jangan jalankan fallback tanpa tier yang memberikan hak sembarangan).
+  const { data: rawEnrollments, error: enrollError } = await supabase
     .from('enrollments')
     .select(`
       id,
@@ -57,36 +62,41 @@ export default async function SiswaDashboardPage() {
     .eq('user_id', userId)
     .eq('status', 'aktif')
 
-  if (enrollError && (enrollError as any).code === '42703') {
-    const fallbackRes = await supabase
-      .from('enrollments')
-      .select(`
-        id,
-        status,
-        batch_id,
-        batches (
-          id,
-          name,
-          batch_mentors ( users ( full_name ) )
-        )
-      `)
-      .eq('user_id', userId)
-      .eq('status', 'aktif')
-    enrollments = fallbackRes.data as any
+  if (enrollError) {
+    console.error('[siswa/page] Error fetching enrollments (fail closed):', enrollError)
   }
 
-  if (!enrollments || enrollments.length === 0) {
-    // Cek apakah user punya akses video (tier junior/expert)
-    const { data: videoData } = await supabase
+  const currentEnrollments = await getOwnedClassEnrollments()
+  const validEnrollments = (!enrollError && !currentEnrollments.error && rawEnrollments)
+    ? rawEnrollments.map((en: any)=>({...en,tier:currentEnrollments.data.find(e=>e.id===en.id && e.batch_id===en.batch_id)?.tier ?? null})).filter((en: any) => isEnrollmentTier(en.tier))
+    : []
+
+  const hasNullEnrollmentsOnly = (!enrollError && rawEnrollments && rawEnrollments.length > 0) && validEnrollments.length === 0
+
+  if (validEnrollments.length === 0) {
+    // Tidak ada enrollment aktif dengan tier valid.
+    // Cek apakah user memiliki akses video aktif dan belum kedaluwarsa
+    const { data: videoData, error: vaError } = await supabase
       .from('video_access')
       .select('*')
       .eq('user_id', userId)
       .eq('is_active', true)
 
-    if (videoData && videoData.length > 0) {
-      initialData.videoAccesses = videoData
+    const validVideos = (!vaError && videoData)
+      ? videoData.filter((va: any) => {
+          if (!va.expires_at) return true
+          const expDate = new Date(va.expires_at)
+          return expDate.toString() !== 'Invalid Date' && expDate > new Date()
+        })
+      : []
+
+    if (validVideos.length > 0) {
+      initialData.videoAccesses = validVideos
       initialData.tier = 'junior'
       initialData.enrollmentStatus = 'Aktif'
+    } else if (hasNullEnrollmentsOnly) {
+      // User memiliki enrollment aktif tetapi tier bernilai NULL (menunggu verifikasi admin)
+      initialData.isPendingVerification = true
     } else {
       // Cek apakah ada order pending (sudah beli tapi belum dikonfirmasi)
       const { data: pendingOrders } = await supabase
@@ -106,22 +116,20 @@ export default async function SiswaDashboardPage() {
       }
     }
   } else {
-    let resolvedTier = enrollments[0].tier
-    if (!resolvedTier) {
-      const { data: va } = await supabase
-        .from('video_access')
-        .select('tier')
-        .eq('user_id', userId)
-        .eq('is_active', true)
-        .limit(1)
-        .maybeSingle()
-      resolvedTier = va?.tier || 'expert'
-    }
-    initialData.tier = resolvedTier
-    initialData.enrollmentStatus = enrollments[0].status || 'Aktif'
+    // Siswa memiliki satu atau lebih enrollment aktif terverifikasi.
+    // Pilih secara deterministik enrollment dengan tier rank tertinggi untuk tampilan dashboard tunggal
+    validEnrollments.sort((a: any, b: any) => {
+      const rankA = TIER_RANK[a.tier as Tier] ?? 0
+      const rankB = TIER_RANK[b.tier as Tier] ?? 0
+      return rankB - rankA
+    })
 
-    // Just pick the first active batch for dashboard
-    const currentBatch = enrollments[0].batches as any
+    const chosenEnrollment = validEnrollments[0]
+    const resolvedTier = chosenEnrollment.tier as Tier
+    initialData.tier = resolvedTier
+    initialData.enrollmentStatus = chosenEnrollment.status || 'Aktif'
+
+    const currentBatch = chosenEnrollment.batches as any
     const batchId = currentBatch?.id
     const mentorName = currentBatch?.batch_mentors?.[0]?.users?.full_name || "Tidak ada Mentor"
 
@@ -133,201 +141,199 @@ export default async function SiswaDashboardPage() {
         .eq('batch_id', batchId)
         .order('order_number', { ascending: true })
 
-    if (sessions) {
-      // Calculate Progress
-      const totalSessions = sessions.length
-      const completedSessions = sessions.filter((s: any) => s.status === 'completed').length
-      const progressPercentage = totalSessions > 0 ? Math.round((completedSessions / totalSessions) * 100) : 0
+      if (sessions) {
+        // Calculate Progress
+        const totalSessions = sessions.length
+        const completedSessions = sessions.filter((s: any) => s.status === 'completed').length
+        const progressPercentage = totalSessions > 0 ? Math.round((completedSessions / totalSessions) * 100) : 0
 
-      // Determine Jadwal Hari Ini (Today's Schedule)
-      const d = new Date()
-      // Note: we can't rely on local timezone in server as much, but we'll use simple Date matching
-      const localTodayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      
-      const upcomingSession = sessions.find((s: any) => {
-        if (!s.scheduled_at) return false
-        const sessDateStr = s.scheduled_at.substring(0, 10)
-        return sessDateStr === localTodayStr
-      })
-      
-      let formattedNextSession = null
-      if (upcomingSession) {
-        const dateObj = new Date(upcomingSession.scheduled_at)
-        formattedNextSession = {
-          id: upcomingSession.id,
-          title: upcomingSession.title,
-          date: dateObj.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
-          mode: upcomingSession.session_type === 'online' ? 'Online' : 'Offline',
-          link: "Menunggu link...", 
-          passcode: "Menunggu..."
-        }
-      }
-
-      // Generate Calendar Events
-      const eventsMap: Record<string, any[]> = {}
-      sessions.forEach((s: any) => {
-        if (!s.scheduled_at) return
-        const dateObj = new Date(s.scheduled_at)
-        const dateStr = s.scheduled_at.substring(0, 10)
-        const timeStr = dateObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+        // Determine Jadwal Hari Ini (Today's Schedule)
+        const d = new Date()
+        const localTodayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
         
-        if (!eventsMap[dateStr]) eventsMap[dateStr] = []
-        eventsMap[dateStr].push({
-          id: s.id,
-          title: `[${(s.batches as any)?.name || 'Batch'}] ${s.title}`,
-          time: timeStr,
-          type: s.session_type,
-          metadata: { batch: (s.batches as any)?.name }
+        const upcomingSession = sessions.find((s: any) => {
+          if (!s.scheduled_at) return false
+          const sessDateStr = s.scheduled_at.substring(0, 10)
+          return sessDateStr === localTodayStr
         })
-      })
-      
-      initialData.calendarEvents = Object.keys(eventsMap).map(date => ({ date, items: eventsMap[date] }))
-      initialData.nextSession = formattedNextSession
-
-      // Fetch Attendance
-      const { data: attendances, error: mainAttError } = await supabase
-        .from('attendances')
-        .select('id, session_id')
-        .eq('user_id', userId)
-        .in('session_id', sessions.map((s: any) => s.id))
-
-      if (mainAttError) {
-        console.error('[siswa/page] Error fetching attendances for activeBootcamp:', mainAttError)
-      }
         
-      const attendedCount = attendances?.length || 0
-      const passedSessionsCount = completedSessions > 0 ? completedSessions : 1
-      const attPercentage = Math.round((attendedCount / passedSessionsCount) * 100)
-      
-      initialData.activeBootcamp = {
-         id: currentBatch.id,
-         name: currentBatch.name,
-         batch: "Batch Saat Ini",
-         mentor: mentorName,
-         progress: { completed: completedSessions, total: totalSessions, percentage: progressPercentage > 100 ? 100 : progressPercentage },
-         attendance: { percentage: attPercentage > 100 ? 100 : attPercentage, isEligible: attPercentage >= 80 }
-      }
-    }
+        let formattedNextSession = null
+        if (upcomingSession) {
+          const dateObj = new Date(upcomingSession.scheduled_at)
+          formattedNextSession = {
+            id: upcomingSession.id,
+            title: upcomingSession.title,
+            date: dateObj.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+            mode: upcomingSession.session_type === 'online' ? 'Online' : 'Offline',
+            link: "Menunggu link...", 
+            passcode: "Menunggu..."
+          }
+        }
 
-    // 3. Fetch Pending Tasks
-    if (sessions && sessions.length > 0) {
-      const sessionIds = sessions.map((s: any) => s.id)
-      
-      const { data: tasks, error: tasksError } = await supabase
-        .from('tasks')
-        .select('id, title, deadline, sessions(title)')
-        .in('session_id', sessionIds)
+        // Generate Calendar Events
+        const eventsMap: Record<string, any[]> = {}
+        sessions.forEach((s: any) => {
+          if (!s.scheduled_at) return
+          const dateObj = new Date(s.scheduled_at)
+          const dateStr = s.scheduled_at.substring(0, 10)
+          const timeStr = dateObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+          
+          if (!eventsMap[dateStr]) eventsMap[dateStr] = []
+          eventsMap[dateStr].push({
+            id: s.id,
+            title: `[${(s.batches as any)?.name || 'Batch'}] ${s.title}`,
+            time: timeStr,
+            type: s.session_type,
+            metadata: { batch: (s.batches as any)?.name }
+          })
+        })
+        
+        initialData.calendarEvents = Object.keys(eventsMap).map(date => ({ date, items: eventsMap[date] }))
+        initialData.nextSession = formattedNextSession
 
-      if (tasksError) {
-        console.error('[siswa/page] Error fetching tasks:', tasksError)
-      }
-
-      const { data: submissions, error: subsError } = await supabase
-        .from('task_submissions')
-        .select('task_id')
-        .eq('user_id', userId)
-
-      if (subsError) {
-        console.error('[siswa/page] Error fetching task_submissions:', subsError)
-      }
-
-      if (tasks) {
-         const submittedTaskIds = new Set(submissions?.map(s => s.task_id) || [])
-         
-         const pending = tasks.filter(t => !submittedTaskIds.has(t.id)).map(t => ({
-           id: t.id,
-           title: t.title,
-           deadlineRaw: t.deadline,
-           deadline: t.deadline ? new Date(t.deadline).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : "Tidak ada",
-           status: "Belum Dikerjakan"
-         })).filter(t => !t.deadlineRaw || new Date() < new Date(t.deadlineRaw)) 
-         
-         initialData.pendingTasks = pending
-      }
-
-      // T10: Ringkasan Status untuk Kartu "Paket Saya" (TierStatusCard)
-      // 1. Kehadiran Live: hitung baris attendances milik siswa pada sesi online di batch
-      const onlineSessions = sessions.filter((s: any) => s.session_type === 'online')
-      const onlineSessionIds = onlineSessions.map((s: any) => s.id)
-
-      let onlineAttendedCount = 0
-      if (onlineSessionIds.length > 0) {
-        const { data: onlineAttendances, error: attError } = await supabase
+        // Fetch Attendance
+        const { data: attendances, error: mainAttError } = await supabase
           .from('attendances')
           .select('id, session_id')
           .eq('user_id', userId)
-          .in('session_id', onlineSessionIds)
+          .in('session_id', sessions.map((s: any) => s.id))
 
-        if (attError) {
-          console.error('[siswa/page] Error fetching attendances for tierSummary:', attError)
-        } else if (onlineAttendances) {
-          onlineAttendedCount = onlineAttendances.length
+        if (mainAttError) {
+          console.error('[siswa/page] Error fetching attendances for activeBootcamp:', mainAttError)
+        }
+          
+        const attendedCount = attendances?.length || 0
+        const passedSessionsCount = completedSessions > 0 ? completedSessions : 1
+        const attPercentage = Math.round((attendedCount / passedSessionsCount) * 100)
+        
+        initialData.activeBootcamp = {
+           id: currentBatch.id,
+           name: currentBatch.name,
+           batch: "Batch Saat Ini",
+           mentor: mentorName,
+           progress: { completed: completedSessions, total: totalSessions, percentage: progressPercentage > 100 ? 100 : progressPercentage },
+           attendance: { percentage: attPercentage > 100 ? 100 : attPercentage, isEligible: attPercentage >= 80 }
         }
       }
 
-      // 2. Materi Pembelajaran Selesai (material_progress vs materials)
-      let batchMaterialsCount = 0
-      let completedMaterialsCount = 0
-      const { data: batchMaterials, error: matError } = await supabase
-        .from('materials')
-        .select('id')
-        .in('session_id', sessionIds)
+      // 3. Fetch Pending Tasks
+      if (sessions && sessions.length > 0) {
+        const sessionIds = sessions.map((s: any) => s.id)
+        
+        const { data: tasks, error: tasksError } = await supabase
+          .from('tasks')
+          .select('id, title, deadline, sessions(title)')
+          .in('session_id', sessionIds)
 
-      if (matError) {
-        console.error('[siswa/page] Error fetching materials for tierSummary:', matError)
-      } else if (batchMaterials) {
-        batchMaterialsCount = batchMaterials.length
-        if (batchMaterialsCount > 0) {
-          const matIds = batchMaterials.map(m => m.id)
-          const { data: completedMats, error: matProgError } = await supabase
-            .from('material_progress')
-            .select('id')
+        if (tasksError) {
+          console.error('[siswa/page] Error fetching tasks:', tasksError)
+        }
+
+        const { data: submissions, error: subsError } = await supabase
+          .from('task_submissions')
+          .select('task_id')
+          .eq('user_id', userId)
+
+        if (subsError) {
+          console.error('[siswa/page] Error fetching task_submissions:', subsError)
+        }
+
+        if (tasks) {
+           const submittedTaskIds = new Set(submissions?.map(s => s.task_id) || [])
+           
+           const pending = tasks.filter(t => !submittedTaskIds.has(t.id)).map(t => ({
+             id: t.id,
+             title: t.title,
+             deadlineRaw: t.deadline,
+             deadline: t.deadline ? new Date(t.deadline).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : "Tidak ada",
+             status: "Belum Dikerjakan"
+           })).filter(t => !t.deadlineRaw || new Date() < new Date(t.deadlineRaw)) 
+           
+           initialData.pendingTasks = pending
+        }
+
+        // T10: Ringkasan Status untuk Kartu "Paket Saya" (TierStatusCard)
+        // 1. Kehadiran Live: hitung baris attendances milik siswa pada sesi online di batch
+        const onlineSessions = sessions.filter((s: any) => s.session_type === 'online')
+        const onlineSessionIds = onlineSessions.map((s: any) => s.id)
+
+        let onlineAttendedCount = 0
+        if (onlineSessionIds.length > 0) {
+          const { data: onlineAttendances, error: attError } = await supabase
+            .from('attendances')
+            .select('id, session_id')
             .eq('user_id', userId)
-            .eq('is_completed', true)
-            .in('material_id', matIds)
+            .in('session_id', onlineSessionIds)
 
-          if (matProgError) {
-            console.error('[siswa/page] Error fetching material_progress for tierSummary:', matProgError)
-          } else if (completedMats) {
-            completedMaterialsCount = completedMats.length
+          if (attError) {
+            console.error('[siswa/page] Error fetching attendances for tierSummary:', attError)
+          } else if (onlineAttendances) {
+            onlineAttendedCount = onlineAttendances.length
           }
         }
-      }
 
-      // 3. Status BNSP (bnsp_progress, hanya jika tier granted: 'complete' atau 'bootcamp')
-      let bnspSummary = undefined
-      const currentTier = enrollments[0].tier || 'bootcamp'
-      if (currentTier === 'complete' || currentTier === 'bootcamp') {
-        const { data: bnspProg, error: bnspError } = await supabase
-          .from('bnsp_progress')
-          .select('theory_status, theory_score, portfolio_status, assessor_status')
-          .eq('enrollment_id', enrollments[0].id)
-          .maybeSingle()
+        // 2. Materi Pembelajaran Selesai (material_progress vs materials)
+        let batchMaterialsCount = 0
+        let completedMaterialsCount = 0
+        const { data: batchMaterials, error: matError } = await supabase
+          .from('materials')
+          .select('id')
+          .in('session_id', sessionIds)
 
-        if (bnspError) {
-          console.error('[siswa/page] Error fetching bnsp_progress for tierSummary:', bnspError)
-        } else if (bnspProg) {
-          bnspSummary = {
-            theoryStatus: bnspProg.theory_status || 'not_started',
-            theoryScore: bnspProg.theory_score ?? null,
-            portfolioStatus: bnspProg.portfolio_status || 'not_submitted',
-            assessorStatus: bnspProg.assessor_status || 'pending',
+        if (matError) {
+          console.error('[siswa/page] Error fetching materials for tierSummary:', matError)
+        } else if (batchMaterials) {
+          batchMaterialsCount = batchMaterials.length
+          if (batchMaterialsCount > 0) {
+            const matIds = batchMaterials.map(m => m.id)
+            const { data: completedMats, error: matProgError } = await supabase
+              .from('material_progress')
+              .select('id')
+              .eq('user_id', userId)
+              .eq('is_completed', true)
+              .in('material_id', matIds)
+
+            if (matProgError) {
+              console.error('[siswa/page] Error fetching material_progress for tierSummary:', matProgError)
+            } else if (completedMats) {
+              completedMaterialsCount = completedMats.length
+            }
           }
         }
-      }
 
-      initialData.tierSummary = {
-        liveAttendance: {
-          attended: onlineAttendedCount,
-          total: onlineSessions.length,
-        },
-        materials: {
-          completed: completedMaterialsCount,
-          total: batchMaterialsCount,
-        },
-        bnsp: bnspSummary,
+        // 3. Status BNSP (bnsp_progress, HANYA jika tier kanonikal 'complete' atau 'bootcamp')
+        let bnspSummary = undefined
+        if (resolvedTier === 'complete' || resolvedTier === 'bootcamp') {
+          const { data: bnspProg, error: bnspError } = await supabase
+            .from('bnsp_progress')
+            .select('theory_status, theory_score, portfolio_status, assessor_status')
+            .eq('enrollment_id', chosenEnrollment.id)
+            .maybeSingle()
+
+          if (bnspError) {
+            console.error('[siswa/page] Error fetching bnsp_progress for tierSummary:', bnspError)
+          } else if (bnspProg) {
+            bnspSummary = {
+              theoryStatus: bnspProg.theory_status || 'not_started',
+              theoryScore: bnspProg.theory_score ?? null,
+              portfolioStatus: bnspProg.portfolio_status || 'not_submitted',
+              assessorStatus: bnspProg.assessor_status || 'pending',
+            }
+          }
+        }
+
+        initialData.tierSummary = {
+          liveAttendance: {
+            attended: onlineAttendedCount,
+            total: onlineSessions.length,
+          },
+          materials: {
+            completed: completedMaterialsCount,
+            total: batchMaterialsCount,
+          },
+          bnsp: bnspSummary,
+        }
       }
-    }
     }
   }
 

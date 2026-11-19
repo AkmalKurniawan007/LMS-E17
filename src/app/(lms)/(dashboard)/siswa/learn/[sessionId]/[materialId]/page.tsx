@@ -5,7 +5,7 @@ import Link from "next/link"
 import { use } from "react"
 import { ArrowLeft, PlayCircle, CheckCircle, FileText, ChevronRight, HelpCircle, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { createClient } from "@/utils/supabase/client"
+import { getOwnedClassMaterial } from '@/lib/enrollment-authority-actions'
 
 export default function SiswaLearningViewerPage({
   params,
@@ -13,7 +13,6 @@ export default function SiswaLearningViewerPage({
   params: Promise<{ sessionId: string; materialId: string }>
 }) {
   const { sessionId, materialId } = use(params)
-  const supabase = createClient()
   
   const [material, setMaterial] = React.useState<any>(null)
   const [sessionData, setSessionData] = React.useState<any>(null)
@@ -26,10 +25,11 @@ export default function SiswaLearningViewerPage({
 
   const fetchData = async () => {
     setIsLoading(true)
-    const [sessRes, matRes] = await Promise.all([
-      supabase.from('sessions').select('*').eq('id', sessionId).single(),
-      supabase.from('materials').select('*').eq('id', materialId).single()
-    ])
+    setMaterial(null)
+    setSessionData(null)
+    const result = await getOwnedClassMaterial(sessionId,materialId)
+    const sessRes = {data:result.data?.session}
+    const matRes = {data:result.data?.material}
     
     if (sessRes.data) setSessionData(sessRes.data)
     if (matRes.data) setMaterial({

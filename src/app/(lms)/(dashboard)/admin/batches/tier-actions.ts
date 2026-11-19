@@ -1,99 +1,45 @@
 'use server'
 
-import { createAdminClient } from '@/utils/supabase/admin'
-import { getAuthenticatedUserWithRole } from '@/lib/auth.server'
+import { createClient } from '@/utils/supabase/server'
+import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
+import { isEnrollmentTier, type EnrollmentTier } from '@/lib/access-tier'
 import { revalidatePath } from 'next/cache'
 
-/**
- * Server action untuk Admin mengubah tier siswa pada suatu enrollment.
- * Sesuai spesifikasi T6:
- * - Verifikasi role admin di server via helper getAuthenticatedUserWithRole.
- * - newTier hanya 'expert' | 'complete' | 'bootcamp'.
- * - Update enrollments.tier.
- * - Tulis audit_logs (action_type: 'tier_change', entity_type: 'enrollment', entity_id = enrollmentId, old_values: { tier }, new_values: { tier }).
- * - Progress, absensi, dan nilai tidak disentuh.
- */
-export async function updateStudentTier(
-  enrollmentId: string,
-  newTier: 'expert' | 'complete' | 'bootcamp'
-) {
-  // 1. Validasi newTier
-  const validTiers = ['expert', 'complete', 'bootcamp'] as const
-  if (!validTiers.includes(newTier)) {
-    return {
-      success: false,
-      error: 'Tier baru tidak valid. Hanya expert, complete, atau bootcamp yang diperbolehkan.'
-    }
+/** Admin tier assignment/review. The RPC locks, updates, and audits atomically. */
+export async function updateStudentTier(enrollmentId: string, newTier: EnrollmentTier) {
+  const supabase = await createClient()
+  const auth = await verifyMarketingAdmin(supabase)
+  if (!auth.ok) return { success: false, error: auth.error }
+
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  if (typeof enrollmentId !== 'string' || !uuidPattern.test(enrollmentId) || !isEnrollmentTier(newTier)) {
+    return { success: false, error: 'Enrollment atau tier tidak valid. Pilih expert, complete, atau bootcamp.' }
   }
 
-  // 2. Verifikasi user dan role admin di server via helper tunggal
-  const { user, isAdmin } = await getAuthenticatedUserWithRole()
-  if (!user) {
-    return { success: false, error: 'UNAUTHORIZED: Silakan login terlebih dahulu.' }
+  const canonicalId = enrollmentId.toLowerCase()
+  const { data, error } = await supabase.rpc('set_enrollment_tier', {
+    p_enrollment_id: canonicalId,
+    p_tier: newTier,
+  })
+  if (error) return { success: false, error: `Gagal memperbarui tier: ${error.message}` }
+  if (
+    !data || typeof data !== 'object' || Array.isArray(data) ||
+    data.enrollment_id !== canonicalId || data.new_tier !== newTier ||
+    !(data.old_tier === null || isEnrollmentTier(data.old_tier)) ||
+    typeof data.changed !== 'boolean' || data.changed !== (data.old_tier !== newTier)
+  ) {
+    // Do not retry a mutation automatically: its transaction may already have committed.
+    return { success: false, error: 'Respons penetapan tier tidak valid. Periksa keadaan enrollment sebelum mencoba lagi.' }
   }
 
-  if (!isAdmin) {
-    return { success: false, error: 'FORBIDDEN: Hanya admin yang dapat mengubah tier siswa.' }
-  }
-
-  // 3. Ambil data enrollment yang ada
-  const supabaseAdmin = createAdminClient()
-  const { data: enrollment, error: fetchError } = await supabaseAdmin
-    .from('enrollments')
-    .select('id, tier, batch_id, user_id')
-    .eq('id', enrollmentId)
-    .single()
-
-  if (fetchError || !enrollment) {
-    return { success: false, error: 'Data pendaftaran siswa tidak ditemukan.' }
-  }
-
-  const oldTier = enrollment.tier || 'bootcamp'
-
-  if (oldTier === newTier) {
-    return {
-      success: true,
-      message: 'Tier sudah sesuai, tidak ada perubahan.',
-      oldTier,
-      newTier
-    }
-  }
-
-  // 4. Update enrollments.tier (progress, absensi, nilai tidak disentuh)
-  const { error: updateError } = await supabaseAdmin
-    .from('enrollments')
-    .update({ tier: newTier })
-    .eq('id', enrollmentId)
-
-  if (updateError) {
-    console.error('[updateStudentTier] Error updating enrollment tier:', updateError)
-    return { success: false, error: `Gagal memperbarui tier: ${updateError.message}` }
-  }
-
-  // 5. Tulis audit_logs
-  const { error: auditError } = await supabaseAdmin
-    .from('audit_logs')
-    .insert({
-      user_id: user.id,
-      action_type: 'tier_change',
-      entity_type: 'enrollment',
-      entity_id: enrollmentId,
-      old_values: { tier: oldTier },
-      new_values: { tier: newTier }
-    })
-
-  if (auditError) {
-    console.error('[updateStudentTier] Error writing audit_logs:', auditError)
-  }
-
-  if (enrollment.batch_id) {
-    revalidatePath(`/admin/batches/${enrollment.batch_id}`)
+  if (typeof data.batch_id === 'string' && uuidPattern.test(data.batch_id)) {
+    revalidatePath(`/admin/batches/${data.batch_id}`)
   }
   revalidatePath('/admin/batches')
-
   return {
     success: true,
-    oldTier,
-    newTier
+    message: data.changed ? 'Tier berhasil ditetapkan dan dicatat.' : 'Tier sudah sesuai, tidak ada perubahan.',
+    oldTier: data.old_tier as EnrollmentTier | null,
+    newTier,
   }
 }

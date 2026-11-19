@@ -27,6 +27,7 @@ export async function middleware(request: NextRequest) {
     !pathname.startsWith('/profile') &&
     !pathname.startsWith('/login') &&
     !pathname.startsWith('/forgot-password') &&
+    !pathname.startsWith('/update-password') &&
     !pathname.startsWith('/_next') &&
     !pathname.includes('.')
 

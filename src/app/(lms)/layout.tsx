@@ -5,10 +5,16 @@ import { Sidebar, type UserRole } from "@/components/layout/sidebar"
 import { Topbar } from "@/components/layout/topbar"
 import { usePathname } from "next/navigation"
 import { createClient } from "@/utils/supabase/client"
-import { Tier, getHighestTier } from "@/lib/access-tier"
-
+import { Tier, isEnrollmentTier, getHighestValidEnrollmentTier } from "@/lib/access-tier"
 import { checkAndSyncStudentRole } from "@/app/(lms)/actions"
 
+/**
+ * LmsLayout (Client Component)
+ * CATATAN KEAMANAN:
+ * Client layout ini BUKAN security boundary; layout hanya mengontrol tampilan UI,
+ * sidebar, dan navigasi umum. Perlindungan hak akses otorisatif ditegakkan
+ * secara fail-closed di server-side (requireCapability, Server Actions, API routes).
+ */
 export default function LmsLayout({
   children,
 }: {
@@ -17,127 +23,216 @@ export default function LmsLayout({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false)
   const [userName, setUserName] = React.useState<string>("Memuat...")
   const [userAvatar, setUserAvatar] = React.useState<string | undefined>(undefined)
+  const [sessionRevision, setSessionRevision] = React.useState(0)
   const pathname = usePathname()
   const supabase = createClient()
 
-  let initialRole: UserRole = "Siswa"
-  if (pathname?.startsWith("/admin")) initialRole = "Super Admin"
-  if (pathname?.startsWith("/mentor")) initialRole = "Mentor"
-
-  const [userRole, setUserRole] = React.useState<UserRole>(initialRole)
+  // State awal netral
+  const [userRole, setUserRole] = React.useState<UserRole>("Siswa")
   const [userTier, setUserTier] = React.useState<Tier>('junior')
   const [isLoading, setIsLoading] = React.useState(true)
+  const authGeneration = React.useRef(0)
+
+  // Listen to auth state changes to invalidate stale sessions even on the same pathname
+  React.useEffect(() => {
+    const { data: authSub } = supabase.auth.onAuthStateChange((event: string) => {
+      if (event === 'INITIAL_SESSION') return
+      // Invalidate in-flight responses before React schedules effect cleanup.
+      authGeneration.current++
+      // Reset immediately to neutral state to prevent stale privilege rendering
+      setIsLoading(true)
+      setUserRole("Siswa")
+      setUserTier("junior")
+      setUserName("Memuat...")
+      setUserAvatar(undefined)
+      setSessionRevision(prev => prev + 1)
+    })
+
+    return () => {
+      authSub?.subscription?.unsubscribe?.()
+    }
+  }, [supabase])
 
   React.useEffect(() => {
+    let isCancelled = false
+    const generation = ++authGeneration.current
+    const isCurrent = () => !isCancelled && generation === authGeneration.current
+
+    // RESET STATE HAK AKSES SEGERA saat siklus pemeriksaan baru / pergantian path / sesi
+    // Mencegah hak istimewa lama (bootcamp/admin) tetap ter-render saat revalidasi sesi
+    setIsLoading(true)
+    setUserRole("Siswa")
+    setUserTier("junior")
+    setUserName("Memuat...")
+    setUserAvatar(undefined)
+
     const fetchUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user) {
-        const { data, error } = await supabase.from('users').select('*').eq('id', user.id).single()
-        
-        let currentRole = data?.role
-        let userEnrollments: any[] | null = null
-
-        // Helper untuk fetch enrollments aktif dengan relasi checkout_orders
-        const fetchActiveEnrollments = async () => {
-          const { data: enList } = await supabase
-            .from('enrollments')
-            .select(`
-              id,
-              status,
-              enrollment_source,
-              checkout_order_id,
-              checkout_orders (
-                tier_type
-              )
-            `)
-            .eq('user_id', user.id)
-            .eq('status', 'aktif')
-
-          return enList || []
-        }
-
-        // Jika user belum memiliki role di tabel users, cek apakah memiliki batch aktif
-        if (!currentRole) {
-          const activeEnrollment = await fetchActiveEnrollments()
-
-          if (activeEnrollment && activeEnrollment.length > 0) {
-            currentRole = 'siswa'
-            userEnrollments = activeEnrollment
-            // Sinkronkan ke database users.role = 'siswa' di background
-            checkAndSyncStudentRole().catch(console.error)
+      try {
+        const { data: authData, error: authError } = await supabase.auth.getUser()
+        if (!isCurrent()) return
+        if (authError || !authData?.user) {
+          if (!isCancelled) {
+            window.location.href = '/pembeli/login'
           }
-        }
-
-        // Proteksi: Jika user sama sekali tidak memiliki role dan tidak punya kelas aktif
-        if (!currentRole) {
-          window.location.href = '/pembeli/kelas-saya'
           return
         }
 
-        // Update role
-        if (currentRole === 'admin' || currentRole === 'superadmin' || currentRole === 'super_admin') {
-          setUserRole('Super Admin')
-        } else if (currentRole === 'mentor') {
-          setUserRole('Mentor')
-        } else {
-          setUserRole('Siswa')
-          
-          let activeEnrollment = userEnrollments
-          if (!activeEnrollment) {
-            activeEnrollment = await fetchActiveEnrollments()
+        const user = authData.user
+
+        const { data: userData, error: userError } = await supabase
+          .from('users')
+          .select('full_name, avatar_url, role')
+          .eq('id', user.id)
+          .single()
+
+        if (!isCurrent()) return
+        if (userError || !userData) {
+          console.error('[LmsLayout] Gagal memuat profil pengguna:', userError)
+          if (!isCancelled) {
+            window.location.href = '/pembeli/login'
           }
+          return
+        }
 
-          if (!activeEnrollment || activeEnrollment.length === 0) {
-            // Cek apakah user punya akses video aktif (junior / video only)
-            const { data: va } = await supabase
-              .from('video_access')
-              .select('id, tier')
-              .eq('user_id', user.id)
-              .eq('is_active', true)
-              .limit(1)
+        const currentRole = userData.role
 
-            if (va && va.length > 0) {
-              setUserTier((va[0].tier as Tier) || 'junior')
-            } else {
+        // Allowlist peran DB: hanya admin, mentor, siswa, atau null (calon pembeli)
+        const ALLOWED_STAFF_ROLES = ['admin', 'mentor'] as const
+        const ALLOWED_ALL_ROLES = [...ALLOWED_STAFF_ROLES, 'siswa']
+
+        if (currentRole !== null && !ALLOWED_ALL_ROLES.includes(currentRole as any)) {
+          console.error('[LmsLayout] Peran pengguna tidak dikenal (fail closed):', currentRole)
+          if (!isCancelled) {
+            window.location.href = '/pembeli/kelas-saya'
+          }
+          return
+        }
+
+        // 1. Peran Staf Terverifikasi (Admin / Super Admin / Mentor)
+        // Diberikan akses staf langsung dari profil DB tanpa bergantung pada kueri enrollment kelas
+        if (currentRole === 'admin') {
+          if (!isCancelled) {
+            setUserRole('Super Admin')
+            setUserTier('bootcamp')
+            setUserName(userData.full_name || user.email || "Admin")
+            setUserAvatar(userData.avatar_url || undefined)
+            setIsLoading(false)
+          }
+          return
+        }
+
+        if (currentRole === 'mentor') {
+          if (!isCancelled) {
+            setUserRole('Mentor')
+            setUserTier('bootcamp')
+            setUserName(userData.full_name || user.email || "Mentor")
+            setUserAvatar(userData.avatar_url || undefined)
+            setIsLoading(false)
+          }
+          return
+        }
+
+        // 2. Kueri Enrollment Aktif Pengguna (HANYA tier kanonikal valid)
+        const { data: enList, error: enError } = await supabase
+          .from('enrollments')
+          .select('id, tier, status')
+          .eq('user_id', user.id)
+          .eq('status', 'aktif')
+
+        if (!isCurrent()) return
+        if (enError) {
+          console.error('[LmsLayout] Gagal mengambil enrollment (fail closed):', enError)
+          if (!isCancelled) {
+            window.location.href = '/pembeli/kelas-saya'
+          }
+          return
+        }
+
+        const validEnrollments = (enList || []).filter((en: any) => isEnrollmentTier(en.tier))
+
+        if (validEnrollments.length > 0) {
+          // Pengguna memiliki enrollment aktif kelas LMS yang terverifikasi
+          const validTierList = validEnrollments.map((en: any) => en.tier)
+          const highestTier = getHighestValidEnrollmentTier(validTierList)
+
+          if (!highestTier) {
+            // Resolver mengembalikan null -> fail closed tanpa fallback grant
+            if (!isCancelled) {
               window.location.href = '/pembeli/kelas-saya'
-              return
             }
-          } else {
-            // Siswa terdaftar pada Batch LMS aktif:
-            // 1. Jika via checkout_orders: Paket 2 = 'expert', Paket 3 = 'complete'
-            // 2. Jika diinput manual oleh Admin (manual_admin / bulk_import): otomatis 'bootcamp'
-            const resolvedTiers: Tier[] = activeEnrollment.map((en: any) => {
-              const co = Array.isArray(en.checkout_orders) ? en.checkout_orders[0] : en.checkout_orders
-              if (co?.tier_type) {
-                return co.tier_type as Tier
-              }
-              // Siswa inputan Admin otomatis menjadi 'bootcamp'
-              return 'bootcamp' as Tier
-            })
-
-            const effectiveTier = getHighestTier(resolvedTiers)
-            setUserTier(effectiveTier)
+            return
           }
+
+          // Jika role sebelumnya NULL dan effect belum dibatalkan, sinkronkan ke DB menjadi siswa di background
+          if (!currentRole && !isCancelled) {
+            checkAndSyncStudentRole().catch(console.error)
+          }
+
+          if (!isCancelled) {
+            setUserRole('Siswa')
+            setUserTier(highestTier)
+            setUserName(userData.full_name || user.email || "Siswa")
+            setUserAvatar(userData.avatar_url || undefined)
+            setIsLoading(false)
+          }
+          return
         }
 
-        if (data?.full_name) {
-          setUserName(data.full_name)
-        } else {
-          setUserName(user.email || "Pengguna")
+        // 3. Jika TIDAK memiliki enrollment kelas LMS valid, periksa akses video aktif mandiri
+        const { data: vaList, error: vaError } = await supabase
+          .from('video_access')
+          .select('id, tier, expires_at')
+          .eq('user_id', user.id)
+          .eq('is_active', true)
+
+        if (!isCurrent()) return
+        if (vaError) {
+          console.error('[LmsLayout] Gagal mengambil video_access (fail closed):', vaError)
+          if (!isCancelled) {
+            window.location.href = '/pembeli/kelas-saya'
+          }
+          return
         }
-        setUserAvatar(data?.avatar_url || undefined)
-      } else {
-        const mockUser: Record<string, string> = {
-          "Super Admin": "Admin (Dev Mode)",
-          "Mentor": "Mentor (Dev Mode)",
-          "Siswa": "Siswa (Dev Mode)",
+
+        const validVa = (vaList || []).find((va: any) => {
+          if (!va.expires_at) return true
+          const expDate = new Date(va.expires_at)
+          return expDate.toString() !== 'Invalid Date' && expDate > new Date()
+        })
+
+        if (validVa) {
+          // Akses video mandiri sah: berikan tampilan video-only ('junior') di layout
+          // JANGAN lakukan promosi peran di DB untuk pengguna video-only
+          if (!isCancelled) {
+            setUserRole('Siswa')
+            setUserTier('junior')
+            setUserName(userData.full_name || user.email || "Pengguna")
+            setUserAvatar(userData.avatar_url || undefined)
+            setIsLoading(false)
+          }
+          return
         }
-        setUserName(mockUser[userRole] || "Pengguna")
+
+        // 4. Tidak memiliki enrollment kelas valid dan tidak memiliki video aktif
+        // Termasuk: calon pembeli role NULL, atau pendaftaran lama dengan tier NULL saja
+        // Arahkan ke /pembeli/kelas-saya di mana status pendaftaran / order ditampilkan aman
+        if (!isCancelled) {
+          window.location.href = '/pembeli/kelas-saya'
+        }
+      } catch (err) {
+        console.error('[LmsLayout] Exception saat memeriksa sesi:', err)
+        if (isCurrent()) {
+          window.location.href = '/pembeli/login'
+        }
       }
-      setIsLoading(false)
     }
+
     fetchUser()
-  }, [pathname, supabase])
+
+    return () => {
+      isCancelled = true
+    }
+  }, [pathname, supabase, sessionRevision])
 
   if (isLoading) {
     return (

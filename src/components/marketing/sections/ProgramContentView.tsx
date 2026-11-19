@@ -2,7 +2,7 @@
 
 import React from "react";
 import { motion } from "framer-motion";
-import Link from "next/link";
+import { Link } from "@/i18n/routing";
 import { Check, Sparkles, Clock, BookOpen, ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import ProgramCurriculumGallery from "@/components/marketing/sections/ProgramCurriculumGallery";
@@ -253,6 +253,11 @@ export default function ProgramContentView({
               const hasDiscount = originalPrice > price && price > 0;
               const discountPercent = hasDiscount ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
 
+              const isJunior = tier.tier_type === "junior" || tier.tier_type === "self_paced";
+              const targetHref = isJunior
+                ? `/belajar-mandiri/${program.slug || program.id}`
+                : `/checkout?program=${program.slug || program.id}&tier=${tier.tier_type}`;
+
               return (
                 <motion.div 
                   key={tier.tier_type} 
@@ -312,14 +317,14 @@ export default function ProgramContentView({
 
                     <div className="flex justify-center mt-auto">
                       <Link
-                        href={`/checkout?program=${program.slug}&tier=${tier.tier_type}`}
+                        href={targetHref}
                         className={`w-full py-4 px-6 rounded-full flex items-center justify-center text-[15px] font-black transition-all group-focus-within:ring-2 ${
                           isComplete
                             ? "bg-[var(--color-signal)] text-[var(--color-ink)] shadow-[var(--shadow-btn)] hover:bg-[var(--color-signal-hover)] hover:scale-[1.02]"
                             : "bg-[var(--color-ink)] text-white hover:bg-[var(--color-ink-2)] hover:scale-[1.02]"
                         }`}
                       >
-                        {isComplete ? t("take_package") : t("choose_package")}
+                        {isJunior ? "Pilih Modul Belajar" : (isComplete ? t("take_package") : t("choose_package"))}
                         <ChevronRight className="w-4 h-4 ml-2 transition-transform group-hover:translate-x-1" strokeWidth={3} />
                       </Link>
                     </div>

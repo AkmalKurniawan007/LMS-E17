@@ -2,8 +2,12 @@
 
 import { createAdminClient } from '@/utils/supabase/admin'
 import { logAction } from '@/utils/logger-actions'
+import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
 
 export async function createMentorAccount(formData: FormData) {
+  const auth = await verifyMarketingAdmin()
+  if (!auth.ok) return { success: false, message: auth.error }
+
   const fullName = formData.get('full_name') as string
   const email = formData.get('email') as string
 
@@ -17,7 +21,7 @@ export async function createMentorAccount(formData: FormData) {
     // Create user in auth.users
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: email.trim(),
-      password: 'password123', // Default password
+      password: 'password123', // Default password (pre-existing baseline)
       email_confirm: true,
       user_metadata: {
         full_name: fullName.trim(),
@@ -34,13 +38,19 @@ export async function createMentorAccount(formData: FormData) {
 
     const userId = authData.user.id
 
-    // Ensure user role is set to mentor in public.users
-    await supabaseAdmin
+    // Ensure user role is explicitly set to mentor in public.users and verify affected row
+    const { data: updatedMentor, error: updateError } = await supabaseAdmin
       .from('users')
       .update({ role: 'mentor' })
       .eq('id', userId)
+      .select('id, role')
+      .single()
 
-    await logAction('admin', 'Pembuatan Akun Mentor', `Membuat akun mentor baru untuk ${email}`, { target_id: userId })
+    if (updateError || !updatedMentor) {
+      throw new Error(`Gagal menetapkan peran mentor: ${updateError?.message || 'Tidak ada baris yang diperbarui'}`)
+    }
+
+    await logAction('admin', 'Pembuatan Akun Mentor', `Membuat akun mentor baru untuk ${email}`, { target_id: userId, user_id: auth.user.id })
 
     return { success: true, message: `Mentor ${fullName} berhasil dibuat dengan sandi default: password123` }
   } catch (error: any) {
@@ -49,20 +59,62 @@ export async function createMentorAccount(formData: FormData) {
 }
 
 export async function assignBatchesToMentor(mentorId: string, batchIds: string[]) {
-  if (!mentorId || !batchIds) {
-    return { success: false, message: 'Data tidak lengkap.' }
+  const auth = await verifyMarketingAdmin()
+  if (!auth.ok) return { success: false, message: auth.error }
+
+  if (typeof mentorId !== 'string' || mentorId.trim() === '') {
+    return { success: false, message: 'ID mentor tidak valid.' }
+  }
+
+  if (!Array.isArray(batchIds)) {
+    return { success: false, message: 'Daftar ID batch tidak valid.' }
+  }
+
+  const seenDesiredBatchIds = new Set<string>()
+  for (const id of batchIds) {
+    if (typeof id !== 'string' || id.trim() === '') {
+      return { success: false, message: 'Daftar ID batch berisi elemen yang tidak valid.' }
+    }
+    if (seenDesiredBatchIds.has(id)) {
+      return { success: false, message: 'Daftar ID batch tidak boleh mengandung duplikasi.' }
+    }
+    seenDesiredBatchIds.add(id)
   }
 
   const supabaseAdmin = createAdminClient()
 
   try {
     // Get current batch assignments
-    const { data: currentAssignments } = await supabaseAdmin
+    const { data: currentAssignments, error: readError } = await supabaseAdmin
       .from('batch_mentors')
       .select('batch_id')
       .eq('mentor_id', mentorId)
 
-    const currentBatchIds = currentAssignments?.map(a => a.batch_id) || []
+    if (readError) {
+      return { success: false, message: readError.message || 'Gagal membaca penugasan batch saat ini.' }
+    }
+
+    if (!Array.isArray(currentAssignments)) {
+      return { success: false, message: 'Data penugasan mentor tidak valid.' }
+    }
+
+    const currentBatchIds: string[] = []
+    const seenCurrentBatchIds = new Set<string>()
+
+    for (const row of currentAssignments) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) {
+        return { success: false, message: 'Format baris penugasan mentor tidak valid.' }
+      }
+      const bId = (row as { batch_id?: unknown }).batch_id
+      if (typeof bId !== 'string' || bId.trim() === '') {
+        return { success: false, message: 'ID batch penugasan mentor pada basis data tidak valid.' }
+      }
+      if (seenCurrentBatchIds.has(bId)) {
+        return { success: false, message: 'Ditemukan duplikasi penugasan batch pada basis data.' }
+      }
+      seenCurrentBatchIds.add(bId)
+      currentBatchIds.push(bId)
+    }
 
     // Batches to remove
     const toRemove = currentBatchIds.filter(id => !batchIds.includes(id))
@@ -94,7 +146,7 @@ export async function assignBatchesToMentor(mentorId: string, batchIds: string[]
       if (insertError) throw insertError
     }
 
-    await logAction('admin', 'Assign Batch ke Mentor', `Mengassign ${batchIds.length} batch kepada mentor ID: ${mentorId}`, { target_id: mentorId })
+    await logAction('admin', 'Assign Batch ke Mentor', `Mengassign ${batchIds.length} batch kepada mentor ID: ${mentorId}`, { target_id: mentorId, user_id: auth.user.id })
 
     return { success: true, message: 'Batch assignment berhasil diperbarui.' }
   } catch (error: any) {
@@ -103,6 +155,9 @@ export async function assignBatchesToMentor(mentorId: string, batchIds: string[]
 }
 
 export async function removeMentor(mentorId: string) {
+  const auth = await verifyMarketingAdmin()
+  if (!auth.ok) return { success: false, message: auth.error }
+
   if (!mentorId) {
     return { success: false, message: 'ID mentor tidak valid.' }
   }
@@ -134,7 +189,7 @@ export async function removeMentor(mentorId: string) {
       ban_duration: '87600h' // Ban for 10 years
     })
 
-    await logAction('admin', 'Penghapusan Mentor', `Menghapus/suspend akun mentor ID: ${mentorId}`, { target_id: mentorId })
+    await logAction('admin', 'Penghapusan Mentor', `Menghapus/suspend akun mentor ID: ${mentorId}`, { target_id: mentorId, user_id: auth.user.id })
 
     return { success: true, message: 'Mentor berhasil dihapus/suspend dari sistem.' }
   } catch (error: any) {
@@ -143,6 +198,9 @@ export async function removeMentor(mentorId: string) {
 }
 
 export async function getMentorDetailWithStats(mentorId: string) {
+  const auth = await verifyMarketingAdmin()
+  if (!auth.ok) return { success: false, message: auth.error }
+
   const supabaseAdmin = createAdminClient()
 
   try {

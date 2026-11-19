@@ -4,6 +4,7 @@ import fs from 'fs'
 import path from 'path'
 import { randomUUID } from 'crypto'
 import { AuditLog, LogRole } from './logger'
+import { verifyAdminSensitiveRead } from '@/lib/sensitive-read-auth.server'
 
 const LOGS_FILE = path.join(process.cwd(), 'src/data/audit_logs.json')
 
@@ -72,11 +73,16 @@ export async function logAction(
 
 export async function getAuditLogs() {
   try {
+    const authResult = await verifyAdminSensitiveRead()
+    if (!authResult.ok) {
+      return []
+    }
+
     if (!fs.existsSync(LOGS_FILE)) {
       return []
     }
     const logs: AuditLog[] = JSON.parse(fs.readFileSync(LOGS_FILE, 'utf8'))
-    return logs
+    return Array.isArray(logs) ? logs : []
   } catch (error) {
     console.error('Failed to get logs:', error)
     return []

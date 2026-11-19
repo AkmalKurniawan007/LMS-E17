@@ -28,6 +28,7 @@ export default async function SiswaProjectLayout({
   if (task?.is_bnsp) {
     const batchId = (task.sessions as any)?.batch_id ?? null
     try {
+      if (!batchId) throw new Error('Batch proyek tidak valid.')
       await requireCapability(user.id, batchId, 'bnsp_exam')
     } catch {
       redirect('/siswa/courses?locked=bnsp')

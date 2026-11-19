@@ -3,21 +3,21 @@
 import * as React from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { ArrowLeft, UploadCloud, Link as LinkIcon, FileText, CheckCircle2, MessageSquare, Loader2 } from "lucide-react"
+import { ArrowLeft, UploadCloud, Link as LinkIcon, FileText, CheckCircle2, MessageSquare, Loader2, Clock as ClockIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
 import { logAction } from "@/utils/logger-actions"
 import { submitBnspTask } from "@/app/(lms)/(dashboard)/siswa/assignments/bnsp-actions"
-import { Tier, getCapabilityAccess } from "@/lib/access-tier"
+import { Tier, hasCapability, isEnrollmentTier } from "@/lib/access-tier"
+import { getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 
 export default function ProjectSubmissionPage() {
   const params = useParams()
   const projectId = params.projectId as string
   const supabase = createClient()
 
-  const [userTier, setUserTier] = React.useState<Tier>('bootcamp')
+  const [userTier, setUserTier] = React.useState<Tier | null>(null)
   const [isLoading, setIsLoading] = React.useState(true)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [notesInput, setNotesInput] = React.useState("")
@@ -27,51 +27,116 @@ export default function ProjectSubmissionPage() {
   const [submissionData, setSubmissionData] = React.useState<any>(null)
   const [sessionTitle, setSessionTitle] = React.useState("")
 
+  const fetchGenRef = React.useRef(0)
+  const verifiedAccess = React.useRef<{ userId: string; projectId: string; batchId: string } | null>(null)
+
   React.useEffect(() => {
     fetchData()
+    return () => {
+      // Invalidate current fetch on unmount / projectId change
+      fetchGenRef.current++
+    }
   }, [projectId])
 
   const fetchData = async () => {
-    setIsLoading(true)
-    const { data: userData } = await supabase.auth.getUser()
-    if (!userData.user) return
+    const currentGen = ++fetchGenRef.current
 
-    // 1. Fetch Task Details
+    // Reset seluruh state data proyek & hak istimewa segera saat fetch baru dimulai
+    setIsLoading(true)
+    setUserTier(null)
+    setTaskData(null)
+    setSubmissionData(null)
+    setSessionTitle("")
+    setNotesInput("")
+    setSelectedFile(null)
+    verifiedAccess.current = null
+
+    const { data: authData, error: authError } = await supabase.auth.getUser()
+    if (currentGen !== fetchGenRef.current) return
+    if (authError || !authData?.user) {
+      if (currentGen === fetchGenRef.current) {
+        setIsLoading(false)
+      }
+      return
+    }
+
+    const userId = authData.user.id
+
+    // 1. Fetch metadata minimal task/session untuk mengetahui batch_id target
+    const { data: taskMeta, error: taskMetaError } = await supabase
+      .from('tasks')
+      .select('id, is_bnsp, session_id, sessions(batch_id, title)')
+      .eq('id', projectId)
+      .single()
+
+    if (currentGen !== fetchGenRef.current) return
+
+    if (taskMetaError || !taskMeta) {
+      toast.error("Gagal memuat proyek akhir.")
+      setUserTier(null)
+      setTaskData(null)
+      setIsLoading(false)
+      return
+    }
+
+    const batchId = (taskMeta.sessions as any)?.batch_id
+    if (!batchId) {
+      toast.error("Proyek ini tidak terhubung ke batch kelas yang valid.")
+      setUserTier(null)
+      setTaskData(null)
+      setIsLoading(false)
+      return
+    }
+
+    // 2. Verifikasi hak akses: kueri enrollment aktif milik user pada batch spesifik tersebut
+    // Baris NULL, junior, atau batch lain DITOLAK sebelum mengambil detail deskripsi tugas
+    const { data: enrollment, error: enrollError } = await getOwnedClassEnrollment(batchId)
+
+    if (currentGen !== fetchGenRef.current) return
+
+    if (enrollError || !enrollment || enrollment.user_id !== userId || !isEnrollmentTier(enrollment.tier)) {
+      setUserTier(null)
+      setTaskData(null)
+      setSubmissionData(null)
+      setIsLoading(false)
+      return
+    }
+
+    const verifiedTier = enrollment.tier as Tier
+
+    // 3. Hanya setelah otorisasi batch lolos, ambil detail lengkap tugas
     const { data: task, error: taskError } = await supabase
       .from('tasks')
       .select('*, sessions(title)')
       .eq('id', projectId)
       .single()
 
+    if (currentGen !== fetchGenRef.current) return
+
     if (taskError || !task) {
-      toast.error("Gagal memuat proyek akhir.")
+      toast.error("Gagal memuat rincian tugas.")
+      setUserTier(null)
+      setTaskData(null)
       setIsLoading(false)
       return
     }
-    setTaskData(task)
-    setSessionTitle(task.sessions?.title || "")
 
-    // 2. Fetch Submission
+    // 4. Fetch Submission milik user
     const { data: submission } = await supabase
       .from('task_submissions')
       .select('*, manual_grades(score)')
       .eq('task_id', projectId)
-      .eq('user_id', userData.user.id)
+      .eq('user_id', userId)
       .maybeSingle()
 
+    if (currentGen !== fetchGenRef.current) return
+
+    verifiedAccess.current = { userId, projectId, batchId }
+    setUserTier(verifiedTier)
+    setTaskData(task)
+    setSessionTitle(task.sessions?.title || "")
     if (submission) {
       setSubmissionData(submission)
-    }
-
-    // 3. Fetch user enrollment tier
-    const { data: enrollment } = await supabase
-      .from('enrollments')
-      .select('tier')
-      .eq('user_id', userData.user.id)
-      .maybeSingle()
-
-    if (enrollment?.tier) {
-      setUserTier(enrollment.tier as Tier)
     }
 
     setIsLoading(false)
@@ -81,12 +146,33 @@ export default function ProjectSubmissionPage() {
     if (!notesInput.trim() && !selectedFile) {
       return toast.error("Silakan isi catatan atau unggah file proyek akhir Anda.")
     }
-    
-    setIsSubmitting(true)
-    const { data: userData } = await supabase.auth.getUser()
-    if (!userData.user) return
 
-    const userId = userData.user.id
+    // AUTHORITY CHECK SEBELUM STORAGE UPLOAD & SIDE EFFECTS:
+    const { data: authData, error: authError } = await supabase.auth.getUser()
+    if (authError || !authData?.user) {
+      return toast.error("Sesi telah berakhir. Silakan masuk kembali.")
+    }
+
+    const userId = authData.user.id
+
+    const context = verifiedAccess.current
+    if (!context || context.userId !== userId || context.projectId !== projectId ||
+        !taskData || taskData.id !== projectId) {
+      return toast.error("Data tugas proyek tidak valid atau tidak cocok.")
+    }
+
+    if (!userTier) {
+      return toast.error("Akses ditolak: Pendaftaran Anda untuk batch ini tidak valid atau belum diverifikasi.")
+    }
+
+    const { data: currentEnrollment, error: currentEnrollmentError } = await getOwnedClassEnrollment(context.batchId)
+    if (verifiedAccess.current !== context || currentEnrollmentError || currentEnrollment?.user_id !== userId ||
+        !isEnrollmentTier(currentEnrollment?.tier) ||
+        (taskData.is_bnsp && !hasCapability(currentEnrollment.tier, 'bnsp_exam'))) {
+      return toast.error("Hak akses proyek pada batch ini tidak tersedia.")
+    }
+
+    setIsSubmitting(true)
     let publicUrl = null
 
     try {
@@ -115,10 +201,6 @@ export default function ProjectSubmissionPage() {
       }
 
       if (taskData.is_bnsp) {
-        const access = getCapabilityAccess(userTier, 'bnsp_exam')
-        if (access !== 'granted') {
-          throw new Error("Proyek akhir ini memerlukan akses sertifikasi BNSP.")
-        }
         await submitBnspTask(projectId, fileUrlToSave, publicUrl ? 'file_upload' : 'text')
       } else {
         const { error: dbError } = await supabase
@@ -147,8 +229,18 @@ export default function ProjectSubmissionPage() {
     return <div className="flex justify-center py-32"><Loader2 className="w-8 h-8 animate-spin text-e17-navy" /></div>
   }
 
-  if (!taskData) {
-    return <div className="text-center py-32 text-slate-500">Proyek Akhir tidak ditemukan.</div>
+  if (!userTier || !taskData || taskData.id !== projectId) {
+    return (
+      <div className="max-w-3xl mx-auto py-24 text-center">
+        <h2 className="text-xl font-bold text-slate-800 mb-2">Akses Proyek Belum Tersedia</h2>
+        <p className="text-slate-500 mb-6">
+          Anda tidak terdaftar dalam batch proyek ini atau pendaftaran Anda sedang menunggu verifikasi oleh tim admin.
+        </p>
+        <Link href="/siswa/projects">
+          <Button variant="outline">Kembali ke Daftar Proyek</Button>
+        </Link>
+      </div>
+    )
   }
 
   const isSubmitted = !!submissionData
@@ -164,6 +256,9 @@ export default function ProjectSubmissionPage() {
       parsedSubmissionText = parsed.text
     } catch (e) {}
   }
+
+  const displayedSubmissionText = submissionData?.submission_type === 'text' || submissionData?.submission_type === 'link'
+    ? parsedSubmissionFileUrl : parsedSubmissionText
 
   const renderTextWithLinks = (text: string) => {
     if (!text) return "Tidak ada deskripsi.";
@@ -187,132 +282,101 @@ export default function ProjectSubmissionPage() {
         </Link>
         <div>
           <h1 className="text-xl font-bold tracking-tight text-gray-900">Pengumpulan Proyek Akhir</h1>
-          <p className="text-sm text-gray-500">{sessionTitle}</p>
+          <p className="text-xs text-gray-500">{sessionTitle || "Sesi Pembelajaran"}</p>
         </div>
       </div>
 
-      {/* Assignment Details */}
-      <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-gray-100">
-          <div className="flex justify-between items-start flex-wrap gap-4 mb-4">
-            <h2 className="text-lg font-bold text-gray-900">{taskData.title}</h2>
-            <div className="flex items-center space-x-2 text-sm">
-              <span className="text-gray-500">Batas Waktu:</span>
-              <span className="font-semibold text-red-600">{new Date(taskData.deadline).toLocaleString('id-ID')}</span>
-            </div>
+      {/* Main Form/Detail Card */}
+      <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm space-y-6">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <h2 className="text-xl font-bold text-gray-900">{taskData.title}</h2>
+            {taskData.is_bnsp && (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                Sertifikasi BNSP
+              </span>
+            )}
+            {isPastDeadline && (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                Lewat Batas Waktu
+              </span>
+            )}
           </div>
-          <div className="prose prose-sm text-gray-600 whitespace-pre-wrap">
-            <p>{renderTextWithLinks(taskData.description)}</p>
-          </div>
+          <p className="text-sm text-gray-600 whitespace-pre-wrap leading-relaxed bg-gray-50 p-4 rounded-lg border border-gray-100">
+            {renderTextWithLinks(taskData.description)}
+          </p>
+          <p className="text-sm text-gray-500 mt-3">
+            Batas Waktu: {taskData.deadline ? new Date(taskData.deadline).toLocaleString('id-ID') : 'Tidak ada'}
+          </p>
           {taskData.pdf_url && (
-            <div className="mt-4">
-               <a href={taskData.pdf_url} target="_blank" rel="noreferrer" className="inline-flex items-center text-sm font-bold text-e17-navy bg-blue-50 px-4 py-2 rounded-lg hover:bg-blue-100">
-                 <FileText className="w-4 h-4 mr-2" /> Lihat Lampiran Soal
-               </a>
-            </div>
+            <a href={taskData.pdf_url} target="_blank" rel="noreferrer" className="inline-flex items-center mt-3 text-sm font-bold text-e17-navy">
+              <FileText className="w-4 h-4 mr-2" /> Lihat Lampiran Soal
+            </a>
           )}
         </div>
-      </div>
 
-      {/* Mentor Feedback Section (If Graded) */}
-      {score !== null && score !== undefined && (
-        <div className="rounded-xl border border-green-200 bg-green-50 shadow-sm overflow-hidden p-6 relative">
-          <div className="absolute top-0 left-0 w-1 h-full bg-green-500"></div>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-base font-bold text-green-800 flex items-center">
-              <CheckCircle2 className="mr-2 h-5 w-5" />
-              Proyek Akhir Telah Dinilai
-            </h3>
-            <div className="text-2xl font-extrabold text-green-700">{score} <span className="text-sm font-medium text-green-600">/ 100</span></div>
-          </div>
-          
-          {submissionData?.feedback && (
-            <div className="bg-white rounded-lg p-4 border border-green-100">
-              <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2 flex items-center">
-                <MessageSquare className="mr-1.5 h-3.5 w-3.5 text-gray-400" />
-                Catatan dari Mentor
-              </h4>
-              <p className="text-sm text-gray-700 leading-relaxed italic">
-                "{submissionData.feedback}"
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Submission Form */}
-      <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
-        <div className="p-6">
-          <h3 className="text-base font-bold text-gray-900 mb-4">
-            {isSubmitted ? "Hasil Pengumpulan Anda" : "Form Pengumpulan"}
-          </h3>
-          
+        {/* Action Panel */}
+        <div className="border-t border-gray-100 pt-6">
           {!isSubmitted ? (
             isPastDeadline ? (
               <div className="p-6 bg-rose-50 border border-rose-200 rounded-lg text-center">
-                 <h4 className="font-bold text-rose-700 mb-2">Waktu Pengumpulan Habis</h4>
-                 <p className="text-sm text-rose-600">Anda sudah tidak bisa mengumpulkan proyek akhir ini karena melewati batas waktu.</p>
+                <h4 className="font-bold text-rose-700 mb-2">Waktu Pengumpulan Habis</h4>
+                <p className="text-sm text-rose-600">Anda sudah tidak bisa mengumpulkan proyek akhir ini karena melewati batas waktu.</p>
               </div>
             ) : (
-            <div className="space-y-6">
+            <div className="space-y-4">
+              <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider">Kirim Tugas Anda</h3>
+              
               <div className="space-y-4">
                 <div>
-                  <label htmlFor="notes" className="block text-sm font-bold text-gray-700 mb-1">
-                    Jawaban / Teks / Tautan
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    Tautan Proyek / Catatan Tambahan (Opsional)
                   </label>
-                  <textarea 
-                    id="notes" 
-                    rows={4}
-                    value={notesInput}
-                    onChange={e => setNotesInput(e.target.value)}
-                    className="flex w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm placeholder:text-gray-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-e17-yellow focus-visible:border-e17-yellow"
+                  <textarea
                     placeholder="Ketik jawaban Anda atau tautan (Google Drive / GitHub) di sini..."
+                    value={notesInput}
+                    onChange={(e) => setNotesInput(e.target.value)}
+                    rows={4}
                     disabled={isSubmitting}
-                  ></textarea>
+                    className="w-full rounded-md border border-gray-300 p-3 text-sm"
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    Pastikan tautan yang Anda berikan bersifat publik atau dapat diakses oleh mentor.
+                  </p>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-bold text-gray-700 mb-1">
-                    Lampiran File (Opsional)
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    Unggah Berkas Proyek (Opsional)
                   </label>
                   <div className="flex items-center gap-3">
-                    <label className="flex-1 border-2 border-dashed border-gray-300 rounded-xl p-4 flex flex-col items-center justify-center text-center bg-gray-50 hover:bg-gray-100 transition-colors cursor-pointer">
-                      <input 
-                        type="file" 
-                        className="hidden" 
-                        disabled={isSubmitting} 
-                        onChange={(e) => {
-                          if (e.target.files && e.target.files[0]) {
-                            setSelectedFile(e.target.files[0])
-                          }
-                        }}
+                    <label className="flex-1 border-2 border-dashed border-gray-200 rounded-lg p-4 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-gray-50 transition-colors">
+                      <UploadCloud className="h-6 w-6 text-gray-400 mb-1" />
+                      <span className="text-xs text-gray-600 font-medium">
+                        {selectedFile ? selectedFile.name : "Pilih berkas untuk diunggah (ZIP, PDF, DOCX, dll)"}
+                      </span>
+                      <input
+                        type="file"
+                        className="hidden"
+                        onChange={(e) => setSelectedFile(e.target.files ? e.target.files[0] : null)}
+                        disabled={isSubmitting}
                       />
-                      {selectedFile ? (
-                        <div className="flex items-center text-emerald-600 font-bold text-sm">
-                          <CheckCircle2 className="w-5 h-5 mr-2" />
-                          {selectedFile.name}
-                        </div>
-                      ) : (
-                        <div className="flex items-center text-gray-500 text-sm font-medium">
-                          <UploadCloud className="h-5 w-5 mr-2 text-gray-400" />
-                          Pilih Berkas Proyek Akhir (PDF/ZIP/DOCX)
-                        </div>
-                      )}
                     </label>
                     {selectedFile && (
                       <Button
+                        type="button"
                         variant="ghost"
-                        className="text-rose-500 hover:text-rose-700 hover:bg-rose-50"
+                        size="sm"
+                        className="text-red-500 hover:text-red-700 hover:bg-red-50 text-xs"
                         onClick={() => setSelectedFile(null)}
-                        disabled={isSubmitting}
                       >
-                        Batal
+                        Hapus
                       </Button>
                     )}
                   </div>
                 </div>
 
-                {taskData.is_bnsp && getCapabilityAccess(userTier, 'bnsp_exam') !== 'granted' ? (
+                {taskData.is_bnsp && (!userTier || !hasCapability(userTier, 'bnsp_exam')) ? (
                   <Button 
                     disabled={true} 
                     className="w-full bg-amber-100 text-amber-800 border border-amber-300 font-bold h-12 cursor-not-allowed mt-2"
@@ -357,22 +421,41 @@ export default function ProjectSubmissionPage() {
                   </div>
                 )}
                 
-                {/* Text/Notes rendering */}
-                {(submissionData.submission_type === 'text' || submissionData.submission_type === 'link') && (
-                  <div className="p-4 border border-blue-100 rounded-lg bg-blue-50">
-                    <h4 className="text-xs uppercase font-bold text-blue-700 mb-2 flex items-center">
-                      <FileText className="w-3.5 h-3.5 mr-1" /> Jawaban Anda
-                    </h4>
-                    <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{renderTextWithLinks(parsedSubmissionFileUrl)}</p>
+                {displayedSubmissionText && (
+                  <div className="p-4 border border-gray-200 rounded-lg bg-gray-50">
+                    <span className="text-xs font-semibold text-gray-500 block mb-1">Tautan / Catatan Siswa:</span>
+                    <p className="text-sm text-gray-800 break-all whitespace-pre-wrap">{renderTextWithLinks(displayedSubmissionText)}</p>
                   </div>
                 )}
-                
-                {submissionData.submission_type === 'file_upload' && parsedSubmissionText && (
-                  <div className="p-4 border border-blue-100 rounded-lg bg-blue-50">
-                    <h4 className="text-xs uppercase font-bold text-blue-700 mb-2 flex items-center">
-                      <FileText className="w-3.5 h-3.5 mr-1" /> Catatan Anda
-                    </h4>
-                    <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{renderTextWithLinks(parsedSubmissionText)}</p>
+              </div>
+
+              {/* Status Kelulusan / Nilai */}
+              <div className="mt-6 border-t border-gray-100 pt-6">
+                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200">
+                  <div className="flex items-center space-x-3">
+                    <CheckCircle2 className="h-6 w-6 text-green-500" />
+                    <div>
+                      <h4 className="text-sm font-semibold text-gray-900">Tugas Telah Dikumpulkan</h4>
+                      <p className="text-xs text-gray-500">Mentor akan segera memeriksa dan menilai tugas Anda.</p>
+                    </div>
+                  </div>
+                  {score !== null && score !== undefined && (
+                    <div className="text-right">
+                      <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">Nilai</span>
+                      <span className="text-2xl font-black text-gray-900">{score}</span>
+                    </div>
+                  )}
+                </div>
+
+                {submissionData.feedback && (
+                  <div className="mt-4 p-4 border border-blue-100 bg-blue-50/50 rounded-lg">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-blue-900 mb-1">
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      Feedback dari Mentor
+                    </div>
+                    <p className="text-sm text-blue-950 leading-relaxed whitespace-pre-wrap">
+                      {submissionData.feedback}
+                    </p>
                   </div>
                 )}
               </div>
@@ -383,24 +466,3 @@ export default function ProjectSubmissionPage() {
     </div>
   )
 }
-
-function ClockIcon(props: any) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <polyline points="12 6 12 12 16 14" />
-    </svg>
-  )
-}
-

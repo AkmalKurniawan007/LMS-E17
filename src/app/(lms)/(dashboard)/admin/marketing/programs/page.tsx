@@ -22,6 +22,7 @@ import {
   type MarketingProgramTier,
   type MarketingCurriculumItem,
 } from "../program-actions"
+import { ModuleCurriculumEditor } from "@/components/admin/ModuleCurriculumEditor"
 
 const formatPrice = (n: number) =>
   new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", minimumFractionDigits: 0 }).format(n)
@@ -768,7 +769,7 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
 // ================================================================
 function ProgramCard({ program, lmsPrograms, onRefresh }: { program: MarketingProgram; lmsPrograms: {id: string, name: string}[]; onRefresh: () => void }) {
   const [expanded, setExpanded] = React.useState(false)
-  const [activeTab, setActiveTab] = React.useState<"info" | "tiers" | "curriculum">("info")
+  const [activeTab, setActiveTab] = React.useState<"info" | "tiers" | "curriculum" | "modules">("info")
   const [deleting, setDeleting] = React.useState(false)
 
   const handleDelete = async () => {
@@ -839,14 +840,14 @@ function ProgramCard({ program, lmsPrograms, onRefresh }: { program: MarketingPr
       {expanded && (
         <div>
           {/* Tabs */}
-          <div className="flex border-b border-slate-100 bg-white">
-            {(["info", "tiers", "curriculum"] as const).map(tab => (
+          <div className="flex border-b border-slate-100 bg-white overflow-x-auto">
+            {(["info", "tiers", "curriculum", "modules"] as const).map(tab => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-5 py-3 text-sm font-semibold transition-colors border-b-2 -mb-px ${activeTab === tab ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+                className={`px-5 py-3 text-sm font-semibold transition-colors border-b-2 -mb-px whitespace-nowrap ${activeTab === tab ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
               >
-                {tab === "info" ? "Info Program" : tab === "tiers" ? `Paket Harga (${tierCount})` : `Kurikulum (${curriculumCount})`}
+                {tab === "info" ? "Info Program" : tab === "tiers" ? `Paket Harga (${tierCount})` : tab === "curriculum" ? `Kurikulum (${curriculumCount})` : "Modul & Video (Paket 1)"}
               </button>
             ))}
           </div>
@@ -949,6 +950,11 @@ function ProgramCard({ program, lmsPrograms, onRefresh }: { program: MarketingPr
             {/* Curriculum Tab */}
             {activeTab === "curriculum" && (
               <CurriculumEditor items={program.curriculum ?? []} programId={program.id} onRefresh={onRefresh} />
+            )}
+
+            {/* Modules & Video Tab (Paket 1) */}
+            {activeTab === "modules" && (
+              <ModuleCurriculumEditor programId={program.id} programTitle={program.name} />
             )}
           </div>
         </div>

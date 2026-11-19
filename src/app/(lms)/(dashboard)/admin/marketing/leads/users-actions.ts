@@ -1,6 +1,7 @@
 "use server";
 
 import { createAdminClient } from "@/utils/supabase/admin";
+import { verifyMarketingAdmin } from "@/utils/marketing-admin-auth";
 
 export type AuthUserList = {
   id: string;
@@ -8,7 +9,9 @@ export type AuthUserList = {
   provider: string;
   created_at: string;
   last_sign_in_at: string | null;
-  user_metadata: any;
+  user_metadata: {
+    full_name?: string | null;
+  };
   purchases: {
     programName: string;
     tier: string;
@@ -18,6 +21,12 @@ export type AuthUserList = {
 
 export async function getAuthUsersList(): Promise<AuthUserList[]> {
   try {
+    // 0. Auth Guard: Hanya admin yang diizinkan mengambil data pengguna auth
+    const auth = await verifyMarketingAdmin();
+    if (!auth.ok) {
+      return [];
+    }
+
     const supabase = createAdminClient();
     
     // 1. Fetch all users from Auth
@@ -76,7 +85,9 @@ export async function getAuthUsersList(): Promise<AuthUserList[]> {
           provider: primaryProvider,
           created_at: u.created_at,
           last_sign_in_at: u.last_sign_in_at || null,
-          user_metadata: u.user_metadata || {},
+          user_metadata: {
+            full_name: typeof u.user_metadata?.full_name === 'string' ? u.user_metadata.full_name : null,
+          },
           purchases: ordersByUser[u.id] || [],
         };
       })

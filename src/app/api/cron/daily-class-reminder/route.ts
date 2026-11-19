@@ -1,83 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { sendDailyClassReminders } from '@/app/actions/class-reminder-actions'
-import { createClient } from '@/utils/supabase/server'
+import { sendDailyClassReminders, isReminderOptions } from '@/lib/class-reminders.server'
+import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
 
-/**
- * Endpoint Cron untuk Pengingat Kelas Harian Otomatis (07:00 WIB)
- * Dapat dipicu oleh Vercel Cron, Supabase pg_cron, GitHub Actions, atau cURL admin.
- */
 export async function GET(request: NextRequest) {
   return handleCronTrigger(request)
 }
-
 export async function POST(request: NextRequest) {
   return handleCronTrigger(request)
 }
 
 async function handleCronTrigger(request: NextRequest) {
   try {
-    const authHeader = request.headers.get('authorization')
     const url = new URL(request.url)
-    const secretQuery = url.searchParams.get('secret')
-    const forceResend = url.searchParams.get('force') === 'true'
-    const targetDate = url.searchParams.get('date') || undefined
-
     const cronSecret = process.env.CRON_SECRET
-
-    // 1. Verifikasi Keamanan (jika CRON_SECRET disetel di environment)
-    let isAuthorized = false
-
-    if (cronSecret) {
-      if (authHeader === `Bearer ${cronSecret}` || secretQuery === cronSecret) {
-        isAuthorized = true
-      }
-    } else {
-      // Jika CRON_SECRET belum diset, izinkan pemanggilan dari Vercel Cron header atau periksa sesi admin
-      const isVercelCron = request.headers.get('x-vercel-cron') === '1'
-      if (isVercelCron) {
-        isAuthorized = true
-      } else {
-        // Cek apakah user yang memanggil adalah admin login
-        const supabase = await createClient()
-        const { data: { user } } = await supabase.auth.getUser()
-        if (user) {
-          const { data: profile } = await supabase
-            .from('users')
-            .select('role')
-            .eq('id', user.id)
-            .single()
-
-          if (profile?.role === 'admin' || profile?.role === 'super_admin') {
-            isAuthorized = true
-          }
-        }
+    // Preserve legacy secret query support, but prefer Authorization: Bearer.
+    // x-vercel-cron is caller-controlled and NEVER establishes authority.
+    const trustedCron = Boolean(cronSecret && (
+      request.headers.get('authorization') === `Bearer ${cronSecret}` || url.searchParams.get('secret') === cronSecret
+    ))
+    if (!trustedCron) {
+      const auth = await verifyMarketingAdmin()
+      if (!auth.ok) return NextResponse.json({ error: 'Unauthorized: Otorisasi admin atau cron diperlukan.' }, { status: auth.status })
+      // Cookie-based admin calls must not turn a cross-site GET/link into email sends.
+      if (request.method !== 'POST' || request.headers.get('origin') !== url.origin) {
+        return NextResponse.json({ error: 'Pemanggilan admin memerlukan POST dari origin yang sama.' }, { status: 403 })
       }
     }
-
-    // Jika tetap belum terotorisasi, tolak permintaan
-    if (cronSecret && !isAuthorized) {
-      return NextResponse.json(
-        { error: 'Unauthorized: CRON_SECRET tidak valid atau sesi admin tidak ditemukan.' },
-        { status: 401 }
-      )
+    const force = url.searchParams.get('force')
+    const options = { targetDate: url.searchParams.get('date') ?? undefined, forceResend: force === 'true' }
+    if ((force !== null && force !== 'true' && force !== 'false') || !isReminderOptions(options)) {
+      return NextResponse.json({ error: 'Parameter pengingat tidak valid.' }, { status: 400 })
     }
-
-    // 2. Jalankan pengiriman pengingat kelas hari ini
-    const result = await sendDailyClassReminders({
-      targetDate,
-      forceResend,
-    })
-
-    return NextResponse.json({
-      message: 'Eksekusi pengingat kelas harian selesai.',
-      data: result,
-      executedAt: new Date().toISOString(),
-    })
-  } catch (err: any) {
-    console.error('[API CRON REMINDER] Exception:', err)
-    return NextResponse.json(
-      { error: err?.message || 'Terjadi kesalahan pada cron pengingat kelas.' },
-      { status: 500 }
-    )
+    // Internal server-only worker: cron must not depend on a browser admin session.
+    const result = await sendDailyClassReminders(options)
+    return NextResponse.json({ message: 'Eksekusi pengingat kelas harian selesai.', data: result, executedAt: new Date().toISOString() })
+  } catch (error) {
+    console.error('[API CRON REMINDER] Exception:', error)
+    return NextResponse.json({ error: 'Terjadi kesalahan pada cron pengingat kelas.' }, { status: 500 })
   }
 }

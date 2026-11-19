@@ -7,6 +7,14 @@
 
 export type Tier = 'junior' | 'expert' | 'complete' | 'bootcamp';
 
+// Enrollment tiers must be explicit. NULL/unknown means not yet verified;
+// 'junior' is video-only and must never be promoted into a class enrollment.
+export const ENROLLMENT_TIERS = ['expert', 'complete', 'bootcamp'] as const;
+export type EnrollmentTier = (typeof ENROLLMENT_TIERS)[number];
+export function isEnrollmentTier(value: unknown): value is EnrollmentTier {
+  return typeof value === 'string' && (ENROLLMENT_TIERS as readonly string[]).includes(value);
+}
+
 export type Capability =
   | 'video_materi'
   | 'live_session'
@@ -123,4 +131,28 @@ export function getVideoTier(tier: Tier | string): string {
 export function requiresEnrollment(tier: Tier | string): boolean {
   return tier === 'expert' || tier === 'complete' || tier === 'bootcamp';
 }
+
+/**
+ * Menyaring dan mengurutkan tier enrollment kanonikal yang valid ('expert', 'complete', 'bootcamp').
+ * Mengabaikan NULL, string kosong, nilai tidak dikenal, dan 'junior'.
+ * Mengembalikan array tier yang diurutkan dari rank tertinggi ke terendah.
+ */
+export function filterAndSortValidEnrollmentTiers(
+  tiers: (string | null | undefined)[]
+): EnrollmentTier[] {
+  const valid = tiers.filter(isEnrollmentTier);
+  return valid.sort((a, b) => TIER_RANK[b] - TIER_RANK[a]);
+}
+
+/**
+ * Memilih tier enrollment kanonikal tertinggi dari daftar calon tier.
+ * Jika tidak ada tier valid, mengembalikan null (bukan default junior atau bootcamp).
+ */
+export function getHighestValidEnrollmentTier(
+  tiers: (string | null | undefined)[]
+): EnrollmentTier | null {
+  const sorted = filterAndSortValidEnrollmentTiers(tiers);
+  return sorted.length > 0 ? sorted[0] : null;
+}
+
 

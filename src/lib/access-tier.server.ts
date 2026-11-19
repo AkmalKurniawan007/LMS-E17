@@ -1,7 +1,9 @@
 import 'server-only'
 
 import { createAdminClient } from '@/utils/supabase/admin'
-import { Tier, Capability, TIER_RANK, hasCapability, getHighestTier } from './access-tier'
+import { createClient } from '@/utils/supabase/server'
+import { effectiveEnrollmentTier } from './enrollment-authority.server'
+import { Tier, Capability, TIER_RANK, hasCapability, isEnrollmentTier, EnrollmentTier } from './access-tier'
 
 export interface RequireCapabilityResult {
   tier: Tier
@@ -12,13 +14,17 @@ export interface RequireCapabilityResult {
  * Server-side guard untuk Server Actions / Route Handlers.
  * Memeriksa hak akses kapabilitas berdasarkan enrollment aktif atau video_access user.
  *
- * Perilaku:
- * - Jika batchId ada: pakai tier dari enrollment aktif pada batch itu SAJA (K5).
- * - Jika batchId null: pakai tier dengan rank tertinggi dari semua enrollment aktif.
- * - Jika tidak ada enrollment aktif: cek video_access. Ada -> tier 'junior'. Tidak ada -> tolak (unauthorized).
- * - Definisi "enrollment aktif" sama dengan (lms)/layout.tsx: status = 'aktif'.
- * - Jika hasCapability false -> throw Error("FORBIDDEN_TIER_ACCESS").
- * - Mengembalikan { tier, enrollmentId }.
+ * Kebijakan Keamanan Fail-Closed:
+ * - Tier kanonikal untuk kelas LMS adalah enrollments.tier yang sah ('expert', 'complete', 'bootcamp').
+ * - Baris legacy dengan tier NULL harus menunggu verifikasi admin; tidak diinfer dari checkout/video/default.
+ * - Jika batchId spesifik diberikan: HANYA enrollment aktif pada batch tersebut milik user yang dicek.
+ *   Tier batch lain atau video independen TIDAK BOLEH membuka akses ke batch ini.
+ * - Jika batchId null: ambil tier dengan TIER_RANK tertinggi dari SEMUA enrollment aktif milik user
+ *   yang memiliki tier kanonikal valid. Baris NULL/invalid diabaikan.
+ * - Jika tidak ada enrollment aktif valid: cek video_access aktif dan belum kedaluwarsa.
+ *   Jika ada, diset ke tier 'junior' (hanya memiliki kapabilitas video_materi).
+ * - Semua kueri database yang menghasilkan error langsung fail closed (DATABASE_QUERY_ERROR).
+ * - Jika !hasCapability(activeTier, cap) -> throw Error("FORBIDDEN_TIER_ACCESS").
  */
 export async function requireCapability(
   userId: string,
@@ -29,27 +35,20 @@ export async function requireCapability(
     throw new Error('UNAUTHORIZED_NO_USER')
   }
 
+  const session = await createClient()
+  const auth = await session.auth.getUser()
+  if (auth?.error !== null || auth.data?.user?.id !== userId) throw new Error('UNAUTHORIZED_NO_USER')
+  const reader = { userId, client: session }
   const supabaseAdmin = createAdminClient()
 
   let activeTier: Tier | null = null
   let matchedEnrollmentId: string | null = null
 
-  const VALID_TIERS: Tier[] = ['junior', 'expert', 'complete', 'bootcamp']
-  const isValidTier = (t: unknown): t is Tier => typeof t === 'string' && (VALID_TIERS as string[]).includes(t)
-
   if (batchId) {
-    // 1. Jika batchId diberikan, cari enrollment aktif pada batch spesifik tersebut saja
+    // 1. Jika batchId spesifik diberikan, cari enrollment aktif pada batch tersebut milik user SAJA
     const { data: enrollment, error } = await supabaseAdmin
       .from('enrollments')
-      .select(`
-        id,
-        status,
-        enrollment_source,
-        checkout_order_id,
-        checkout_orders (
-          tier_type
-        )
-      `)
+      .select('id, user_id, batch_id, tier, status, checkout_order_id, batches!inner(program_id)')
       .eq('user_id', userId)
       .eq('batch_id', batchId)
       .eq('status', 'aktif')
@@ -60,38 +59,20 @@ export async function requireCapability(
       throw new Error(`DATABASE_QUERY_ERROR: ${error.message}`)
     }
 
-    if (enrollment) {
-      const co = Array.isArray(enrollment.checkout_orders)
-        ? enrollment.checkout_orders[0]
-        : enrollment.checkout_orders
-
-      let resolvedTier: Tier = 'bootcamp'
-      if (co?.tier_type) {
-        resolvedTier = co.tier_type as Tier
-      } else {
-        // Siswa inputan Admin (manual_admin / bulk_import / null checkout_order) -> 'bootcamp'
-        resolvedTier = 'bootcamp'
-      }
-
-      if (!isValidTier(resolvedTier)) {
-        throw new Error('UNAUTHORIZED_NO_ACCESS')
-      }
-      activeTier = resolvedTier
-      matchedEnrollmentId = enrollment.id
+    // Enrollment harus ada, status aktif, dan tier kanonikal valid ('expert' | 'complete' | 'bootcamp')
+    // Baris NULL, junior, atau nilai tidak valid ditolak fail-closed
+    if (!enrollment || !isEnrollmentTier(enrollment.tier)) {
+      throw new Error('UNAUTHORIZED_NO_ACCESS')
     }
+
+    const batch = Array.isArray(enrollment.batches) ? enrollment.batches[0] : enrollment.batches
+    activeTier = await effectiveEnrollmentTier(supabaseAdmin, enrollment, userId, batch?.program_id, reader)
+    matchedEnrollmentId = activeTier ? enrollment.id : null
   } else {
-    // 2. Jika batchId null, cari semua enrollment aktif dan ambil tier dengan TIER_RANK tertinggi
+    // 2. Jika batchId null, kueri semua enrollment aktif milik user
     const { data: enrollments, error } = await supabaseAdmin
       .from('enrollments')
-      .select(`
-        id,
-        status,
-        enrollment_source,
-        checkout_order_id,
-        checkout_orders (
-          tier_type
-        )
-      `)
+      .select('id, user_id, batch_id, tier, status, checkout_order_id, batches!inner(program_id)')
       .eq('user_id', userId)
       .eq('status', 'aktif')
 
@@ -101,49 +82,49 @@ export async function requireCapability(
     }
 
     if (enrollments && enrollments.length > 0) {
-      // Map setiap enrollment ke tier yang sesuai
-      const candidateList = enrollments.map((enr: any) => {
-        const co = Array.isArray(enr.checkout_orders)
-          ? enr.checkout_orders[0]
-          : enr.checkout_orders
+      // Filter hanya kandidat dengan tier kanonikal valid (abaikan NULL, junior, invalid)
+      const validCandidates: { id: string; tier: EnrollmentTier; rank: number }[] = []
 
-        let tier: Tier = 'bootcamp'
-        if (co?.tier_type) {
-          tier = co.tier_type as Tier
-        } else {
-          tier = 'bootcamp'
-        }
-        return {
-          id: enr.id,
-          tier,
-          rank: TIER_RANK[tier] ?? 1,
-        }
-      })
+      for (const enr of enrollments) {
+        const batch = Array.isArray(enr.batches) ? enr.batches[0] : enr.batches
+        const tier = await effectiveEnrollmentTier(supabaseAdmin, enr, userId, batch?.program_id, reader)
+        if (tier) validCandidates.push({ id: enr.id, tier, rank: TIER_RANK[tier] })
+      }
 
-      // Urutkan berdasarkan rank tertinggi
-      candidateList.sort((a, b) => b.rank - a.rank)
-      activeTier = candidateList[0].tier
-      matchedEnrollmentId = candidateList[0].id
-    }
-  }
-
-  // 3. Jika tidak ditemukan enrollment aktif, periksa apakah memiliki video_access (Paket 1 / junior)
-  if (!activeTier) {
-    const { data: videoAccess, error: vaError } = await supabaseAdmin
-      .from('video_access')
-      .select('id, is_active')
-      .eq('user_id', userId)
-      .eq('is_active', true)
-      .limit(1)
-
-    if (vaError) {
-      console.error('requireCapability video_access query error:', vaError)
-      throw new Error(`DATABASE_QUERY_ERROR: ${vaError.message}`)
+      if (validCandidates.length > 0) {
+        // Urutkan berdasarkan rank tertinggi
+        validCandidates.sort((a, b) => b.rank - a.rank)
+        activeTier = validCandidates[0].tier
+        matchedEnrollmentId = validCandidates[0].id
+      }
     }
 
-    if (videoAccess && videoAccess.length > 0) {
-      activeTier = 'junior'
-      matchedEnrollmentId = null
+    // 3. Jika tidak ditemukan enrollment aktif valid, periksa video_access aktif dan belum kedaluwarsa
+    if (!activeTier) {
+      const { data: videoAccessList, error: vaError } = await supabaseAdmin
+        .from('video_access')
+        .select('id, is_active, expires_at')
+        .eq('user_id', userId)
+        .eq('is_active', true)
+
+      if (vaError) {
+        console.error('requireCapability video_access query error:', vaError)
+        throw new Error(`DATABASE_QUERY_ERROR: ${vaError.message}`)
+      }
+
+      if (videoAccessList && videoAccessList.length > 0) {
+        const validVa = videoAccessList.find((va: any) => {
+          if (!va.expires_at) return true
+          const expDate = new Date(va.expires_at)
+          return expDate.toString() !== 'Invalid Date' && expDate > new Date()
+        })
+
+        if (validVa) {
+          // Akses video mandiri hanya memberikan hak tier 'junior' (video_materi)
+          activeTier = 'junior'
+          matchedEnrollmentId = null
+        }
+      }
     }
   }
 

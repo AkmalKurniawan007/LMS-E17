@@ -1,10 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { User, Mail, Camera, Save, Globe, Eye, EyeOff, LayoutTemplate, Link as LinkIcon, CheckCircle } from "lucide-react"
+import { User, Mail, Camera, Save, Globe, CheckCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/utils/supabase/client"
+import PublicationConsentSettings from "@/components/portfolio/PublicationConsentSettings"
 
 // Simulasi Role (Bisa diubah ke "Mentor" atau "Admin" untuk tes)
 const currentUserRole = "Siswa" 
@@ -95,15 +96,6 @@ export default function ProfileSettingsPage() {
     }
     loadProfile()
   }, [])
-
-  // Mock Portfolio Data
-  const [portfolio, setPortfolio] = React.useState({
-    isPublic: true,
-    slug: "user-portfolio",
-    showGrades: true,
-    showAttendance: true,
-    showFailedBatches: false,
-  })
 
   const handleResetPassword = async () => {
     if (!profile.email) return
@@ -384,107 +376,7 @@ export default function ProfileSettingsPage() {
         {/* --- TAB: PORTOFOLIO PUBLIK --- */}
         {activeTab === "portfolio" && currentUserRole === "Siswa" && (
           <div className="p-6 md:p-8 space-y-8 animate-in fade-in duration-300">
-            
-            <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between p-4 bg-blue-50 border border-blue-100 rounded-xl">
-              <div>
-                <h3 className="font-bold text-blue-900 flex items-center gap-2">
-                  {portfolio.isPublic ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                  Status Portofolio: {portfolio.isPublic ? "Publik (Aktif)" : "Privat (Tidak Aktif)"}
-                </h3>
-                <p className="text-xs text-blue-800 mt-1">
-                  {portfolio.isPublic 
-                    ? "Portofolio Anda dapat dilihat oleh siapa saja menggunakan tautan (link)." 
-                    : "Portofolio Anda disembunyikan dan tidak dapat diakses oleh orang lain."}
-                </p>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                <input 
-                  type="checkbox" 
-                  className="sr-only peer"
-                  checked={portfolio.isPublic}
-                  onChange={() => setPortfolio({...portfolio, isPublic: !portfolio.isPublic})}
-                />
-                <div className="w-14 h-7 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-emerald-500"></div>
-              </label>
-            </div>
-
-            <div className={`space-y-8 transition-opacity duration-300 ${!portfolio.isPublic ? 'opacity-50 pointer-events-none' : ''}`}>
-              
-              <div className="space-y-3">
-                <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                  <LinkIcon className="h-4 w-4 text-e17-navy" /> Tautan URL Portofolio
-                </label>
-                <div className="flex rounded-lg overflow-hidden border border-slate-300 focus-within:ring-2 focus-within:ring-e17-navy focus-within:border-e17-navy transition-colors">
-                  <div className="bg-slate-100 px-4 py-3 flex items-center border-r border-slate-300">
-                    <span className="text-sm font-medium text-slate-500">e17course.com/portfolio/</span>
-                  </div>
-                  <input
-                    type="text"
-                    value={portfolio.slug}
-                    onChange={(e) => setPortfolio({...portfolio, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')})}
-                    className="flex-1 bg-white px-4 py-3 text-sm font-bold text-e17-dark focus:outline-none"
-                    placeholder="nama-kamu"
-                  />
-                </div>
-                <p className="text-xs text-slate-500">Hanya gunakan huruf kecil, angka, dan tanda hubung (-).</p>
-              </div>
-
-              <div className="h-px bg-slate-100 w-full" />
-
-              <div>
-                <h3 className="text-sm font-bold text-e17-dark mb-4 uppercase tracking-wider flex items-center gap-2">
-                  <LayoutTemplate className="h-4 w-4 text-slate-500" /> Preferensi Tampilan
-                </h3>
-                
-                <div className="space-y-4">
-                  <label className="flex items-start gap-3 p-4 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50 transition-colors">
-                    <div className="flex items-center h-5 mt-0.5">
-                      <input 
-                        type="checkbox" 
-                        className="w-4 h-4 text-e17-navy bg-slate-100 border-slate-300 rounded focus:ring-e17-navy cursor-pointer"
-                        checked={portfolio.showGrades}
-                        onChange={(e) => setPortfolio({...portfolio, showGrades: e.target.checked})}
-                      />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-e17-dark">Tampilkan Nilai Akhir</p>
-                      <p className="text-xs text-slate-500 mt-0.5">Tampilkan nilai akhir kelulusan Anda (contoh: 92/100) di setiap sertifikat.</p>
-                    </div>
-                  </label>
-
-                  <label className="flex items-start gap-3 p-4 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50 transition-colors">
-                    <div className="flex items-center h-5 mt-0.5">
-                      <input 
-                        type="checkbox" 
-                        className="w-4 h-4 text-e17-navy bg-slate-100 border-slate-300 rounded focus:ring-e17-navy cursor-pointer"
-                        checked={portfolio.showAttendance}
-                        onChange={(e) => setPortfolio({...portfolio, showAttendance: e.target.checked})}
-                      />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-e17-dark">Tampilkan Persentase Kehadiran</p>
-                      <p className="text-xs text-slate-500 mt-0.5">Tampilkan persentase kehadiran Anda (contoh: Kehadiran 100%) sebagai salah satu pencapaian.</p>
-                    </div>
-                  </label>
-                  
-                  <label className="flex items-start gap-3 p-4 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50 transition-colors">
-                    <div className="flex items-center h-5 mt-0.5">
-                      <input 
-                        type="checkbox" 
-                        className="w-4 h-4 text-e17-navy bg-slate-100 border-slate-300 rounded focus:ring-e17-navy cursor-pointer"
-                        checked={portfolio.showFailedBatches}
-                        onChange={(e) => setPortfolio({...portfolio, showFailedBatches: e.target.checked})}
-                      />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-e17-dark">Tampilkan Program yang Gagal/Drop-Out</p>
-                      <p className="text-xs text-slate-500 mt-0.5">Menampilkan riwayat pelatihan meskipun Anda belum berhasil lulus.</p>
-                    </div>
-                  </label>
-                </div>
-              </div>
-
-            </div>
+            <PublicationConsentSettings />
           </div>
         )}
 

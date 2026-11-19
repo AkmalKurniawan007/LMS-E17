@@ -40,12 +40,9 @@ export default function ProgramCurriculumGallery({
   let videoUrlToPlay = null;
   let showPreviewBadge = false;
 
-  if (hasPurchased) {
-    videoUrlToPlay = getEmbedUrl(activeMaterial?.video_url || activeMaterial?.preview_video_url);
-    showPreviewBadge = false;
-  } else if (isLoggedIn) {
+  if (isLoggedIn || hasPurchased) {
     videoUrlToPlay = getEmbedUrl(activeMaterial?.preview_video_url);
-    showPreviewBadge = !!videoUrlToPlay;
+    showPreviewBadge = !hasPurchased && !!videoUrlToPlay;
   } else {
     // Guest - No video
     videoUrlToPlay = null;
@@ -80,7 +77,7 @@ export default function ProgramCurriculumGallery({
                 <div className="flex items-center gap-2 mb-3">
                   <span className="bg-emerald-500 text-white text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest shadow-sm flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                    Akses Penuh Aktif
+                    Cuplikan Materi (Akses Penuh di Kelas Saya)
                   </span>
                 </div>
               </div>
@@ -96,6 +93,14 @@ export default function ProgramCurriculumGallery({
                 <h3 className="text-white text-[24px] font-black mb-3">Materi Terkunci</h3>
                 <p className="text-white/60 text-[15px] max-w-md mx-auto font-medium">
                   Masuk untuk lihat cuplikan.
+                </p>
+              </>
+            ) : hasPurchased ? (
+              <>
+                <PlayCircle className="w-20 h-20 text-[var(--color-signal)]/40 mx-auto mb-6" strokeWidth={1} />
+                <h3 className="text-white text-[24px] font-black mb-3">Materi Penuh di Kelas Anda</h3>
+                <p className="text-white/60 text-[15px] max-w-md mx-auto font-medium">
+                  Video rekaman lengkap dapat ditonton langsung di portal pembelajaran Kelas Saya.
                 </p>
               </>
             ) : (

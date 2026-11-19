@@ -19,7 +19,7 @@ export default function StudentMessagesPage() {
 
   // Modal State
   const [showNewChatModal, setShowNewChatModal] = React.useState(false)
-  const [availableUsers, setAvailableUsers] = React.useState<{id: string, name: string, email: string, role?: string}[]>([])
+  const [availableUsers, setAvailableUsers] = React.useState<{id: string, name: string, email: string, avatar?: string | null, role?: string | null}[]>([])
   const [searchUser, setSearchUser] = React.useState("")
   const [isCreatingRoom, setIsCreatingRoom] = React.useState(false)
   const [isLoadingUsers, setIsLoadingUsers] = React.useState(false)

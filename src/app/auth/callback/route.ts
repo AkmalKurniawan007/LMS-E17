@@ -2,13 +2,67 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import type { NextRequest } from 'next/server'
+import { sanitizeMarketingReturnPath } from '@/lib/marketing-return-path'
+import { isAuthReceiptValid, isProfileReceiptValid, isSessionValid } from '@/lib/marketing-auth-flow'
+
+/**
+ * Resolves trusted redirect origin for server callback.
+ * In production, requires valid configured HTTPS NEXT_PUBLIC_SITE_URL.
+ * Fails closed (returns null) on missing or invalid configuration.
+ * Development fallback permitted only for local hostname.
+ */
+function resolveServerRedirectOrigin(request: NextRequest): string | null {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL
+  if (configured && typeof configured === 'string') {
+    try {
+      const parsed = new URL(configured)
+      const isHttps = parsed.protocol === 'https:'
+      const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'
+      const hasValidScheme = isHttps || (process.env.NODE_ENV !== 'production' && parsed.protocol === 'http:' && isLocal)
+      const hasNoCreds = !parsed.username && !parsed.password
+      const hasNoPath = parsed.pathname === '/' || parsed.pathname === ''
+      const hasNoQuery = !parsed.search && !parsed.hash
+
+      if (hasValidScheme && hasNoCreds && hasNoPath && hasNoQuery) {
+        return `${parsed.protocol}//${parsed.host}`
+      }
+    } catch {
+      // invalid URL
+    }
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    return null
+  }
+
+  const hostname = request.nextUrl.hostname
+  if (hostname === 'localhost' || hostname === '127.0.0.1') {
+    return request.nextUrl.origin
+  }
+
+  return null
+}
 
 export async function GET(request: NextRequest) {
+  const origin = resolveServerRedirectOrigin(request)
+  if (!origin) {
+    return new Response('Server configuration error: NEXT_PUBLIC_SITE_URL is not configured.', {
+      status: 500,
+    })
+  }
+
   const requestUrl = new URL(request.url)
   const code = requestUrl.searchParams.get('code')
   const next = requestUrl.searchParams.get('next') ?? '/'
+  const safeNext = sanitizeMarketingReturnPath(next, { defaultPath: '/' })
+  const isEn = safeNext === '/en' || safeNext.startsWith('/en/')
+  const loginPath = isEn ? '/en/pembeli/login' : '/pembeli/login'
 
-  if (code) {
+  if (!code) {
+    return NextResponse.redirect(new URL(`${loginPath}?error=auth_failed&next=${encodeURIComponent(safeNext)}`, origin))
+  }
+
+  try {
     const cookieStore = await cookies()
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -23,30 +77,50 @@ export async function GET(request: NextRequest) {
               cookiesToSet.forEach(({ name, value, options }) =>
                 cookieStore.set(name, value, options)
               )
-            } catch (error) {
-              // The `setAll` method was called from a Server Component.
-              // This can be ignored if you have middleware refreshing
-              // user sessions.
+            } catch {
+              // Server component cookie limitation
             }
           },
         },
       }
     )
 
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (!error) {
-      // Ensure marketing profile exists (this will insert to users and marketing_leads if guest)
-      await supabase.rpc('ensure_marketing_profile')
-
-      // Validate 'next' is an internal path to prevent open redirect
-      if (next.startsWith('/') && !next.startsWith('//')) {
-        return NextResponse.redirect(new URL(next, request.url))
-      } else {
-        return NextResponse.redirect(new URL('/', request.url))
-      }
+    // 1. Code exchange with strict envelope verification
+    const exchangeRes = await supabase.auth.exchangeCodeForSession(code)
+    if (
+      !exchangeRes ||
+      exchangeRes.error !== null ||
+      !exchangeRes.data?.user?.id ||
+      !isSessionValid(exchangeRes.data?.session, exchangeRes.data.user.id)
+    ) {
+      return NextResponse.redirect(new URL(`${loginPath}?error=auth_failed&next=${encodeURIComponent(safeNext)}`, origin))
     }
-  }
 
-  // URL to redirect to after sign in process fails
-  return NextResponse.redirect(new URL('/pembeli/login?error=true', request.url))
+    const exchangeUserId = exchangeRes.data.user.id
+
+    // 2. Strict receipt check and identity match with getUser
+    const userRes = await supabase.auth.getUser()
+    const verifiedUser = userRes?.data?.user
+    if (!isAuthReceiptValid(userRes) || !verifiedUser || verifiedUser.id !== exchangeUserId) {
+      return NextResponse.redirect(new URL(`${loginPath}?error=auth_failed&next=${encodeURIComponent(safeNext)}`, origin))
+    }
+
+    // 3. Own canonical profile read-only verification
+    const profileRes = await supabase
+      .from('users')
+      .select('id, role')
+      .eq('id', exchangeUserId)
+      .maybeSingle()
+
+    if (!isProfileReceiptValid(profileRes, exchangeUserId)) {
+      return NextResponse.redirect(
+        new URL(`${loginPath}?error=profile_unavailable&next=${encodeURIComponent(safeNext)}`, origin)
+      )
+    }
+
+    // 4. Success: redirect to verified safe next destination
+    return NextResponse.redirect(new URL(safeNext, origin))
+  } catch {
+    return NextResponse.redirect(new URL(`${loginPath}?error=auth_failed&next=${encodeURIComponent(safeNext)}`, origin))
+  }
 }

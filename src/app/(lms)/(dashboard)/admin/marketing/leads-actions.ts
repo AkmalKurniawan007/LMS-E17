@@ -1,7 +1,9 @@
 "use server";
 
 import { createClient } from "@/utils/supabase/server";
+import { createAdminClient } from "@/utils/supabase/admin";
 import { revalidatePath } from "next/cache";
+import { verifyMarketingAdmin } from "@/utils/marketing-admin-auth";
 
 export type MarketingLead = {
   id: string;
@@ -42,45 +44,16 @@ export async function submitMarketingLead(data: {
 }) {
   const supabase = await createClient();
 
-  // Cek apakah email sudah terdaftar di leads
-  const { data: existingLead } = await supabase
-    .from("marketing_leads")
-    .select("id")
-    .eq("email", data.email)
-    .single();
-
-  if (existingLead) {
-    // Jika sudah ada, update last_activity dan data terbaru
-    const { error } = await supabase
-      .from("marketing_leads")
-      .update({
-        full_name: data.fullName,
-        phone: data.phone,
-        program_interest: data.programInterest || null,
-        last_activity: new Date().toISOString(),
-      })
-      .eq("id", existingLead.id);
-
-    if (error) throw new Error(error.message);
-    return { success: true, leadId: existingLead.id, isNew: false };
-  }
-
-  // Insert lead baru
-  const { data: newLead, error } = await supabase
-    .from("marketing_leads")
-    .insert({
-      full_name: data.fullName,
-      email: data.email,
-      phone: data.phone,
-      program_interest: data.programInterest || null,
-      source: data.source || "web_register",
-      status: "new",
-    })
-    .select()
-    .single();
-
-  if (error) throw new Error(error.message);
-  return { success: true, leadId: newLead.id, isNew: true };
+  // Write-only intake: never look up, update, or return an existing contact.
+  const { error } = await supabase.from("marketing_leads").insert({
+    full_name: data.fullName,
+    email: data.email,
+    phone: data.phone,
+    program_interest: data.programInterest || null,
+    source: data.source || "web_register",
+  });
+  if (error && error.code !== "23505") throw new Error("Gagal mengirim formulir.");
+  return { success: true };
 }
 
 
@@ -89,8 +62,13 @@ export async function submitMarketingLead(data: {
 // ==========================================
 
 export async function getMarketingLeads(filters?: { status?: string; program?: string }) {
-  const supabase = await createClient();
+  const session = await createClient();
+  const auth = await verifyMarketingAdmin(session);
+  if (!auth.ok || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(auth.user.id)) {
+    return [];
+  }
 
+  const supabase = createAdminClient();
   try {
     let query = supabase
       .from("marketing_leads_crm")
@@ -160,6 +138,8 @@ export async function getMarketingLeads(filters?: { status?: string; program?: s
 
 export async function updateLeadStatus(leadId: string, status: string) {
   const supabase = await createClient();
+  const auth = await verifyMarketingAdmin(supabase);
+  if (!auth.ok) throw new Error(auth.error);
 
   const { error } = await supabase
     .from("marketing_leads")
@@ -176,6 +156,8 @@ export async function updateLeadStatus(leadId: string, status: string) {
 
 export async function updateLeadNotes(leadId: string, notes: string) {
   const supabase = await createClient();
+  const auth = await verifyMarketingAdmin(supabase);
+  if (!auth.ok) throw new Error(auth.error);
 
   const { error } = await supabase
     .from("marketing_leads")
@@ -192,6 +174,8 @@ export async function updateLeadNotes(leadId: string, notes: string) {
 
 export async function deleteLead(leadId: string) {
   const supabase = await createClient();
+  const auth = await verifyMarketingAdmin(supabase);
+  if (!auth.ok) throw new Error(auth.error);
 
   const { error } = await supabase
     .from("marketing_leads")

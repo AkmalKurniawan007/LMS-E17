@@ -11,7 +11,7 @@ import { createClient } from "@/utils/supabase/client"
 import DatePicker from "react-datepicker"
 import "react-datepicker/dist/react-datepicker.css"
 import { id } from "date-fns/locale"
-import { TIER_LABELS, Tier } from "@/lib/access-tier"
+import { TIER_LABELS, ENROLLMENT_TIERS, isEnrollmentTier, type EnrollmentTier } from "@/lib/access-tier"
 import { updateStudentTier } from "../tier-actions"
 
 export default function AdminBatchDetailPage({
@@ -33,6 +33,7 @@ export default function AdminBatchDetailPage({
   const [isAddManualOpen, setIsAddManualOpen] = React.useState(false)
   const [availableStudents, setAvailableStudents] = React.useState<any[]>([])
   const [selectedStudentIds, setSelectedStudentIds] = React.useState<string[]>([])
+  const [selectedManualTier, setSelectedManualTier] = React.useState<EnrollmentTier | ''>('')
   const [searchQuery, setSearchQuery] = React.useState("")
   
   const [editingSessionId, setEditingSessionId] = React.useState<string | null>(null)
@@ -55,7 +56,7 @@ export default function AdminBatchDetailPage({
   const [tierFilter, setTierFilter] = React.useState<string>("all")
   const [isTierModalOpen, setIsTierModalOpen] = React.useState(false)
   const [studentToChangeTier, setStudentToChangeTier] = React.useState<any>(null)
-  const [selectedTier, setSelectedTier] = React.useState<'expert' | 'complete' | 'bootcamp'>('bootcamp')
+  const [selectedTier, setSelectedTier] = React.useState<EnrollmentTier | ''>('')
   const [isUpdatingTier, setIsUpdatingTier] = React.useState(false)
 
   React.useEffect(() => {
@@ -117,7 +118,7 @@ export default function AdminBatchDetailPage({
         email: enr.users?.email || "-",
         phone: "-",
         status: enr.status,
-        tier: (enr.tier as Tier) || 'bootcamp',
+        tier: isEnrollmentTier(enr.tier) ? enr.tier : null,
         joinedAt: new Date(enr.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
       })))
     }
@@ -395,6 +396,8 @@ export default function AdminBatchDetailPage({
 
   const handleOpenAddManual = async () => {
     setIsAddManualOpen(true)
+    setSelectedManualTier('')
+    setSelectedStudentIds([])
     setSearchQuery("")
     const { data: allSiswa } = await supabase
       .from('users')
@@ -409,12 +412,15 @@ export default function AdminBatchDetailPage({
 
   const handleAddManualSubmit = async () => {
     if (selectedStudentIds.length === 0) return alert("Pilih minimal satu siswa terlebih dahulu")
+    if (!isEnrollmentTier(selectedManualTier)) return alert("Pilih tier enrollment secara eksplisit")
     setIsSaving(true)
-    
+
     const enrollmentsToInsert = selectedStudentIds.map(id => ({
         user_id: id,
         batch_id: batchId,
-        status: 'aktif'
+        status: 'aktif',
+        tier: selectedManualTier,
+        enrollment_source: 'manual_admin'
     }))
     
     const { error } = await supabase
@@ -435,15 +441,14 @@ export default function AdminBatchDetailPage({
 
   const handleOpenTierModal = (student: any) => {
     setStudentToChangeTier(student)
-    const current = student.tier === 'expert' || student.tier === 'complete' || student.tier === 'bootcamp'
-      ? student.tier
-      : 'bootcamp'
+    const current = isEnrollmentTier(student.tier) ? student.tier : ''
     setSelectedTier(current)
     setIsTierModalOpen(true)
   }
 
   const handleConfirmTierChange = async () => {
     if (!studentToChangeTier) return
+    if (!isEnrollmentTier(selectedTier)) return alert("Pilih tier enrollment secara eksplisit")
     setIsUpdatingTier(true)
     try {
       const res = await updateStudentTier(studentToChangeTier.id, selectedTier)
@@ -464,6 +469,7 @@ export default function AdminBatchDetailPage({
 
   const filteredStudents = React.useMemo(() => {
     if (tierFilter === "all") return students
+    if (tierFilter === "unverified") return students.filter(s => !isEnrollmentTier(s.tier))
     return students.filter(s => s.tier === tierFilter)
   }, [students, tierFilter])
 
@@ -575,6 +581,7 @@ export default function AdminBatchDetailPage({
                     className="h-9 text-xs rounded-lg border border-slate-200 bg-white px-3 py-1 text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-e17-navy"
                   >
                     <option value="all">Semua ({students.length})</option>
+                    <option value="unverified">Belum diverifikasi ({students.filter(s => !isEnrollmentTier(s.tier)).length})</option>
                     <option value="expert">Mentoring Plus ({students.filter(s => s.tier === 'expert').length})</option>
                     <option value="complete">Pro Bootcamp ({students.filter(s => s.tier === 'complete').length})</option>
                     <option value="bootcamp">Bootcamp ({students.filter(s => s.tier === 'bootcamp').length})</option>
@@ -625,13 +632,15 @@ export default function AdminBatchDetailPage({
                         {/* T6: Badge Tier */}
                         <td className="px-6 py-4">
                           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                            student.tier === 'expert' 
-                              ? 'bg-amber-50 text-amber-800 border border-amber-200' 
-                              : student.tier === 'complete' 
-                              ? 'bg-blue-50 text-blue-800 border border-blue-200' 
+                            !isEnrollmentTier(student.tier)
+                              ? 'bg-slate-100 text-slate-700 border border-slate-300'
+                              : student.tier === 'expert'
+                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                              : student.tier === 'complete'
+                              ? 'bg-blue-50 text-blue-800 border border-blue-200'
                               : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                           }`}>
-                            {TIER_LABELS[student.tier as Tier] || student.tier}
+                            {isEnrollmentTier(student.tier) ? TIER_LABELS[student.tier as EnrollmentTier] : 'Belum diverifikasi'}
                           </span>
                         </td>
                         <td className="px-6 py-4 text-slate-500">{student.phone}</td>
@@ -646,7 +655,7 @@ export default function AdminBatchDetailPage({
                               onClick={() => handleOpenTierModal(student)}
                               disabled={student.status === 'mengundurkan diri'}
                             >
-                              Ubah Tier
+                              {isEnrollmentTier(student.tier) ? 'Ubah Tier' : 'Verifikasi Tier'}
                             </Button>
                             <Button 
                               variant="ghost" 
@@ -677,6 +686,16 @@ export default function AdminBatchDetailPage({
                     </button>
                   </div>
                   <div className="p-6 space-y-4">
+                    <div>
+                      <label htmlFor="batch-manual-tier" className="block text-sm font-semibold text-slate-700 mb-2">Tier Enrollment (wajib)</label>
+                      <select id="batch-manual-tier" value={selectedManualTier}
+                        onChange={e => { const tier = e.target.value; setSelectedManualTier(isEnrollmentTier(tier) ? tier : '') }}
+                        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">
+                        <option value="" disabled>-- Pilih Tier Secara Eksplisit --</option>
+                        {ENROLLMENT_TIERS.map(tier => <option key={tier} value={tier}>{TIER_LABELS[tier]}</option>)}
+                      </select>
+                      <p className="text-xs text-slate-500 mt-1">Berlaku untuk semua siswa yang dipilih pada penambahan ini.</p>
+                    </div>
                     <div>
                       <div className="flex justify-between items-center mb-2">
                         <label className="block text-sm font-semibold text-slate-700">Pilih Siswa</label>
@@ -726,7 +745,7 @@ export default function AdminBatchDetailPage({
                   </div>
                   <div className="p-6 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
                     <Button variant="outline" onClick={() => setIsAddManualOpen(false)}>Batal</Button>
-                    <Button className="bg-e17-navy hover:bg-slate-800 text-white" onClick={handleAddManualSubmit} disabled={isSaving || selectedStudentIds.length === 0}>
+                    <Button className="bg-e17-navy hover:bg-slate-800 text-white" onClick={handleAddManualSubmit} disabled={isSaving || selectedStudentIds.length === 0 || !isEnrollmentTier(selectedManualTier)}>
                       {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                       Tambahkan
                     </Button>
@@ -758,14 +777,14 @@ export default function AdminBatchDetailPage({
                       <div className="text-center flex-1">
                         <span className="text-[11px] font-semibold text-slate-400 block mb-1">Tier Saat Ini</span>
                         <span className="inline-block px-2.5 py-1 rounded-md text-xs font-bold bg-slate-200 text-slate-800">
-                          {TIER_LABELS[studentToChangeTier.tier as Tier] || studentToChangeTier.tier}
+                          {isEnrollmentTier(studentToChangeTier.tier) ? TIER_LABELS[studentToChangeTier.tier as EnrollmentTier] : 'Belum diverifikasi'}
                         </span>
                       </div>
                       <div className="px-2 text-slate-400 font-black">→</div>
                       <div className="text-center flex-1">
                         <span className="text-[11px] font-semibold text-slate-400 block mb-1">Tier Baru</span>
                         <span className="inline-block px-2.5 py-1 rounded-md text-xs font-bold bg-e17-navy text-white">
-                          {TIER_LABELS[selectedTier]}
+                          {isEnrollmentTier(selectedTier) ? TIER_LABELS[selectedTier] : 'Pilih tier'}
                         </span>
                       </div>
                     </div>
@@ -823,7 +842,7 @@ export default function AdminBatchDetailPage({
                     <Button 
                       className="bg-e17-navy hover:bg-slate-800 text-white font-bold" 
                       onClick={handleConfirmTierChange} 
-                      disabled={isUpdatingTier || selectedTier === studentToChangeTier.tier}
+                      disabled={isUpdatingTier || !isEnrollmentTier(selectedTier) || selectedTier === studentToChangeTier.tier}
                     >
                       {isUpdatingTier && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                       Simpan Perubahan

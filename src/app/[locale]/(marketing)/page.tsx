@@ -39,7 +39,6 @@ export default async function Home() {
       title: c.title,
       description: c.description ?? "",
       duration: c.duration ?? "",
-      video_url: c.video_url,
       preview_video_url: c.preview_video_url,
       access_tiers: c.access_tiers,
     })) ?? [],

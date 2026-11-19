@@ -7,22 +7,25 @@ import { BookOpen, Clock, Lock, PlayCircle, CheckCircle, Video, MapPin, Download
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
-import { Tier, getCapabilityAccess } from "@/lib/access-tier"
+import { Tier, getCapabilityAccess, isEnrollmentTier, TIER_RANK } from "@/lib/access-tier"
 import { BnspLockedBanner, UPGRADE_URL } from "@/components/bnsp/BnspLockedBanner"
+import { getOwnedClassEnrollments, getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 
 function CoursesContent() {
   const supabase = createClient()
   const searchParams = useSearchParams()
   const lockedParam = searchParams.get('locked')
 
-  const [userTier, setUserTier] = React.useState<Tier>('bootcamp')
+  const [userTier, setUserTier] = React.useState<Tier | null>(null)
   const [sessions, setSessions] = React.useState<any[]>([])
   const [courseData, setCourseData] = React.useState<any>({ name: "Memuat...", batch: "...", mentor: "...", progress: 0, completed: 0, total: 0, startDate: null })
   const [attendances, setAttendances] = React.useState<Record<string, boolean>>({}) // mapping sessionId to hasAttended
   const [isLoading, setIsLoading] = React.useState(true)
   const [isAbsenLoading, setIsAbsenLoading] = React.useState<string | null>(null)
+  const [isPendingVerification, setIsPendingVerification] = React.useState(false)
+  const accessContext = React.useRef<{ userId: string; batchId: string } | null>(null)
 
-  const bnspAccess = getCapabilityAccess(userTier, 'bnsp_exam')
+  const bnspAccess = userTier ? getCapabilityAccess(userTier, 'bnsp_exam') : 'hidden'
 
   React.useEffect(() => {
     fetchData()
@@ -30,31 +33,49 @@ function CoursesContent() {
 
   const fetchData = async () => {
     setIsLoading(true)
+    setIsPendingVerification(false)
+    setUserTier(null)
+    setSessions([])
+    setAttendances({})
+    accessContext.current = null
     
-    const { data: userData } = await supabase.auth.getUser()
-    if (!userData.user) {
+    const { data: authData, error: authError } = await supabase.auth.getUser()
+    if (authError || !authData?.user) {
       setIsLoading(false)
       return
     }
 
-    // 1. Fetch Enrollment to get batch_id and tier
-    const { data: enrollmentData } = await supabase
-      .from('enrollments')
-      .select('batch_id, tier')
-      .eq('user_id', userData.user.id)
-      .single()
+    // 1. Fetch Enrollment aktif milik user
+    const { data: projectedEnrollments, error: enrollError } = await getOwnedClassEnrollments()
+    const rawEnrollments = projectedEnrollments.filter(e=>e.user_id===authData.user.id)
 
-    if (!enrollmentData) {
+    if (enrollError || !rawEnrollments || rawEnrollments.length === 0) {
       setCourseData({ name: "Anda Belum Terdaftar", batch: "-", mentor: "-", progress: 0, completed: 0, total: 0, startDate: null })
+      setSessions([])
+      setUserTier(null)
       setIsLoading(false)
       return
     }
 
-    if (enrollmentData.tier) {
-      setUserTier(enrollmentData.tier as Tier)
+    // Saring hanya enrollment dengan tier kanonikal yang valid ('expert', 'complete', 'bootcamp')
+    const validEnrollments = rawEnrollments.filter((en: any) => isEnrollmentTier(en.tier))
+
+    if (validEnrollments.length === 0) {
+      // Pendaftaran hanya bertier NULL (menunggu verifikasi)
+      setIsPendingVerification(true)
+      setCourseData({ name: "Menunggu Verifikasi", batch: "-", mentor: "-", progress: 0, completed: 0, total: 0, startDate: null })
+      setSessions([])
+      setUserTier(null)
+      setIsLoading(false)
+      return
     }
 
-    const batchId = enrollmentData.batch_id
+    // Pilih secara deterministik enrollment dengan rank tier tertinggi
+    validEnrollments.sort((a: any, b: any) => (TIER_RANK[b.tier as Tier] ?? 0) - (TIER_RANK[a.tier as Tier] ?? 0))
+    const chosenEnrollment = validEnrollments[0]
+    const activeTier = chosenEnrollment.tier as Tier
+    setUserTier(activeTier)
+    const batchId = chosenEnrollment.batch_id
 
     // 2. Fetch Batch Info
     const { data: batchData } = await supabase
@@ -68,15 +89,17 @@ function CoursesContent() {
       .single()
 
     // 3. Fetch Sessions & Materials, Quizzes, and Tasks with is_bnsp flag
-    const { data: sessData } = await supabase.from('sessions')
+    const { data: rawSessions, error: sessionsError } = await supabase.from('sessions')
       .select('*, materials(*), quizzes(id, title, is_bnsp), tasks(id, title, is_bnsp)')
       .eq('batch_id', batchId)
       .order('order_number', { ascending: true })
 
+    const sessData = sessionsError ? null : rawSessions
+
     // 4. Fetch Attendances for this user
     const { data: attData } = await supabase.from('attendances')
       .select('session_id')
-      .eq('user_id', userData.user.id)
+      .eq('user_id', authData.user.id)
 
     const attMap: Record<string, boolean> = {}
     if (attData) {
@@ -84,6 +107,7 @@ function CoursesContent() {
     }
       
     if (sessData) {
+      accessContext.current = { userId: authData.user.id, batchId }
       setSessions(sessData)
       const totalSess = sessData.length
       const compSess = sessData.filter(s => s.status === 'completed').length
@@ -105,11 +129,23 @@ function CoursesContent() {
   }
 
   const handleKlikAbsen = async (sessionId: string) => {
+    const context = accessContext.current
+    if (!userTier || !context || !sessions.some(session => session.id === sessionId)) {
+      toast.error("Akses ditolak: Sesi kelas tidak tersedia untuk pendaftaran Anda.")
+      return
+    }
+    const { data: userData, error: authError } = await supabase.auth.getUser()
+    if (authError || !userData?.user || userData.user.id !== context.userId) {
+      setUserTier(null)
+      setSessions([])
+      accessContext.current = null
+      return toast.error("Sesi berubah. Muat ulang kelas terlebih dahulu.")
+    }
+    const { data: enrollment, error: enrollmentError } = await getOwnedClassEnrollment(context.batchId)
+    if (enrollmentError || enrollment?.user_id !== userData.user.id || !isEnrollmentTier(enrollment?.tier)) {
+      return toast.error("Pendaftaran kelas tidak aktif atau belum terverifikasi.")
+    }
     setIsAbsenLoading(sessionId)
-    
-    const { data: userData } = await supabase.auth.getUser()
-    if (!userData.user) return
-
     const { error } = await supabase
       .from('attendances')
       .insert({
@@ -167,6 +203,16 @@ function CoursesContent() {
       </div>
 
       {/* List of Sessions */}
+      {isPendingVerification && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-8 text-center my-6">
+          <Clock className="w-10 h-10 text-amber-500 mx-auto mb-3" />
+          <h3 className="font-bold text-lg text-slate-800">Pendaftaran Menunggu Verifikasi</h3>
+          <p className="text-sm text-slate-600 mt-1 max-w-md mx-auto">
+            Pendaftaran kelas Anda sedang menunggu verifikasi oleh tim admin. Sesi pembelajaran, materi, dan tugas akan aktif setelah tier pendaftaran Anda diverifikasi.
+          </p>
+        </div>
+      )}
+
       <div className="space-y-4 mt-6">
         {sessions.length === 0 ? (
           <div className="text-center py-12 text-slate-500 bg-white rounded-xl border border-slate-200">Anda belum terdaftar di kelas manapun atau belum ada sesi.</div>

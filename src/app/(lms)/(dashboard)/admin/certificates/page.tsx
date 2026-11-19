@@ -8,13 +8,14 @@ import { Pagination } from "@/components/ui/pagination"
 import { createClient } from "@/utils/supabase/client"
 import { logAction } from "@/utils/logger-actions"
 import QRCode from "react-qr-code"
+import { formatAdminCertificateDateLong } from "@/lib/admin-certificate-date"
 
 type Certificate = {
   id: string
   certificate_number: string
   verification_code: string
   status: 'valid' | 'revoked'
-  created_at: string
+  issued_at: string | null
   revoked_reason?: string
   student_name: string
   student_email: string
@@ -26,6 +27,7 @@ export default function AdminCertificatesPage() {
   const supabase = createClient()
   const [certificates, setCertificates] = React.useState<Certificate[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null)
   const [search, setSearch] = React.useState("")
   const [currentPage, setCurrentPage] = React.useState(1)
   const itemsPerPage = 10
@@ -58,36 +60,43 @@ export default function AdminCertificatesPage() {
 
   const fetchCertificates = async () => {
     setIsLoading(true)
-    
-    // In a real scenario with full data, we'd query the certificates table.
-    // For this demonstration, since the table might be empty or missing relations in dev, 
-    // we will fetch enrollments with 'lulus' status if available, or just mock it.
-    
-    // First try to fetch real certificates
-    const { data: certData, error } = await supabase
-      .from('certificates')
-      .select('id, certificate_number, verification_code, status, created_at, revoked_reason, enrollments(users(full_name, email, institution), batches(name))')
-      .order('created_at', { ascending: false })
+    setErrorMessage(null)
 
-    if (!error && certData && certData.length > 0) {
-      const formatted = certData.map(c => ({
-        id: c.id,
-        certificate_number: c.certificate_number,
-        verification_code: c.verification_code,
-        status: c.status,
-        created_at: c.created_at,
-        revoked_reason: c.revoked_reason,
-        student_name: (c.enrollments as any)?.users?.full_name || 'Unknown',
-        student_email: (c.enrollments as any)?.users?.email || 'Unknown',
-        batch_name: (c.enrollments as any)?.batches?.name || 'Unknown',
-        institution: (c.enrollments as any)?.users?.institution || ''
-      }))
-      setCertificates(formatted)
-    } else {
+    try {
+      const { data: certData, error } = await supabase
+        .from('certificates')
+        .select('id, certificate_number, verification_code, status, issued_at, revoked_reason, enrollments(users(full_name, email, institution), batches(name))')
+        .order('issued_at', { ascending: false, nullsFirst: false })
+
+      if (error || !Array.isArray(certData)) {
+        setCertificates([])
+        setErrorMessage("Gagal memuat data sertifikat.")
+        return
+      }
+
+      if (certData && certData.length > 0) {
+        const formatted = certData.map(c => ({
+          id: c.id,
+          certificate_number: c.certificate_number,
+          verification_code: c.verification_code,
+          status: c.status,
+          issued_at: c.issued_at,
+          revoked_reason: c.revoked_reason,
+          student_name: (c.enrollments as any)?.users?.full_name || 'Unknown',
+          student_email: (c.enrollments as any)?.users?.email || 'Unknown',
+          batch_name: (c.enrollments as any)?.batches?.name || 'Unknown',
+          institution: (c.enrollments as any)?.users?.institution || ''
+        }))
+        setCertificates(formatted)
+      } else {
+        setCertificates([])
+      }
+    } catch {
       setCertificates([])
+      setErrorMessage("Gagal memuat data sertifikat.")
+    } finally {
+      setIsLoading(false)
     }
-    
-    setIsLoading(false)
   }
 
   const handleRevoke = async (e: React.FormEvent) => {
@@ -219,6 +228,21 @@ export default function AdminCertificatesPage() {
                     Mencari *registry* sertifikat...
                   </td>
                 </tr>
+              ) : errorMessage ? (
+                <tr>
+                  <td colSpan={5} className="px-6 py-12 text-center text-red-600">
+                    <AlertTriangle className="w-6 h-6 mx-auto mb-2 text-red-500" />
+                    <p className="font-semibold">{errorMessage}</p>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      className="mt-3 text-xs border-red-200 text-red-700 hover:bg-red-50"
+                      onClick={() => fetchCertificates()}
+                    >
+                      Coba Lagi
+                    </Button>
+                  </td>
+                </tr>
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-12 text-center text-slate-500 italic">
@@ -237,7 +261,7 @@ export default function AdminCertificatesPage() {
                       <div className="text-slate-500 text-xs mt-0.5">{cert.batch_name}</div>
                     </td>
                     <td className="px-6 py-4 text-slate-500 text-xs font-medium">
-                      {new Date(cert.created_at).toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' })}
+                      {formatAdminCertificateDateLong(cert.issued_at, '-')}
                     </td>
                     <td className="px-6 py-4">
                       {cert.status === 'valid' ? (
@@ -602,7 +626,7 @@ export default function AdminCertificatesPage() {
                       />
 
                       <p className="text-slate-600 mt-12 text-sm md:text-base font-semibold">
-                        Diterbitkan pada: {new Date(previewCert.created_at).toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' })}
+                        Diterbitkan pada: {formatAdminCertificateDateLong(previewCert.issued_at, 'Tanggal tidak tersedia')}
                       </p>
                     </div>
 

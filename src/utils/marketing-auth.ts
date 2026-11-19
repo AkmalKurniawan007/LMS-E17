@@ -1,4 +1,5 @@
 import { createClient } from "@/utils/supabase/server"
+import { isEnrollmentTier } from "@/lib/access-tier"
 
 export type PurchasedProgramInfo = {
   programId: string
@@ -31,116 +32,136 @@ export async function getMarketingSession(): Promise<MarketingSession> {
 
   try {
     const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    
-    if (user) {
-      isLoggedIn = true
-      userId = user.id
-      
-      const { data: userData } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', user.id)
-        .single()
+    const { data: authData, error: authError } = await supabase.auth.getUser()
 
-      if (userData) {
-        role = userData.role
+    // Tolak jika ada authError walaupun user object ada (fail closed)
+    if (authError || !authData?.user) {
+      return {
+        isLoggedIn: false,
+        userId: null,
+        purchasedProgramId: undefined,
+        purchasedTier: undefined,
+        purchasedProgramIds: [],
+        purchasedPrograms: [],
+        role: null,
+        hasLmsAccess: false
       }
+    }
 
-      if (role === 'admin' || role === 'super_admin' || role === 'mentor') {
+    const user = authData.user
+    isLoggedIn = true
+    userId = user.id
+
+    const { data: userData, error: userError } = await supabase
+      .from('users')
+      .select('role')
+      .eq('id', user.id)
+      .single()
+
+    if (!userError && userData) {
+      role = userData.role
+    }
+
+    // Role staf diverifikasi dari database profil
+    if (role === 'admin' || role === 'mentor') {
+      hasLmsAccess = true
+    }
+
+    // 1. Ambil enrollments aktif di LMS milik pengguna
+    const { data: enrollments, error: enError } = await supabase
+      .from("enrollments")
+      .select("id, tier, batch_id, batches(id, program_id, programs(id, name))")
+      .eq("user_id", user.id)
+      .eq("status", "aktif")
+
+    if (!enError && enrollments && enrollments.length > 0) {
+      enrollments.forEach((en: any) => {
+        // HANYA enrollment dengan tier kanonikal valid ('expert', 'complete', 'bootcamp')
+        // Enrollment NULL atau tier tidak dikenal TIDAK BOLEH masuk purchasedPrograms atau memberi hasLmsAccess
+        if (!isEnrollmentTier(en.tier)) {
+          return
+        }
+
         hasLmsAccess = true
-      }
+        const batch = Array.isArray(en.batches) ? en.batches[0] : en.batches
+        const progId = batch?.program_id || batch?.programs?.id
+        if (progId) {
+          purchasedPrograms.push({
+            programId: progId,
+            tier: en.tier,
+            source: 'enrollment',
+            lmsProgramId: progId
+          })
+          purchasedProgramIdsSet.add(progId)
+        }
+      })
+    }
 
-      // 1. Ambil SEMUA enrollments aktif di LMS
-      const { data: enrollments } = await supabase
-        .from("enrollments")
-        .select("id, tier, batch_id, batches(id, program_id, programs(id, name))")
-        .eq("user_id", user.id)
-        .eq("status", "aktif")
+    // 2. Ambil SEMUA video_access aktif dan belum kedaluwarsa
+    const { data: videoAccessList, error: vaError } = await supabase
+      .from("video_access")
+      .select("program_id, tier, expires_at")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
 
-      if (enrollments && enrollments.length > 0) {
-        hasLmsAccess = true
-        enrollments.forEach((en: any) => {
-          const batch = Array.isArray(en.batches) ? en.batches[0] : en.batches
-          const progId = batch?.program_id || batch?.programs?.id
-          if (progId) {
-            purchasedPrograms.push({
-              programId: progId,
-              tier: en.tier || 'bootcamp',
-              source: 'enrollment',
-              lmsProgramId: progId
-            })
-            purchasedProgramIdsSet.add(progId)
-          }
-        })
-      }
+    if (!vaError && videoAccessList && videoAccessList.length > 0) {
+      videoAccessList.forEach((va) => {
+        const isNotExpired = !va.expires_at || (new Date(va.expires_at).toString() !== 'Invalid Date' && new Date(va.expires_at) > new Date())
+        if (isNotExpired && va.program_id) {
+          purchasedPrograms.push({
+            programId: va.program_id,
+            tier: va.tier || 'junior',
+            source: 'video_access',
+            expiresAt: va.expires_at
+          })
+          purchasedProgramIdsSet.add(va.program_id)
+        }
+      })
+    }
 
-      // 2. Ambil SEMUA video_access aktif
-      const { data: videoAccessList } = await supabase
-        .from("video_access")
-        .select("program_id, tier, expires_at")
-        .eq("user_id", user.id)
-        .eq("is_active", true)
+    // 3. Ambil pesanan yang berstatus confirmed atau paid
+    const { data: confirmedOrders, error: coError } = await supabase
+      .from("checkout_orders")
+      .select("program_id, tier_type")
+      .eq("user_id", user.id)
+      .in("status", ["confirmed", "paid"])
 
-      if (videoAccessList && videoAccessList.length > 0) {
-        videoAccessList.forEach((va) => {
-          const isNotExpired = !va.expires_at || new Date(va.expires_at) > new Date()
-          if (isNotExpired && va.program_id) {
-            purchasedPrograms.push({
-              programId: va.program_id,
-              tier: va.tier || 'junior',
-              source: 'video_access',
-              expiresAt: va.expires_at
-            })
-            purchasedProgramIdsSet.add(va.program_id)
-          }
-        })
-      }
+    if (!coError && confirmedOrders && confirmedOrders.length > 0) {
+      confirmedOrders.forEach((co) => {
+        if (co.program_id) {
+          purchasedPrograms.push({
+            programId: co.program_id,
+            tier: co.tier_type || 'junior',
+            source: 'checkout_order'
+          })
+          purchasedProgramIdsSet.add(co.program_id)
+        }
+      })
+    }
 
-      // 3. Ambil pesanan yang berstatus confirmed atau paid
-      const { data: confirmedOrders } = await supabase
-        .from("checkout_orders")
-        .select("program_id, tier_type")
-        .eq("user_id", user.id)
-        .in("status", ["confirmed", "paid"])
+    // 4. Sinkronkan dengan pemetaan marketing_programs (slug <-> id <-> lms_program_id)
+    const { data: mpList, error: mpError } = await supabase
+      .from("marketing_programs")
+      .select("id, slug, lms_program_id")
 
-      if (confirmedOrders && confirmedOrders.length > 0) {
-        confirmedOrders.forEach((co) => {
-          if (co.program_id) {
-            purchasedPrograms.push({
-              programId: co.program_id,
-              tier: co.tier_type || 'junior',
-              source: 'checkout_order'
-            })
-            purchasedProgramIdsSet.add(co.program_id)
-          }
-        })
-      }
+    if (!mpError && mpList && mpList.length > 0) {
+      mpList.forEach((mp) => {
+        const match = purchasedProgramIdsSet.has(mp.id) ||
+                      (mp.slug && purchasedProgramIdsSet.has(mp.slug)) ||
+                      (mp.lms_program_id && purchasedProgramIdsSet.has(mp.lms_program_id))
 
-      // 4. Sinkronkan dengan pemetaan marketing_programs (slug <-> id <-> lms_program_id)
-      const { data: mpList } = await supabase
-        .from("marketing_programs")
-        .select("id, slug, lms_program_id")
+        if (match) {
+          purchasedProgramIdsSet.add(mp.id)
+          if (mp.slug) purchasedProgramIdsSet.add(mp.slug)
+          if (mp.lms_program_id) purchasedProgramIdsSet.add(mp.lms_program_id)
+        }
+      })
+    }
 
-      if (mpList && mpList.length > 0) {
-        mpList.forEach((mp) => {
-          const match = purchasedProgramIdsSet.has(mp.id) ||
-                        (mp.slug && purchasedProgramIdsSet.has(mp.slug)) ||
-                        (mp.lms_program_id && purchasedProgramIdsSet.has(mp.lms_program_id))
-
-          if (match) {
-            purchasedProgramIdsSet.add(mp.id)
-            if (mp.slug) purchasedProgramIdsSet.add(mp.slug)
-            if (mp.lms_program_id) purchasedProgramIdsSet.add(mp.lms_program_id)
-          }
-        })
-      }
-
-      // Tetapkan default program pertama untuk backward compatibility
-      if (purchasedPrograms.length > 0) {
-        purchasedProgramId = purchasedPrograms[0].programId
-        purchasedTier = purchasedPrograms[0].tier
-      }
+    // Tetapkan default program pertama untuk backward compatibility
+    if (purchasedPrograms.length > 0) {
+      purchasedProgramId = purchasedPrograms[0].programId
+      purchasedTier = purchasedPrograms[0].tier
     }
   } catch (error) {
     console.error("Error fetching user session in marketing:", error)
@@ -171,8 +192,8 @@ export async function checkProgramAccess(
 ): Promise<boolean> {
   if (!userId) return false
 
-  // 1. Admin, Super Admin, dan Mentor selalu memiliki hak akses
-  if (role === 'admin' || role === 'super_admin' || role === 'mentor') {
+  // 1. Admin dan Mentor memiliki hak akses ke program
+  if (role === 'admin' || role === 'mentor') {
     return true
   }
 
@@ -194,7 +215,8 @@ export async function checkProgramAccess(
     if (!vaErr && vaList && vaList.length > 0) {
       const hasValidVa = vaList.some((va) => {
         if (!va.expires_at) return true
-        return new Date(va.expires_at) > new Date()
+        const exp = new Date(va.expires_at)
+        return exp.toString() !== 'Invalid Date' && exp > new Date()
       })
       if (hasValidVa) return true
     }
@@ -218,6 +240,8 @@ export async function checkProgramAccess(
         .from('enrollments')
         .select(`
           id,
+          tier,
+          status,
           batch_id,
           batches (
             id,
@@ -229,6 +253,8 @@ export async function checkProgramAccess(
 
       if (!enErr && enList && enList.length > 0) {
         const hasMatchingEnrollment = enList.some((en: any) => {
+          // Hanya baris dengan tier kanonikal valid yang memberi hak program
+          if (!isEnrollmentTier(en.tier)) return false
           const batch = Array.isArray(en.batches) ? en.batches[0] : en.batches
           return batch?.program_id === program.lms_program_id
         })

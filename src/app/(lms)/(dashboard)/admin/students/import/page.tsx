@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 import { processBulkImport, getActiveBatches } from "./actions"
+import { ENROLLMENT_TIERS, TIER_LABELS, isEnrollmentTier, type EnrollmentTier } from "@/lib/access-tier"
 
 type PreviewRow = {
   id: number;
@@ -28,6 +29,7 @@ export default function AdminBulkImportPage() {
   const [previewData, setPreviewData] = React.useState<PreviewRow[]>([])
   const [batches, setBatches] = React.useState<BatchOption[]>([])
   const [selectedBatchId, setSelectedBatchId] = React.useState<string>("")
+  const [selectedTier, setSelectedTier] = React.useState<EnrollmentTier | ''>('')
   const [fileName, setFileName] = React.useState<string>("")
   const [importResult, setImportResult] = React.useState<any>(null)
 
@@ -45,6 +47,7 @@ export default function AdminBulkImportPage() {
     if (!file) return
 
     setFileName(file.name)
+    setSelectedTier('')
     const fileExtension = file.name.split('.').pop()?.toLowerCase()
 
     const processData = (rawData: any[]) => {
@@ -114,6 +117,11 @@ export default function AdminBulkImportPage() {
       return
     }
 
+    if (!isEnrollmentTier(selectedTier)) {
+      alert("Silakan pilih Tier Enrollment secara eksplisit.")
+      return
+    }
+
     const validStudents = previewData
       .filter(row => row.status === 'valid')
       .map(row => ({ email: row.email, full_name: row.name }))
@@ -124,12 +132,8 @@ export default function AdminBulkImportPage() {
     }
 
     startTransition(async () => {
-      // TODO: Replace adminId with actual logged in admin UUID
-      // For now, passing a mock uuid or getting it from session would be better, but we can pass a dummy or let the action handle it.
-      // Since it's required for the bulk_import_jobs table, let's just pass a default uuid if we don't have one, or fetch it.
-      const adminId = '00000000-0000-0000-0000-000000000000' // FIXME: Use actual admin ID
-      
-      const result = await processBulkImport(validStudents, selectedBatchId, adminId)
+      // The server derives the actor from the verified session, never a client adminId.
+      const result = await processBulkImport(validStudents, selectedBatchId, selectedTier)
       
       setImportResult(result)
       setImportStatus("success")
@@ -218,6 +222,17 @@ export default function AdminBulkImportPage() {
                     </select>
                   </div>
                   
+                  <div>
+                    <label htmlFor="import-enrollment-tier" className="block text-sm font-bold text-slate-700 mb-2">Tier Enrollment <span className="text-red-500">*</span></label>
+                    <select id="import-enrollment-tier" value={selectedTier}
+                      onChange={e => { const tier = e.target.value; setSelectedTier(isEnrollmentTier(tier) ? tier : '') }}
+                      className="flex h-10 w-full md:w-1/2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy">
+                      <option value="" disabled>-- Pilih Tier Secara Eksplisit --</option>
+                      {ENROLLMENT_TIERS.map(tier => <option key={tier} value={tier}>{TIER_LABELS[tier]}</option>)}
+                    </select>
+                    <p className="text-xs text-slate-500 mt-1">Tier pilihan ini berlaku untuk seluruh siswa valid dalam impor ini. Pisahkan impor jika hak aksesnya berbeda.</p>
+                  </div>
+
                   <div className="bg-amber-50 border border-amber-200 p-4 rounded-lg flex items-start gap-3">
                      <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
                      <div className="text-sm text-amber-800">
@@ -260,7 +275,7 @@ export default function AdminBulkImportPage() {
                
                <div className="p-6 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
                   <Button variant="outline" className="border-slate-300" onClick={() => setImportStatus("idle")} disabled={isPending}>Batal</Button>
-                  <Button variant="orange" className="font-bold shadow-md px-8" onClick={handleProcess} disabled={isPending || validCount === 0 || !selectedBatchId}>
+                  <Button variant="orange" className="font-bold shadow-md px-8" onClick={handleProcess} disabled={isPending || validCount === 0 || !selectedBatchId || !isEnrollmentTier(selectedTier)}>
                     {isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                     Proses {validCount} Data Valid
                   </Button>

@@ -119,6 +119,27 @@ export default function SiswaDashboardClient({
       )
     }
 
+    // Pendaftaran menunggu verifikasi admin (tier NULL)
+    if (initialData.isPendingVerification) {
+      return (
+        <div className="flex flex-col items-center justify-center py-24 text-center max-w-lg mx-auto">
+          <div className="w-20 h-20 bg-slate-100 border-2 border-slate-200 rounded-full flex items-center justify-center mb-6">
+            <Clock className="w-10 h-10 text-slate-500" />
+          </div>
+          <h2 className="text-2xl font-extrabold text-slate-900 mb-2">Pendaftaran Menunggu Verifikasi</h2>
+          <p className="text-slate-500 mb-8">
+            Pendaftaran kelas Anda sedang menunggu verifikasi oleh tim admin. Hak akses sesi interaktif dan materi akan aktif setelah tier pendaftaran diverifikasi.
+          </p>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 px-6 rounded-xl transition-colors"
+          >
+            Kembali ke Beranda
+          </Link>
+        </div>
+      )
+    }
+
     // Belum beli apa-apa
     return (
        <div className="flex flex-col items-center justify-center py-32 text-center max-w-xl mx-auto">

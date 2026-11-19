@@ -1,95 +1,145 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useParams } from "next/navigation";
-import { PlayCircle, CheckCircle, ArrowLeft, Clock, MonitorPlay, ChevronLeft, ChevronRight, Lock, Download, Sparkles, CalendarDays } from "lucide-react";
+import React, { useState, useEffect, useTransition } from "react";
+import { 
+  PlayCircle, 
+  ArrowLeft, 
+  Clock, 
+  MonitorPlay, 
+  ChevronLeft, 
+  ChevronRight, 
+  Lock, 
+  Sparkles, 
+  CalendarDays,
+  AlertCircle,
+  FolderOpen
+} from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import FooterSection from "@/components/marketing/sections/FooterSection";
-import { createClient } from "@/utils/supabase/client";
-import { motion, AnimatePresence } from "framer-motion";
+import type { 
+  MarketingLearnerSyllabusDTO,
+  SafeLearnerLessonDTO,
+  SafeLearnerCurriculumItemDTO
+} from "@/lib/marketing-learning.server";
+import { fetchAuthorizedVideoAction } from "./actions";
 
-export default function ClassVideoPlayer({ role, purchasedTier }: { role?: string | null, purchasedTier?: string | null }) {
-  const params = useParams();
-  const programId = params.programId as string;
-  const supabase = createClient();
-  
-  const [program, setProgram] = useState<any>(null);
-  const [curriculum, setCurriculum] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeVideoId, setActiveVideoId] = useState<string | null>(null);
-  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+interface FlatPlaylistItem {
+  id: string;
+  moduleId?: string | null;
+  moduleTitle?: string;
+  title: string;
+  description: string | null;
+  duration: string | null;
+  sortOrder: number;
+  isLocked: boolean;
+  type: 'modular' | 'legacy';
+}
 
-  useEffect(() => {
-    const fetchClassData = async () => {
-      const { data: programData, error: progError } = await supabase
-        .from('marketing_programs')
-        .select('*')
-        .or(`id.eq.${programId},lms_program_id.eq.${programId}`)
-        .single();
-        
-      if (!progError && programData) {
-        setProgram(programData);
-        
-        const { data: currData, error: currError } = await supabase
-          .from('marketing_program_curriculum')
-          .select('*')
-          .eq('program_id', programData.id)
-          .order('sort_order', { ascending: true });
-          
-        if (!currError && currData) {
-          setCurriculum(currData);
-          if (currData.length > 0) {
-            setActiveVideoId(currData[0].id);
-          }
-        }
+export default function ClassVideoPlayer({ 
+  syllabus,
+  locale
+}: { 
+  syllabus: MarketingLearnerSyllabusDTO;
+  locale: string;
+}) {
+  const { program, userAccess, modules, curriculumItems, curriculumType } = syllabus;
 
-        if (role !== 'admin' && role !== 'mentor') {
-          const { data: userData } = await supabase.auth.getUser();
-          if (userData.user) {
-            const { data: accessData } = await supabase
-              .from('video_access')
-              .select('expires_at')
-              .eq('user_id', userData.user.id)
-              .eq('program_id', programData.id)
-              .single();
-            
-            if (accessData?.expires_at) {
-              setExpiresAt(accessData.expires_at);
-            }
-          }
+  // Build flattened playlist from modules or legacy curriculum
+  const playlist: FlatPlaylistItem[] = React.useMemo(() => {
+    const items: FlatPlaylistItem[] = [];
+
+    if (modules && modules.length > 0) {
+      for (const mod of modules) {
+        for (const les of mod.lessons) {
+          items.push({
+            id: les.id,
+            moduleId: mod.id,
+            moduleTitle: mod.title,
+            title: les.title,
+            description: les.description,
+            duration: les.duration,
+            sortOrder: les.sortOrder,
+            isLocked: les.isLocked,
+            type: 'modular',
+          });
         }
       }
-      setLoading(false);
-    };
+    }
 
-    fetchClassData();
-  }, [programId, supabase, role, purchasedTier]);
-  
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--color-ink)]">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--color-signal)]"></div>
-      </div>
-    );
-  }
+    if (curriculumItems && curriculumItems.length > 0) {
+      for (const cur of curriculumItems) {
+        items.push({
+          id: cur.id,
+          moduleId: null,
+          moduleTitle: undefined,
+          title: cur.title,
+          description: cur.description,
+          duration: cur.duration,
+          sortOrder: cur.sortOrder,
+          isLocked: cur.isLocked,
+          type: 'legacy',
+        });
+      }
+    }
 
-  if (!program) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--color-ink)] text-center px-4">
-        <h1 className="text-3xl font-black text-white mb-3">Kelas Tidak Ditemukan</h1>
-        <p className="text-[var(--color-muted-light)] mb-8">Materi untuk kelas ini tidak tersedia atau link tidak valid.</p>
-        <Link href="/">
-          <Button className="bg-[var(--color-signal)] text-[var(--color-ink)] hover:bg-[var(--color-signal-hover)] font-bold px-8 py-3 rounded-full">
-            Kembali ke Beranda
-          </Button>
-        </Link>
-      </div>
-    );
-  }
+    return items;
+  }, [modules, curriculumItems]);
 
-  const activeVideo = curriculum.find(v => v.id === activeVideoId);
-  const activeIndex = curriculum.findIndex(v => v.id === activeVideoId);
+  // Initial active item: first unlocked item, or first item overall
+  const initialItem = playlist.find(i => !i.isLocked) || playlist[0] || null;
+  const [activeItemId, setActiveItemId] = useState<string | null>(initialItem?.id || null);
+
+  const activeItem = playlist.find(i => i.id === activeItemId) || null;
+  const activeIndex = playlist.findIndex(i => i.id === activeItemId);
+
+  // Video playback state
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoLoading, setVideoLoading] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  // Fetch authorized video on server when activeItem changes
+  useEffect(() => {
+    if (!activeItem) {
+      setVideoUrl(null);
+      setVideoError(null);
+      return;
+    }
+
+    if (activeItem.isLocked) {
+      setVideoUrl(null);
+      setVideoLoading(false);
+      setVideoError("Materi ini terkunci. Paket belajar atau modul Anda belum mencakup materi ini.");
+      return;
+    }
+
+    setVideoLoading(true);
+    setVideoError(null);
+
+    startTransition(async () => {
+      try {
+        const res = await fetchAuthorizedVideoAction({
+          programId: program.id,
+          lessonId: activeItem.id,
+          moduleId: activeItem.moduleId,
+          type: activeItem.type,
+        });
+
+        if (res.ok) {
+          setVideoUrl(res.data.videoUrl);
+          setVideoError(null);
+        } else {
+          setVideoUrl(null);
+          setVideoError(res.error || "Gagal memuat video pembelajaran");
+        }
+      } catch (err: any) {
+        setVideoUrl(null);
+        setVideoError(err.message || "Terjadi kesalahan saat memverifikasi hak akses");
+      } finally {
+        setVideoLoading(false);
+      }
+    });
+  }, [activeItem?.id, activeItem?.moduleId, activeItem?.type, activeItem?.isLocked, program.id]);
 
   const getEmbedUrl = (url: string) => {
     if (!url) return "";
@@ -108,57 +158,90 @@ export default function ClassVideoPlayer({ role, purchasedTier }: { role?: strin
         return `https://player.vimeo.com/video/${videoId}?color=f97316&title=0&byline=0&portrait=0`;
       }
     } catch (e) {
-      console.error("Invalid video URL", e);
+      console.error("Invalid video URL format", e);
     }
     return url;
   };
 
-  const currentVideoUrl = activeVideo?.video_url || activeVideo?.preview_video_url;
-  const embedUrl = currentVideoUrl ? getEmbedUrl(currentVideoUrl) : "";
+  const embedUrl = videoUrl ? getEmbedUrl(videoUrl) : "";
 
   return (
     <div className="min-h-screen bg-[var(--color-ink)] flex flex-col font-sans selection:bg-[var(--color-signal)] selection:text-[var(--color-ink)]">
       
       {/* CINEMATIC HEADER */}
       <header className="h-20 bg-transparent flex items-center px-6 lg:px-10 absolute top-0 w-full z-50 justify-between bg-gradient-to-b from-black/80 to-transparent">
-        <Link href="/" className="flex items-center text-white/80 hover:text-white transition-colors group">
+        <Link 
+          href={`/${locale}/pembeli/kelas-saya`} 
+          className="flex items-center text-white/80 hover:text-white transition-colors group"
+        >
           <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center mr-3 group-hover:bg-[var(--color-signal)] group-hover:text-[var(--color-ink)] transition-all backdrop-blur-sm">
             <ArrowLeft className="w-5 h-5" />
           </div>
-          <span className="text-sm font-bold tracking-wide uppercase">Beranda</span>
+          <span className="text-sm font-bold tracking-wide uppercase">Kelas Saya</span>
         </Link>
         <div className="flex items-center gap-4">
-           {purchasedTier && (
-             <div className="flex items-center gap-2 px-4 py-1.5 bg-white/10 backdrop-blur-md border border-white/20 rounded-full">
-                <Sparkles className="w-4 h-4 text-[var(--color-signal)]" />
-                <span className="text-xs font-bold text-white uppercase tracking-widest">{purchasedTier} Access</span>
-             </div>
-           )}
+          {userAccess.tier && (
+            <div className="flex items-center gap-2 px-4 py-1.5 bg-white/10 backdrop-blur-md border border-white/20 rounded-full">
+              <Sparkles className="w-4 h-4 text-[var(--color-signal)]" />
+              <span className="text-xs font-bold text-white uppercase tracking-widest">
+                {userAccess.tier === 'modular' ? 'Akses Modul' : `${userAccess.tier} Access`}
+              </span>
+            </div>
+          )}
         </div>
       </header>
 
-      {/* THEATER STAGE (Video Area) */}
+      {/* THEATER STAGE (Video Player Area) */}
       <div className="w-full bg-black relative pt-20 pb-8 lg:pt-24 lg:pb-12 shadow-2xl">
         <div className="absolute inset-0 bg-gradient-to-b from-[var(--color-ink)]/20 via-transparent to-[var(--color-ink)] pointer-events-none" />
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           
           {/* Main Player Container */}
           <div className="w-full bg-[#0a0f1c] aspect-video rounded-2xl overflow-hidden border border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.5)] relative group">
-            {embedUrl ? (
+            {videoLoading || isPending ? (
+              <div className="flex flex-col items-center justify-center h-full text-center p-6 bg-gradient-to-br from-[#0a0f1c] to-[var(--color-ink)]">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--color-signal)] mb-4"></div>
+                <p className="text-sm text-white/70">Memverifikasi hak akses & memuat video...</p>
+              </div>
+            ) : activeItem?.isLocked ? (
+              <div className="flex flex-col items-center justify-center h-full text-center p-8 bg-gradient-to-br from-[#0a0f1c] to-[var(--color-ink)]">
+                <div className="w-20 h-20 rounded-full bg-white/5 border border-white/10 flex items-center justify-center mb-6">
+                  <Lock className="w-10 h-10 text-[var(--color-signal)]" />
+                </div>
+                <h3 className="text-2xl font-black text-white mb-2">Materi Terkunci</h3>
+                <p className="text-sm text-white/60 max-w-md mb-6 leading-relaxed">
+                  {videoError || "Materi ini belum termasuk dalam hak akses paket atau modul yang Anda miliki."}
+                </p>
+                <Link href={`/${locale}/program/${program.slug || program.id}`}>
+                  <Button className="bg-[var(--color-signal)] text-[var(--color-ink)] hover:bg-[var(--color-signal-hover)] font-bold px-6 py-2.5 rounded-full text-xs uppercase tracking-wider">
+                    Lihat Pilihan Paket
+                  </Button>
+                </Link>
+              </div>
+            ) : videoError ? (
+              <div className="flex flex-col items-center justify-center h-full text-center p-8 bg-gradient-to-br from-[#0a0f1c] to-[var(--color-ink)]">
+                <div className="w-20 h-20 rounded-full bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mb-6">
+                  <AlertCircle className="w-10 h-10 text-rose-400" />
+                </div>
+                <h3 className="text-xl font-bold text-white mb-2">Gagal Memutar Video</h3>
+                <p className="text-sm text-white/60 max-w-md">{videoError}</p>
+              </div>
+            ) : embedUrl ? (
               <iframe
                 src={embedUrl}
                 className="w-full h-full absolute inset-0"
                 frameBorder="0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
-              ></iframe>
+                title={activeItem?.title || "Video Pembelajaran"}
+              />
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-center p-6 bg-gradient-to-br from-[#0a0f1c] to-[var(--color-ink)]">
                 <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center mb-6">
                   <PlayCircle className="w-10 h-10 text-white/20" />
                 </div>
                 <h3 className="text-xl font-bold text-white mb-2">Video Belum Tersedia</h3>
-                <p className="text-sm text-white/50">Materi ini sedang dalam tahap penyempurnaan.</p>
+                <p className="text-sm text-white/50">Materi ini sedang dalam tahap penyempurnaan kurikulum.</p>
               </div>
             )}
           </div>
@@ -166,25 +249,31 @@ export default function ClassVideoPlayer({ role, purchasedTier }: { role?: strin
           {/* Video Metadata Panel */}
           <div className="mt-8 flex flex-col lg:flex-row gap-8 items-start justify-between">
             <div className="flex-1">
-              <div className="flex items-center gap-3 mb-3">
+              <div className="flex flex-wrap items-center gap-3 mb-3">
                 <span className="bg-[var(--color-signal)] text-[var(--color-ink)] text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full">
-                  Sesi {activeIndex + 1}
+                  {activeItem?.moduleTitle ? `${activeItem.moduleTitle} • ` : ''}Sesi {activeIndex >= 0 ? activeIndex + 1 : 1}
                 </span>
-                <span className="text-white/60 text-sm font-medium flex items-center gap-1.5">
-                  <Clock className="w-4 h-4" /> {activeVideo?.duration || "00:00"}
-                </span>
+                {activeItem?.duration && (
+                  <span className="text-white/60 text-sm font-medium flex items-center gap-1.5">
+                    <Clock className="w-4 h-4" /> {activeItem.duration}
+                  </span>
+                )}
+                {activeItem?.isLocked && (
+                  <span className="bg-white/10 text-white/70 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full flex items-center gap-1 border border-white/10">
+                    <Lock className="w-3 h-3 text-[var(--color-signal)]" /> Terkunci
+                  </span>
+                )}
               </div>
               <h1 className="text-3xl md:text-4xl font-extrabold text-white leading-tight mb-4 tracking-tight">
-                {activeVideo?.title}
+                {activeItem?.title || program.name}
               </h1>
               <p className="text-lg text-white/70 leading-relaxed max-w-3xl font-light">
-                {activeVideo?.description}
+                {activeItem?.description || program.description}
               </p>
             </div>
             
             {/* Action / Expiry Card */}
             <div className="w-full lg:w-[320px] shrink-0 flex flex-col gap-4">
-              {/* Premium Ticket Card */}
               <div className="bg-white/5 border border-white/10 rounded-2xl p-5 backdrop-blur-xl relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-24 h-24 bg-[var(--color-signal)]/10 blur-[30px] rounded-full translate-x-1/2 -translate-y-1/2" />
                 
@@ -192,23 +281,33 @@ export default function ClassVideoPlayer({ role, purchasedTier }: { role?: strin
                   <CalendarDays className="w-4 h-4" /> Status Akses
                 </h4>
                 
-                {(role === 'admin' || role === 'mentor') ? (
+                {userAccess.role === 'admin' ? (
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-[var(--color-mint)]/20 flex items-center justify-center">
                       <MonitorPlay className="w-5 h-5 text-[var(--color-mint)]" />
                     </div>
                     <div>
-                      <div className="text-white font-bold">Akses Spesial</div>
-                      <div className="text-[var(--color-mint)] text-xs font-semibold">Admin / Mentor</div>
+                      <div className="text-white font-bold">Akses Admin</div>
+                      <div className="text-[var(--color-mint)] text-xs font-semibold">Semua Modul & Materi</div>
                     </div>
                   </div>
-                ) : expiresAt ? (
+                ) : userAccess.role === 'mentor' ? (
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-sky-500/20 flex items-center justify-center">
+                      <MonitorPlay className="w-5 h-5 text-sky-400" />
+                    </div>
+                    <div>
+                      <div className="text-white font-bold">Akses Mentor</div>
+                      <div className="text-sky-400 text-xs font-semibold">Batch Terkait</div>
+                    </div>
+                  </div>
+                ) : userAccess.expiresAt ? (
                   <div>
                     <div className="text-3xl font-black text-white tracking-tighter mb-1">
-                      {new Date(expiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                      {new Date(userAccess.expiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
                     </div>
                     <div className="text-[var(--color-signal)] text-sm font-semibold">
-                      Tahun {new Date(expiresAt).getFullYear()}
+                      Tahun {new Date(userAccess.expiresAt).getFullYear()}
                     </div>
                   </div>
                 ) : (
@@ -223,34 +322,38 @@ export default function ClassVideoPlayer({ role, purchasedTier }: { role?: strin
                   </div>
                 )}
               </div>
-
-              {/* Removed Download Resource Button */}
             </div>
           </div>
         </div>
       </div>
 
-      {/* EPISODES GALLERY (Netflix Style) */}
+      {/* EPISODES & CURRICULUM GALLERY */}
       <div className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
         <div className="flex items-end justify-between mb-8">
           <div>
-            <h2 className="text-2xl font-black text-white tracking-tight mb-2">Daftar Materi</h2>
-            <p className="text-white/50 text-sm">Pilih episode untuk melanjutkan pembelajaran Anda.</p>
+            <h2 className="text-2xl font-black text-white tracking-tight mb-2">Daftar Materi Pembelajaran</h2>
+            <p className="text-white/50 text-sm">Pilih materi untuk melanjutkan pembelajaran Anda.</p>
           </div>
           <div className="hidden sm:flex items-center gap-2">
             <Button 
               variant="outline"
-              className="bg-transparent border-white/20 text-white hover:bg-white/10 w-10 h-10 p-0 rounded-full"
-              onClick={() => setActiveVideoId(curriculum[activeIndex - 1]?.id)}
+              className="bg-transparent border-white/20 text-white hover:bg-white/10 w-10 h-10 p-0 rounded-full disabled:opacity-30"
+              onClick={() => {
+                if (activeIndex > 0) setActiveItemId(playlist[activeIndex - 1].id);
+              }}
               disabled={activeIndex <= 0}
+              title="Materi Sebelumnya"
             >
               <ChevronLeft className="w-5 h-5" />
             </Button>
             <Button 
               variant="outline"
-              className="bg-transparent border-white/20 text-white hover:bg-white/10 w-10 h-10 p-0 rounded-full"
-              onClick={() => setActiveVideoId(curriculum[activeIndex + 1]?.id)}
-              disabled={activeIndex >= curriculum.length - 1}
+              className="bg-transparent border-white/20 text-white hover:bg-white/10 w-10 h-10 p-0 rounded-full disabled:opacity-30"
+              onClick={() => {
+                if (activeIndex < playlist.length - 1) setActiveItemId(playlist[activeIndex + 1].id);
+              }}
+              disabled={activeIndex >= playlist.length - 1}
+              title="Materi Berikutnya"
             >
               <ChevronRight className="w-5 h-5" />
             </Button>
@@ -259,47 +362,73 @@ export default function ClassVideoPlayer({ role, purchasedTier }: { role?: strin
 
         {/* Gallery Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
-          {curriculum.length === 0 ? (
+          {playlist.length === 0 ? (
             <div className="col-span-full py-12 text-center border border-white/10 rounded-2xl bg-white/5 text-white/50">
-              Belum ada materi untuk program ini.
+              Belum ada materi pembelajaran yang tersedia untuk program ini.
             </div>
-          ) : curriculum.map((item, idx) => {
-            const isActive = item.id === activeVideoId;
-
+          ) : playlist.map((item, idx) => {
+            const isActive = item.id === activeItemId;
+            const isLocked = item.isLocked;
 
             return (
               <button 
                 key={item.id}
-                onClick={() => setActiveVideoId(item.id)}
-                className={`group text-left relative bg-[#131936] rounded-2xl border p-5 flex flex-col h-[180px] transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-[var(--color-signal)]/10 overflow-hidden ${
-                  isActive ? "border-[var(--color-signal)] ring-1 ring-[var(--color-signal)]" : "border-white/10 hover:border-white/30"
+                onClick={() => setActiveItemId(item.id)}
+                className={`group text-left relative bg-[#131936] rounded-2xl border p-5 flex flex-col h-[190px] transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-[var(--color-signal)]/10 overflow-hidden cursor-pointer ${
+                  isActive 
+                    ? "border-[var(--color-signal)] ring-1 ring-[var(--color-signal)]" 
+                    : isLocked
+                    ? "border-white/5 opacity-70 hover:opacity-100 hover:border-white/20"
+                    : "border-white/10 hover:border-white/30"
                 }`}
               >
                 {/* Background glow on active */}
                 {isActive && <div className="absolute inset-0 bg-gradient-to-t from-[var(--color-signal)]/10 to-transparent pointer-events-none" />}
                 
-                <div className="flex justify-between items-start mb-auto relative z-10">
-                  <span className={`text-4xl font-black transition-colors ${isActive ? "text-[var(--color-signal)]/30" : "text-white/10 group-hover:text-white/20"}`}>
+                <div className="flex justify-between items-start mb-auto relative z-10 w-full">
+                  <span className={`text-4xl font-black transition-colors ${
+                    isActive ? "text-[var(--color-signal)]/30" : "text-white/10 group-hover:text-white/20"
+                  }`}>
                     {idx + 1}
                   </span>
+                  
                   {isActive ? (
-                    <div className="w-8 h-8 rounded-full bg-[var(--color-signal)] text-[var(--color-ink)] flex items-center justify-center shadow-lg shadow-[var(--color-signal)]/40">
+                    <div className="w-8 h-8 rounded-full bg-[var(--color-signal)] text-[var(--color-ink)] flex items-center justify-center shadow-lg shadow-[var(--color-signal)]/40 shrink-0">
                       <div className="w-2 h-2 rounded-full bg-[var(--color-ink)] animate-pulse" />
                     </div>
+                  ) : isLocked ? (
+                    <div className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
+                      <Lock className="w-4 h-4 text-white/40 group-hover:text-[var(--color-signal)] transition-colors" />
+                    </div>
                   ) : (
-                    <div className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center group-hover:bg-white/20 transition-colors">
+                    <div className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center group-hover:bg-white/20 transition-colors shrink-0">
                       <PlayCircle className="w-4 h-4 text-white" />
                     </div>
                   )}
                 </div>
                 
-                <div className="relative z-10">
-                  <h4 className={`text-sm md:text-[15px] line-clamp-2 mb-2 transition-colors ${isActive ? "text-white font-extrabold" : "text-white/80 font-bold group-hover:text-white"}`}>
+                <div className="relative z-10 mt-2">
+                  {item.moduleTitle && (
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-signal)]/70 mb-1 truncate">
+                      {item.moduleTitle}
+                    </div>
+                  )}
+                  <h4 className={`text-sm md:text-[15px] line-clamp-2 mb-2 transition-colors ${
+                    isActive ? "text-white font-extrabold" : "text-white/80 font-bold group-hover:text-white"
+                  }`}>
                     {item.title}
                   </h4>
                   <div className="flex items-center text-xs text-white/50 font-medium">
-                    <Clock className="w-3.5 h-3.5 mr-1.5" />
-                    {item.duration || "00:00"}
+                    {item.duration ? (
+                      <>
+                        <Clock className="w-3.5 h-3.5 mr-1.5" />
+                        {item.duration}
+                      </>
+                    ) : isLocked ? (
+                      <span className="text-white/40">Terkunci</span>
+                    ) : (
+                      <span className="text-[var(--color-signal)]/80">Siap Ditonton</span>
+                    )}
                   </div>
                 </div>
               </button>

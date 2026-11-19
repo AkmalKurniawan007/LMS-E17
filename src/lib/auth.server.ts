@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/utils/supabase/server'
+import { isEnrollmentTier } from '@/lib/access-tier'
 
 /**
  * Cek apakah string role termasuk role admin.
@@ -50,6 +51,13 @@ export async function getAuthenticatedUserWithRole() {
 /**
  * Memastikan user yang terdaftar dalam batch pembelajaran memiliki role 'siswa'
  * di tabel public.users jika sebelumnya bernilai NULL.
+ *
+ * Aturan Keamanan Fail-Closed:
+ * - HANYA dipromosikan jika user memiliki enrollment aktif yang memiliki tier kanonikal valid
+ *   ('expert', 'complete', 'bootcamp'). Enrollment NULL atau tier tidak dikenal TIDAK mempromosikan role.
+ * - Tidak memakai limit(1) sebelum memfilter tier valid, agar campuran (NULL + valid) tetap dipromosikan.
+ * - Melakukan conditional UPDATE dengan klausa .is('role', null) untuk menghindari menimpa role staf konkruen.
+ * - Memeriksa hasil update / error secara ketat; tidak mengembalikan 'siswa' palsu jika update gagal.
  */
 export async function syncUserRoleIfEnrolled(userId: string): Promise<string | null> {
   try {
@@ -63,28 +71,59 @@ export async function syncUserRoleIfEnrolled(userId: string): Promise<string | n
 
     if (userError || !userData) return null
 
+    // Jika user sudah memiliki role (admin, mentor, siswa), pertahankan dan jangan ditimpa
     if (userData.role) return userData.role
 
-    const { data: activeEnrollment } = await adminClient
+    // Ambil semua enrollment aktif milik user (jangan limit(1) sebelum validasi tier)
+    const { data: activeEnrollments, error: enrollError } = await adminClient
       .from('enrollments')
-      .select('id')
+      .select('id, tier, status')
       .eq('user_id', userId)
       .eq('status', 'aktif')
-      .limit(1)
-      .maybeSingle()
 
-    if (activeEnrollment) {
-      await adminClient
-        .from('users')
-        .update({ role: 'siswa' })
-        .eq('id', userId)
+    if (enrollError || !activeEnrollments || activeEnrollments.length === 0) {
+      return null
+    }
+
+    // Pastikan terdapat setidaknya satu enrollment aktif dengan tier kanonikal valid
+    const hasValidEnrollment = activeEnrollments.some((en: any) => isEnrollmentTier(en.tier))
+    if (!hasValidEnrollment) {
+      // Seluruh enrollment bernilai NULL atau tidak sah; tahan promosi peran
+      return null
+    }
+
+    // Lakukan conditional update hanya jika role saat ini masih NULL
+    const { data: updated, error: updateError } = await adminClient
+      .from('users')
+      .update({ role: 'siswa' })
+      .eq('id', userId)
+      .is('role', null)
+      .select('role')
+
+    if (updateError) {
+      console.error('Error updating role in syncUserRoleIfEnrolled:', updateError)
+      return null
+    }
+
+    if (updated && updated.length > 0) {
       return 'siswa'
     }
 
-    return null
+    // Jika 0 baris terupdate, periksa apakah role telah diisi oleh operasi konkruen
+    const { data: recheckUser, error: recheckError } = await adminClient
+      .from('users')
+      .select('role')
+      .eq('id', userId)
+      .maybeSingle()
+
+    if (recheckError) {
+      console.error('Error rechecking user role in syncUserRoleIfEnrolled:', recheckError)
+      return null
+    }
+
+    return recheckUser?.role ?? null
   } catch (err) {
     console.error('Error syncUserRoleIfEnrolled:', err)
     return null
   }
 }
-

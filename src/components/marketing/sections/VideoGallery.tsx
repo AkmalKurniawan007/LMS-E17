@@ -264,10 +264,8 @@ function ProgramTrackCard({
   
   let videoUrlToPlay = null;
   if (!isGuest) {
-    if (hasFullAccess) {
-      videoUrlToPlay = activeMaterial?.content_url || activeMaterial?.video_url || activeMaterial?.preview_url;
-    } else if (hasPreview) {
-      videoUrlToPlay = activeMaterial?.preview_url;
+    if (hasFullAccess || hasPreview) {
+      videoUrlToPlay = activeMaterial?.preview_url || activeMaterial?.content_url || null;
     }
   }
 

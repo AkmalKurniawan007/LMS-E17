@@ -37,6 +37,7 @@ export async function submitBnspTask(
   }
 
   const batchId = (task.sessions as any)?.batch_id ?? null
+  if (!batchId) throw new Error('Batch tugas tidak valid.')
   const { enrollmentId } = await requireCapability(user.id, batchId, 'bnsp_exam')
 
   if (!enrollmentId) {

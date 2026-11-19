@@ -1,5 +1,6 @@
 "use client";
 
+import { initialOwnerContext } from '@/lib/initial-owner-context';
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
@@ -21,6 +22,10 @@ import {
 import MarketingHeader from "@/components/marketing/MarketingHeader";
 import FooterSection from "@/components/marketing/sections/FooterSection";
 import { cancelCheckoutOrder } from "@/app/(lms)/(dashboard)/admin/marketing/actions";
+import { getOwnedLearnerCardsAction } from './actions';
+import { midtransPaymentMessage } from '@/lib/payments/midtrans-presentation';
+import type { MidtransPaymentDTO } from '@/lib/payments/midtrans-checkout';
+import { isEnrollmentTier } from "@/lib/access-tier";
 
 interface OrderItem {
   id: string;
@@ -35,114 +40,127 @@ interface OrderItem {
   expires_at?: string | null;
   access_granted?: boolean;
   hasLmsBatch?: boolean;
+  canonical?: boolean;
+  canonicalPayment?: MidtransPaymentDTO;
 }
 
 export default function KelasSayaPage() {
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [hasLmsEnrollment, setHasLmsEnrollment] = useState(false);
+  const [hasPendingVerificationEnrollment, setHasPendingVerificationEnrollment] = useState(false);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
+  const readEpoch = React.useRef(0);
+  const owner = React.useRef<string | null>(null);
+  const identity = React.useRef<ReturnType<typeof initialOwnerContext> | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const handleCancelOrder = async (orderId: string) => {
     if (!window.confirm("Apakah Anda yakin ingin membatalkan pesanan ini? Pesanan yang dibatalkan tidak akan menumpuk di akun Anda.")) {
       return;
     }
+    const epoch = readEpoch.current;
     setCancellingId(orderId);
     try {
       const res = await cancelCheckoutOrder(orderId);
+      if (epoch !== readEpoch.current) return;
       if (res.success) {
         await fetchMyClasses();
       } else {
         alert(res.error || "Gagal membatalkan pesanan.");
       }
     } finally {
-      setCancellingId(null);
+      if (epoch === readEpoch.current) setCancellingId(null);
     }
   };
 
   const fetchMyClasses = async () => {
+    const epoch = ++readEpoch.current;
     setLoading(true);
+    setOrders([]);
+    setHasLmsEnrollment(false);
+    setHasPendingVerificationEnrollment(false);
+    setUser(null);
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    
-    if (!user) {
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (readEpoch.current !== epoch) return;
+    if (!identity.current?.resolve(authError ? null : authData?.user?.id || null)) return;
+    if (authError || !authData?.user) {
+      setOrders([]);
+      setHasLmsEnrollment(false);
+      setHasPendingVerificationEnrollment(false);
       window.location.href = "/pembeli/login?next=/pembeli/kelas-saya";
       return;
     }
+    if (readEpoch.current !== epoch) return;
+    const user = authData.user;
+    owner.current = user.id;
     setUser(user);
 
     try {
-      // 1. Fetch checkout_orders (pending, confirmed, paid, rejected)
-      const { data: coData } = await supabase
-        .from("checkout_orders")
-        .select(`
-          id, program_id, program_name, tier_type, tier_label, status, payment_proof_url, rejected_reason, created_at
-        `)
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false });
+      const projection = await getOwnedLearnerCardsAction();
+      if (readEpoch.current !== epoch) return;
+      if (!projection.success || projection.ownerId !== user.id) throw Error('Unavailable owner projection');
+      const coData = projection.orders, coErr = null;
 
-      // 2. Fetch video_access (jika ada akses aktif langsung)
-      const { data: rawVaData, error: vaErr } = await supabase
-        .from("video_access")
-        .select(`program_id, tier, granted_at, expires_at`)
-        .eq("user_id", user.id)
-        .eq("is_active", true);
+      if (coErr) {
+        console.error("Error fetching checkout_orders:", coErr);
+      }
+
+      // 2. Fetch video_access (hanya akses aktif dan belum kedaluwarsa)
+      const rawVaData = projection.videos, vaErr = null;
 
       if (vaErr) {
         console.error("Error fetching video_access:", vaErr);
       }
 
-      // 3. Fetch enrollments aktif di LMS
-      const { data: enData, error: enErr } = await supabase
-        .from("enrollments")
-        .select(`
-          id, 
-          batch_id,
-          checkout_order_id,
-          batches (
-            id,
-            name,
-            program_id
-          )
-        `)
-        .eq("user_id", user.id)
-        .eq("status", "aktif");
+      const validVaData = (vaErr ? [] : (rawVaData || [])).filter((va: any) => {
+        if (!va.expires_at) return true;
+        const exp = new Date(va.expires_at);
+        return exp.toString() !== 'Invalid Date' && exp > new Date();
+      });
+
+      // 3. Fetch enrollments aktif di LMS dengan kolom tier kanonikal
+      const enData = projection.enrollments, enErr = null;
 
       if (enErr) {
         console.error("Error fetching enrollments:", enErr);
       }
 
-      const hasActiveLms = !!(enData && enData.length > 0);
-      setHasLmsEnrollment(hasActiveLms);
+      const safeEnData = enErr ? [] : (enData || []);
+
+      // Tandai jika ada pendaftaran aktif dengan tier NULL (menunggu verifikasi admin)
+      const hasPendingVerification = safeEnData.some((en: any) => en.tier === null);
+      setHasPendingVerificationEnrollment(hasPendingVerification);
+
+      // Saring hanya pendaftaran aktif dengan tier kanonikal yang valid
+      const validEnData = safeEnData.filter((en: any) => isEnrollmentTier(en.tier));
+      setHasLmsEnrollment(validEnData.length > 0);
 
       const enrolledLmsProgramIds = new Set<string>();
-      if (enData) {
-        enData.forEach((en: any) => {
-          const batch = Array.isArray(en.batches) ? en.batches[0] : en.batches;
-          if (batch?.program_id) enrolledLmsProgramIds.add(batch.program_id);
-        });
-      }
+      validEnData.forEach((en: any) => {
+        const batch = Array.isArray(en.batches) ? en.batches[0] : en.batches;
+        if (batch?.program_id) enrolledLmsProgramIds.add(batch.program_id);
+      });
 
       // 4. Fetch marketing programs mapping to LMS programs
-      const { data: allMpData } = await supabase
-        .from("marketing_programs")
-        .select("id, name, lms_program_id");
-      const mpLmsMap = new Map((allMpData || []).map((m: any) => [m.id, m.lms_program_id]));
+      const rawMpData = projection.programs, mpError = null;
+      const allMpData = mpError ? [] : (rawMpData || []);
+      const mpLmsMap = new Map<string, string>((allMpData || []).map((m: any) => [m.id, m.lms_program_id]));
 
       const orderList: OrderItem[] = [];
       const seenProgramIds = new Set<string>();
 
       // Masukkan orders dari checkout_orders
-      if (coData) {
+      if (!coErr && coData) {
         coData.forEach((o: any) => {
           const isLmsEligibleTier = o.tier_type === "expert" || o.tier_type === "complete" || o.tier_type === "bootcamp";
           const relatedLmsProgId = mpLmsMap.get(o.program_id);
-          const hasBatch = isLmsEligibleTier && (
-            (relatedLmsProgId && enrolledLmsProgramIds.has(relatedLmsProgId)) ||
-            hasActiveLms
+          // HANYA true jika program memiliki verified active enrollment mapping; hilangkan fallback global!
+          const hasBatch = isLmsEligibleTier && Boolean(
+            relatedLmsProgId && enrolledLmsProgramIds.has(relatedLmsProgId)
           );
-          const matchingVa = rawVaData?.find(va => va.program_id === o.program_id);
+          const matchingVa = validVaData.find((va: any) => va.program_id === o.program_id);
           
           orderList.push({
             id: o.id,
@@ -156,51 +174,112 @@ export default function KelasSayaPage() {
             created_at: o.created_at,
             expires_at: matchingVa?.expires_at ?? null,
             hasLmsBatch: hasBatch,
+            canonical: o.canonical,
+            canonicalPayment: o.canonicalPayment,
           });
-          seenProgramIds.add(o.program_id);
+          if (!o.canonical && ['paid','confirmed'].includes(o.status)) seenProgramIds.add(o.program_id);
         });
       }
 
-      // Masukkan video_access jika ada yang belum tercatat di orders
-      if (rawVaData && rawVaData.length > 0) {
-        rawVaData.forEach(va => {
+      // Masukkan video_access jika ada yang belum tercatat di orders (video mandiri)
+      if (validVaData.length > 0) {
+        validVaData.forEach((va: any) => {
           if (!seenProgramIds.has(va.program_id)) {
             const mp = (allMpData || []).find((m: any) => m.id === va.program_id);
-            const relatedLmsProgId = mp?.lms_program_id;
-            const isLmsTier = va.tier === "expert" || va.tier === "complete" || va.tier === "bootcamp";
-            const hasBatch = isLmsTier && (
-              (relatedLmsProgId && enrolledLmsProgramIds.has(relatedLmsProgId)) ||
-              hasActiveLms
-            );
+            // Akses video independen tetap kartu video, BUKAN full kelas LMS
             orderList.push({
               id: "va-" + va.program_id,
               program_id: va.program_id,
               program_name: mp?.name || "Program Pembelajaran",
               tier_type: va.tier || "junior",
-              tier_label: va.tier === "junior" ? "Self Paced (Video Only)" : va.tier === "expert" ? "Mentoring Plus (4 Sesi)" : "Pro Bootcamp (BNSP + 4 Sesi)",
+              tier_label: va.tier === "junior" ? "Self Paced (Video Only)" : va.tier === "expert" ? "Mentoring Plus (Video)" : "Pro Bootcamp (Video)",
               status: "confirmed",
               created_at: va.granted_at || new Date().toISOString(),
               expires_at: va.expires_at ?? null,
-              hasLmsBatch: hasBatch,
+              hasLmsBatch: false,
             });
             seenProgramIds.add(va.program_id);
           }
         });
       }
 
-      setOrders(orderList);
+      // 4b. Fetch module_access_grants for modular course purchases
+      const rawGrants = projection.grants, grantsErr = null;
+
+      if (grantsErr) {
+        console.error("Error fetching module_access_grants:", grantsErr);
+      }
+
+      const validGrants = (grantsErr ? [] : (rawGrants || [])).filter((g: any) => {
+        if (!g.is_active) return false;
+        if (g.expires_at) {
+          const exp = new Date(g.expires_at);
+          if (exp.toString() === 'Invalid Date' || exp <= new Date()) return false;
+        }
+        // Strict parent order check: ONLY confirmed or paid orders grant access!
+        // Pending orders NEVER grant access (Probe: no mistaking pending orders as access).
+        const parentOrder = coData?.find((co: any) => co.id === g.checkout_order_id);
+        if (!parentOrder) return false;
+        return !parentOrder.canonical && parentOrder.order_kind === 'modular' && parentOrder.program_id === g.program_id && (parentOrder.status === 'confirmed' || parentOrder.status === 'paid');
+      });
+
+      // Group valid grants by program
+      const grantsByProgram = new Map<string, typeof validGrants>();
+      for (const g of validGrants) {
+        const list = grantsByProgram.get(g.program_id) || [];
+        list.push(g);
+        grantsByProgram.set(g.program_id, list);
+      }
+
+      grantsByProgram.forEach((grants, progId) => {
+        // If user already has a full program active order, full tier supersedes modular
+        const hasFullActiveOrder = orderList.some(o => 
+          o.program_id === progId && 
+          o.tier_type !== "modular" && (o.canonical
+            ? o.canonicalPayment?.orderKind === 'bundle' && o.canonicalPayment.paymentState === 'received' && o.canonicalPayment.materialState === 'available'
+            : (o.status === "confirmed" || o.status === "paid"))
+        );
+
+        if (!hasFullActiveOrder) {
+          const mp = (allMpData || []).find((m: any) => m.id === progId);
+          const uniqueModuleIds = new Set(grants.map((g: any) => g.module_id));
+          orderList.push({
+            id: `modular-${progId}`,
+            program_id: progId,
+            program_name: mp?.name || "Program Pembelajaran",
+            tier_type: "modular",
+            tier_label: `Modul Mandiri (${uniqueModuleIds.size} Modul)`,
+            status: "confirmed",
+            created_at: new Date().toISOString(),
+            expires_at: grants[0]?.expires_at ?? null,
+            hasLmsBatch: false,
+          });
+          seenProgramIds.add(progId);
+        }
+      });
+
+      if (readEpoch.current === epoch) setOrders(orderList);
     } catch (err) {
       console.error("Error fetching classes:", err);
     } finally {
-      setLoading(false);
+      if (readEpoch.current === epoch) setLoading(false);
     }
   };
 
   useEffect(() => {
+    const context = initialOwnerContext(() => {
+      ++readEpoch.current;
+      owner.current = null;
+      setOrders([]); setUser(null); setHasLmsEnrollment(false); setHasPendingVerificationEnrollment(false); setCancellingId(null); setLoading(false);
+    });
+    identity.current = context;
+    const subscription = createClient().auth.onAuthStateChange(context.event);
     fetchMyClasses();
+    return () => { ++readEpoch.current; subscription.data.subscription.unsubscribe(); };
   }, []);
 
   const TIER_RANK: Record<string, number> = {
+    modular: 0.5,
     junior: 1,
     self_paced: 1,
     expert: 2,
@@ -209,7 +288,8 @@ export default function KelasSayaPage() {
     bootcamp: 3,
   };
 
-  const rawActiveOrders = orders.filter(o => o.status === "confirmed" || o.status === "paid");
+  const canonicalOrders = orders.filter(o => o.canonical);
+  const rawActiveOrders = orders.filter(o => !o.canonical && (o.status === "confirmed" || o.status === "paid"));
   
   // Deduplikasi: 1 Program = 1 Kartu Kelas (Tampilkan Tier Tertinggi yang Aktif)
   const activeOrdersMap = new Map<string, OrderItem>();
@@ -226,11 +306,14 @@ export default function KelasSayaPage() {
     }
   }
   const activeOrders = Array.from(activeOrdersMap.values());
-  const pendingOrders = orders.filter(o => o.status === "pending");
-  const rejectedOrders = orders.filter(o => o.status === "rejected");
-  const cancelledOrders = orders.filter(o => o.status === "cancelled");
+  const pendingOrders = orders.filter(o => !o.canonical && o.status === "pending");
+  const rejectedOrders = orders.filter(o => !o.canonical && o.status === "rejected");
+  const cancelledOrders = orders.filter(o => !o.canonical && o.status === "cancelled");
 
   const getTierBadgeStyle = (tier: string) => {
+    if (tier === "modular") {
+      return "bg-purple-50 text-purple-800 border-purple-200";
+    }
     if (tier === "junior" || tier === "self_paced") {
       return "bg-slate-100 text-slate-800 border-slate-200";
     }
@@ -245,6 +328,13 @@ export default function KelasSayaPage() {
       <MarketingHeader isLoggedIn={!!user} hasLmsAccess={hasLmsEnrollment} />
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-6 py-12 lg:py-24">
+        {canonicalOrders.map(order => <section key={order.id} className="border rounded-xl p-5 mb-4 space-y-2">
+          <h2>{order.program_name} — {order.tier_label}</h2>
+          <p>{order.canonicalPayment ? midtransPaymentMessage(order.canonicalPayment) : 'Status pembayaran, materi, dan kelas belum terverifikasi. Hubungi admin; jangan membayar ulang.'}</p>
+          {order.canonicalPayment?.materialState === 'available' && <Link href={`/belajar-mandiri/${encodeURIComponent(order.program_id)}`}>Buka materi sesuai hak tervalidasi</Link>}
+          {order.canonicalPayment?.placementState === 'active' && <Link href="/dashboard">Buka kelas aktif</Link>}
+          <Link href={`/pembeli/payment/${order.id}`}>Periksa pesanan yang sama</Link>
+        </section>)}
         {/* Header Section */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10 pb-6 border-b border-[var(--color-line-subtle)]">
           <div>
@@ -269,6 +359,54 @@ export default function KelasSayaPage() {
           </button>
         </div>
 
+        {user && (
+          <div className="mb-8 p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                <MessageCircle className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">Riwayat Chat Kelas</h2>
+                <p className="text-xs text-slate-500">
+                  Lihat riwayat percakapan dan diskusi dari kelas atau mentoring yang pernah Anda ikuti (hanya baca).
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/pembeli/riwayat-chat"
+              prefetch={false}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 shadow-xs transition-colors shrink-0"
+            >
+              <MessageCircle className="w-4 h-4 text-sky-600" />
+              Buka Riwayat Chat
+            </Link>
+          </div>
+        )}
+
+        {user && (
+          <div className="mb-8 p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">Publikasi Portofolio</h2>
+                <p className="text-xs text-slate-500">
+                  Kelola persetujuan publikasi profil dan sertifikat Anda untuk portofolio publik.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/pembeli/publikasi-portofolio"
+              prefetch={false}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 shadow-xs transition-colors shrink-0"
+            >
+              <ShieldCheck className="w-4 h-4 text-purple-600" />
+              Pengaturan Portofolio
+            </Link>
+          </div>
+        )}
+
         {loading ? (
           <div className="flex flex-col justify-center items-center py-28 text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--color-primary)] mb-4"></div>
@@ -276,23 +414,48 @@ export default function KelasSayaPage() {
           </div>
         ) : orders.length === 0 ? (
           /* Empty State */
-          <div className="bg-white rounded-[24px] p-12 text-center border border-[var(--color-border)] shadow-sm max-w-2xl mx-auto">
-            <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <PlayCircle className="w-10 h-10 text-gray-400" />
+          <div className="space-y-6 max-w-2xl mx-auto">
+            {hasPendingVerificationEnrollment && (
+              <div className="bg-amber-50 border-2 border-amber-300 rounded-[24px] p-6 sm:p-8">
+                <div className="flex items-center gap-3 mb-2">
+                  <Clock className="w-6 h-6 text-amber-600 shrink-0" />
+                  <h2 className="text-xl font-bold text-amber-950">Pendaftaran Kelas Sedang Diverifikasi</h2>
+                </div>
+                <p className="text-sm text-amber-800 leading-relaxed">
+                  Pendaftaran kelas Anda telah tercatat dan sedang menunggu verifikasi hak tier oleh tim admin. Akun Anda tetap aktif. Hak akses ke sesi tatap muka interaktif dan tugas akan otomatis aktif setelah tier diverifikasi oleh admin.
+                </p>
+              </div>
+            )}
+            <div className="bg-white rounded-[24px] p-12 text-center border border-[var(--color-border)] shadow-sm">
+              <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                <PlayCircle className="w-10 h-10 text-gray-400" />
+              </div>
+              <h3 className="text-2xl font-bold mb-3">Belum Ada Kelas atau Pesanan</h3>
+              <p className="text-gray-500 mb-8 max-w-md mx-auto leading-relaxed">
+                Anda belum melakukan pembelian paket apapun. Pilih program yang Anda minati untuk mulai belajar bersama mentor profesional!
+              </p>
+              <Link 
+                href="/programs" 
+                className="inline-flex items-center justify-center px-8 py-3.5 rounded-full bg-[var(--color-primary)] text-[var(--color-primary-ink)] font-bold hover:brightness-110 transition-all shadow-[var(--shadow-btn)]"
+              >
+                Jelajahi Program Sekarang
+              </Link>
             </div>
-            <h3 className="text-2xl font-bold mb-3">Belum Ada Kelas atau Pesanan</h3>
-            <p className="text-gray-500 mb-8 max-w-md mx-auto leading-relaxed">
-              Anda belum melakukan pembelian paket apapun. Pilih program yang Anda minati untuk mulai belajar bersama mentor profesional!
-            </p>
-            <Link 
-              href="/programs" 
-              className="inline-flex items-center justify-center px-8 py-3.5 rounded-full bg-[var(--color-primary)] text-[var(--color-primary-ink)] font-bold hover:brightness-110 transition-all shadow-[var(--shadow-btn)]"
-            >
-              Jelajahi Program Sekarang
-            </Link>
           </div>
         ) : (
           <div className="space-y-12">
+            {/* BANNER PENDAFTARAN MENUNGGU VERIFIKASI ADMIN */}
+            {hasPendingVerificationEnrollment && (
+              <div className="bg-amber-50 border-2 border-amber-300 rounded-[24px] p-6 sm:p-8">
+                <div className="flex items-center gap-3 mb-2">
+                  <Clock className="w-6 h-6 text-amber-600 shrink-0" />
+                  <h2 className="text-xl font-bold text-amber-950">Pendaftaran Kelas Sedang Diverifikasi</h2>
+                </div>
+                <p className="text-sm text-amber-800 leading-relaxed">
+                  Pendaftaran kelas Anda telah tercatat dan sedang menunggu verifikasi hak tier oleh tim admin. Akun Anda tetap aktif. Hak akses ke sesi tatap muka interaktif dan tugas akan otomatis aktif setelah tier diverifikasi oleh admin.
+                </p>
+              </div>
+            )}
             
             {/* SEKSI PESANAN DITOLAK (PERLU PERHATIAN / RE-UPLOAD) */}
             {rejectedOrders.length > 0 && (
@@ -539,6 +702,26 @@ export default function KelasSayaPage() {
                           )}
 
                           {/* Info Akses Sesuai Paket */}
+                          {order.tier_type === "modular" && (
+                            <div className="p-3.5 bg-purple-50/70 border border-purple-200/80 rounded-xl text-xs text-purple-900 mb-6 space-y-3">
+                              <div className="flex items-start gap-2">
+                                <Video className="w-4 h-4 text-purple-600 mt-0.5 flex-shrink-0" />
+                                <span>
+                                  <strong>Akses Modul Belajar Mandiri:</strong> Anda memiliki hak akses penuh ke modul dan materi video yang telah dibeli.
+                                </span>
+                              </div>
+                              <div className="pt-2.5 border-t border-purple-200/80 flex items-center justify-between">
+                                <span className="text-[11px] font-semibold text-purple-700">Tambah modul lain?</span>
+                                <Link
+                                  href={`/belajar-mandiri/${order.program_id}`}
+                                  className="text-xs font-bold text-purple-700 hover:text-purple-900 hover:underline"
+                                >
+                                  Katalog Modul &rarr;
+                                </Link>
+                              </div>
+                            </div>
+                          )}
+
                           {isVideoOnly && (
                             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 mb-6 space-y-3">
                               <div className="flex items-start gap-2">

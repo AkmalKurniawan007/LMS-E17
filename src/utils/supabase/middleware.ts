@@ -5,6 +5,8 @@ import {
   SESSION_IDLE_TIMEOUT_MS,
   isSessionIdleExpired,
 } from '@/lib/session-idle'
+import { parseMarketingQueryParams, sanitizeMarketingReturnPath } from '@/lib/marketing-return-path'
+import { buildMarketingAuthTarget } from '@/lib/marketing-auth-flow'
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -32,19 +34,50 @@ export async function updateSession(request: NextRequest) {
     }
   )
 
-  // refresh session if expired - required for Server Components
+  /**
+   * Helper ensuring all Supabase and idle session cookies survive redirects.
+   */
+  function redirectWithCookies(url: URL | string): NextResponse {
+    const redirectRes = NextResponse.redirect(url)
+    supabaseResponse.cookies.getAll().forEach((c) => {
+      redirectRes.cookies.set(c)
+    })
+    return redirectRes
+  }
+
+  // Refresh session if expired - required for Server Components
   const {
     data: { user },
   } = await supabase.auth.getUser()
 
-  // Route classifications
-  const isAuthPage = request.nextUrl.pathname.startsWith('/login') || request.nextUrl.pathname.startsWith('/forgot-password') || request.nextUrl.pathname.startsWith('/pembeli/login') || request.nextUrl.pathname.startsWith('/pembeli/register')
-  const isDashboardPage = request.nextUrl.pathname.startsWith('/admin') || 
-                          request.nextUrl.pathname.startsWith('/mentor') || 
-                          request.nextUrl.pathname.startsWith('/siswa') ||
-                          request.nextUrl.pathname.startsWith('/profile')
+  // Normalize optional /en or /id locale prefix before classification
+  let strippedPath = request.nextUrl.pathname
+  let currentLocale: 'en' | 'id' | undefined
+  let localePrefix = ''
+  if (strippedPath === '/en' || strippedPath.startsWith('/en/')) {
+    currentLocale = 'en'
+    localePrefix = '/en'
+    strippedPath = strippedPath.slice(3) || '/'
+  } else if (strippedPath === '/id' || strippedPath.startsWith('/id/')) {
+    currentLocale = 'id'
+    localePrefix = '/id'
+    strippedPath = strippedPath.slice(3) || '/'
+  }
 
-  const isBuyerRoute = request.nextUrl.pathname.startsWith('/checkout')
+  // Route classifications
+  const isAuthPage =
+    strippedPath.startsWith('/login') ||
+    strippedPath.startsWith('/forgot-password') ||
+    strippedPath.startsWith('/pembeli/login') ||
+    strippedPath.startsWith('/pembeli/register')
+
+  const isDashboardPage =
+    strippedPath.startsWith('/admin') ||
+    strippedPath.startsWith('/mentor') ||
+    strippedPath.startsWith('/siswa') ||
+    strippedPath.startsWith('/profile')
+
+  const isBuyerRoute = strippedPath.startsWith('/checkout')
 
   // Enforce 12-hour inactivity timeout for authenticated users
   if (user) {
@@ -61,12 +94,12 @@ export async function updateSession(request: NextRequest) {
         if (isDashboardPage) {
           redirectUrl.pathname = '/login'
         } else {
-          redirectUrl.pathname = '/pembeli/login'
+          redirectUrl.pathname = localePrefix ? `${localePrefix}/pembeli/login` : '/pembeli/login'
         }
         redirectUrl.searchParams.set('reason', 'idle')
         redirectUrl.searchParams.set('next', request.nextUrl.pathname + request.nextUrl.search)
 
-        const response = NextResponse.redirect(redirectUrl)
+        const response = redirectWithCookies(redirectUrl)
         response.cookies.delete(SESSION_ACTIVITY_COOKIE_NAME)
         return response
       }
@@ -92,21 +125,39 @@ export async function updateSession(request: NextRequest) {
       const url = request.nextUrl.clone()
       url.pathname = '/login'
       url.searchParams.set('next', request.nextUrl.pathname)
-      return NextResponse.redirect(url)
+      return redirectWithCookies(url)
     }
     if (isBuyerRoute) {
       const url = request.nextUrl.clone()
-      url.pathname = '/pembeli/login'
-      url.searchParams.set('next', request.nextUrl.pathname)
-      return NextResponse.redirect(url)
+      url.pathname = localePrefix ? `${localePrefix}/pembeli/login` : '/pembeli/login'
+      url.searchParams.set('next', request.nextUrl.pathname + request.nextUrl.search)
+      return redirectWithCookies(url)
     }
   }
 
   if (user && isAuthPage) {
-    // Check if there is a 'next' query parameter to redirect back to
-    const nextPath = request.nextUrl.searchParams.get('next')
-    if (nextPath && nextPath.startsWith('/')) {
-      return NextResponse.redirect(new URL(nextPath, request.url))
+    // Allow partial profile error/recovery pages to remain reachable for authenticated users
+    if (request.nextUrl.searchParams.has('error') || request.nextUrl.searchParams.get('reason') === 'idle') {
+      return supabaseResponse
+    }
+
+    // Buyer auth can be bypassed by an existing session: reconcile the original
+    // outer basket/context here exactly as the page does, before consuming next.
+    const isMarketingAuthPage = strippedPath === '/pembeli/login' || strippedPath === '/pembeli/register'
+    const selection = parseMarketingQueryParams(request.nextUrl.searchParams)
+    if (isMarketingAuthPage && (selection.next !== null || selection.program !== null || selection.tier !== null || selection.hasSelection)) {
+      const target = buildMarketingAuthTarget({ ...selection, locale: currentLocale === 'en' ? 'en' : 'id' })
+      return redirectWithCookies(new URL(target, request.url))
+    }
+
+    // Preserve unrelated LMS auth routing and role-based fallback behavior.
+    // Check if there is a 'next' query parameter to redirect back to, sanitized strictly
+    const rawNext = request.nextUrl.searchParams.get('next')
+    if (rawNext) {
+      const safeNext = sanitizeMarketingReturnPath(rawNext, { defaultPath: '/', currentLocale })
+      if (safeNext && safeNext !== '/' && safeNext !== '/en') {
+        return redirectWithCookies(new URL(safeNext, request.url))
+      }
     }
 
     // Otherwise, redirect to their dashboard based on role
@@ -126,16 +177,16 @@ export async function updateSession(request: NextRequest) {
         role = 'siswa'
       }
     }
-    
+
     const url = request.nextUrl.clone()
     if (!role) {
-      // Ini murni akun marketing (guest login via Google).
-      url.pathname = '/'
+      // Marketing buyer account without LMS role
+      url.pathname = localePrefix ? `${localePrefix}` : '/'
     } else {
       url.pathname = `/${role}`
     }
-    
-    return NextResponse.redirect(url)
+
+    return redirectWithCookies(url)
   }
 
   // Basic Role-Based Protection for specific routes
@@ -143,7 +194,6 @@ export async function updateSession(request: NextRequest) {
     const { data: userData } = await supabase.from('users').select('role').eq('id', user.id).single()
     let role = userData?.role
 
-    // Jika role masih null, periksa apakah user memiliki enrollment batch aktif di LMS
     if (!role) {
       const { data: activeEnrollment } = await supabase
         .from('enrollments')
@@ -157,24 +207,23 @@ export async function updateSession(request: NextRequest) {
         role = 'siswa'
       }
     }
-    
-    // Jika user tidak punya role dan tidak punya enrollment aktif, berarti murni akun marketing (belum beli kelas/diberi akses LMS)
+
     if (!role) {
       const url = request.nextUrl.clone()
-      url.pathname = '/pembeli/kelas-saya'
+      url.pathname = localePrefix ? `${localePrefix}/pembeli/kelas-saya` : '/pembeli/kelas-saya'
       url.searchParams.set('error', 'no_lms_access')
-      return NextResponse.redirect(url)
+      return redirectWithCookies(url)
     }
 
-    const path = request.nextUrl.pathname
+    const path = strippedPath
     if (path.startsWith('/admin') && role !== 'admin' && role !== 'superadmin') {
-      return NextResponse.redirect(new URL(`/${role}`, request.url))
+      return redirectWithCookies(new URL(`/${role}`, request.url))
     }
     if (path.startsWith('/mentor') && role !== 'mentor') {
-      return NextResponse.redirect(new URL(`/${role}`, request.url))
+      return redirectWithCookies(new URL(`/${role}`, request.url))
     }
     if (path.startsWith('/siswa') && role !== 'siswa') {
-      return NextResponse.redirect(new URL(`/${role}`, request.url))
+      return redirectWithCookies(new URL(`/${role}`, request.url))
     }
   }
 

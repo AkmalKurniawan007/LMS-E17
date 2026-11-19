@@ -6,16 +6,18 @@ import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
 import { submitBnspTask } from "./bnsp-actions"
-import { Tier, getCapabilityAccess, getHighestTier } from "@/lib/access-tier"
+import { Tier, hasCapability, isEnrollmentTier, EnrollmentTier } from "@/lib/access-tier"
+import { getOwnedClassEnrollments, getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 
 export default function SiswaAssignmentsPage() {
   const supabase = createClient()
-  const [userTier, setUserTier] = React.useState<Tier>('bootcamp')
+  const [userTier, setUserTier] = React.useState<Tier | null>(null)
   const [assignments, setAssignments] = React.useState<any[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
   const [uploadingTaskId, setUploadingTaskId] = React.useState<string | null>(null)
   const [submissionTexts, setSubmissionTexts] = React.useState<Record<string, string>>({})
   const [selectedFiles, setSelectedFiles] = React.useState<Record<string, File | null>>({})
+  const [enrollmentUserId, setEnrollmentUserId] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     fetchData()
@@ -23,52 +25,74 @@ export default function SiswaAssignmentsPage() {
 
   const fetchData = async () => {
     setIsLoading(true)
-    const { data: userData } = await supabase.auth.getUser()
-    if (!userData.user) {
+    setAssignments([])
+    setUserTier(null)
+    setEnrollmentUserId(null)
+    const { data: userData, error: authError } = await supabase.auth.getUser()
+    if (authError || !userData?.user) {
       setIsLoading(false)
       return
     }
 
     const userId = userData.user.id
 
-    // 1. Fetch Enrollments to get batch_ids and tier
-    const { data: enrollmentsData } = await supabase
-      .from('enrollments')
-      .select('id, batch_id, tier')
-      .eq('user_id', userId)
+    // 1. Fetch Enrollments aktif untuk mendapatkan batch_ids dan tier kanonikal yang terverifikasi
+    const { data: projectedEnrollments, error: enrollError } = await getOwnedClassEnrollments()
+    const enrollmentsData = projectedEnrollments.filter(e=>e.user_id===userId)
 
-    if (!enrollmentsData || enrollmentsData.length === 0) {
+    if (enrollError || !enrollmentsData || enrollmentsData.length === 0) {
+      setAssignments([])
+      setUserTier(null)
       setIsLoading(false)
       return
     }
 
-    const resolvedTier = getHighestTier(enrollmentsData.map((e: any) => e.tier))
-    setUserTier(resolvedTier)
+    // Hanya batch dengan tier kanonikal valid ('expert', 'complete', 'bootcamp') yang berhak
+    const validEnrollments = enrollmentsData.filter((e: any) => isEnrollmentTier(e.tier))
 
-    const batchIds = enrollmentsData.map((e: any) => e.batch_id).filter(Boolean)
+    if (validEnrollments.length === 0) {
+      setAssignments([])
+      setUserTier(null)
+      setIsLoading(false)
+      return
+    }
+
+    // Petakan batch_id ke tier kanonikal spesifik batch tersebut
+    const batchTierMap = new Map<string, EnrollmentTier>()
+    validEnrollments.forEach((e: any) => {
+      if (e.batch_id && e.tier) {
+        batchTierMap.set(e.batch_id, e.tier as EnrollmentTier)
+      }
+    })
+
+    const batchIds = Array.from(batchTierMap.keys())
 
     if (batchIds.length === 0) {
+      setAssignments([])
+      setUserTier(null)
       setIsLoading(false)
       return
     }
 
     // 2. Fetch Tasks linked to sessions in these batches
-    const { data: sessionsData } = await supabase
+    const { data: sessionsData, error: sessionsError } = await supabase
       .from('sessions')
       .select('id, title, batch_id, tasks(*), batches(name)')
       .in('batch_id', batchIds)
       .order('order_number', { ascending: true })
 
-    if (!sessionsData) {
+    if (sessionsError || !sessionsData) {
       setIsLoading(false)
       return
     }
 
     // 3. Fetch task submissions
-    const { data: submissionsData } = await supabase
+    const { data: rawSubmissions, error: submissionsError } = await supabase
       .from('task_submissions')
       .select('*, manual_grades(score)')
       .eq('user_id', userId)
+
+    const submissionsData = submissionsError ? [] : rawSubmissions
 
     // Build unified array
     const combinedAssignments: any[] = []
@@ -101,11 +125,15 @@ export default function SiswaAssignmentsPage() {
             } catch (e) {}
           }
 
+          const batchTier = batchTierMap.get(session.batch_id) || null
+
           combinedAssignments.push({
              id: task.id,
              title: task.title,
              isBnsp: Boolean(task.is_bnsp),
              session: session.title,
+             batchId: session.batch_id,
+             batchTier: batchTier,
              batchName: session.batches?.name || 'Kelas Tidak Diketahui',
              deadlineRaw: task.deadline,
              deadline: new Date(task.deadline).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
@@ -123,6 +151,7 @@ export default function SiswaAssignmentsPage() {
     })
 
     setAssignments(combinedAssignments)
+    setEnrollmentUserId(userId)
     setIsLoading(false)
   }
 
@@ -134,11 +163,22 @@ export default function SiswaAssignmentsPage() {
       return toast.error("Silakan isi jawaban teks atau pilih file untuk diunggah.")
     }
     
-    setUploadingTaskId(taskId)
-    const { data: userData } = await supabase.auth.getUser()
-    if (!userData.user) return
-
+    const { data: userData, error: authError } = await supabase.auth.getUser()
+    if (authError || !userData?.user || userData.user.id !== enrollmentUserId) {
+      return toast.error("Sesi berubah. Muat ulang daftar tugas terlebih dahulu.")
+    }
     const userId = userData.user.id
+    const targetAssignment = assignments.find(a => a.id === taskId)
+    if (!targetAssignment?.batchId || !isEnrollmentTier(targetAssignment.batchTier)) {
+      return toast.error("Pendaftaran Anda untuk kelas ini belum terverifikasi.")
+    }
+    // Recheck this batch for the current caller before any storage side effect.
+    const { data: enrollment, error: enrollmentError } = await getOwnedClassEnrollment(targetAssignment.batchId)
+    if (enrollmentError || enrollment?.user_id !== userId || !isEnrollmentTier(enrollment?.tier) ||
+        (targetAssignment.isBnsp && !hasCapability(enrollment.tier, 'bnsp_exam'))) {
+      return toast.error("Hak akses tugas pada batch ini tidak tersedia.")
+    }
+    setUploadingTaskId(taskId)
     let publicUrl = null
 
     try {
@@ -168,12 +208,7 @@ export default function SiswaAssignmentsPage() {
         fileUrlToSave = publicUrl
       }
 
-      const targetAssignment = assignments.find(a => a.id === taskId)
-      if (targetAssignment?.isBnsp) {
-        const access = getCapabilityAccess(userTier, 'bnsp_exam')
-        if (access !== 'granted') {
-          throw new Error("Tugas ini memerlukan akses sertifikasi BNSP.")
-        }
+      if (targetAssignment.isBnsp) {
         await submitBnspTask(taskId, fileUrlToSave, publicUrl ? 'file_upload' : 'text')
       } else {
         const { error: dbError } = await supabase
@@ -350,7 +385,7 @@ export default function SiswaAssignmentsPage() {
                       </div>
 
                       <div className="flex justify-end pt-2 border-t border-slate-100">
-                        {assignment.isBnsp && getCapabilityAccess(userTier, 'bnsp_exam') !== 'granted' ? (
+                        {assignment.isBnsp && (!assignment.batchTier || !hasCapability(assignment.batchTier, 'bnsp_exam')) ? (
                           <Button 
                             disabled={true}
                             className="bg-amber-100 text-amber-800 border border-amber-300 font-bold px-6 cursor-not-allowed"

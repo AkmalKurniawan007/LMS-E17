@@ -5,6 +5,7 @@ import { X, Loader2, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { addManualStudent } from "@/app/(lms)/(dashboard)/admin/students/actions"
+import { ENROLLMENT_TIERS, TIER_LABELS } from "@/lib/access-tier"
 
 interface BatchOption {
   id: string
@@ -111,6 +112,15 @@ export function AddStudentSlideover({ isOpen, onClose, batches, onSuccess }: Add
                 ))}
               </select>
               <p className="text-xs text-slate-500 mt-1">Status enroll otomatis: <b>Aktif</b>. <br/>Password otomatis: <b>password123</b>.</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="manual-enrollment-tier" className="text-sm font-bold text-slate-700">Tier Enrollment <span className="text-red-500">*</span></label>
+              <select id="manual-enrollment-tier" name="tier" required defaultValue="" className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy">
+                <option value="" disabled>-- Pilih Tier Secara Eksplisit --</option>
+                {ENROLLMENT_TIERS.map(tier => <option key={tier} value={tier}>{TIER_LABELS[tier]}</option>)}
+              </select>
+              <p className="text-xs text-slate-500">Tidak ada tier otomatis. Pilih sesuai hak akses yang diberikan admin.</p>
             </div>
           </form>
         </div>

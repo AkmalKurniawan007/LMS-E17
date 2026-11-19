@@ -92,7 +92,7 @@ export default function MarketingHeader({
   }, [isHome]);
 
   const darkHeroRoutes = ["/", "/kurikulum", "/verifikasi", "/tentang-kami"];
-  const isDarkHeroRoute = darkHeroRoutes.includes(pathname) || pathname.startsWith("/program/");
+  const isDarkHeroRoute = darkHeroRoutes.includes(pathname) || pathname.startsWith("/program/") || pathname.startsWith("/belajar-mandiri/");
   const isLightHeader = !scrolled && !isDarkHeroRoute;
 
   return (
@@ -161,6 +161,20 @@ export default function MarketingHeader({
                     Panel {userRoleState === "admin" ? "Admin" : userRoleState === "mentor" ? "Mentor" : "Siswa"}
                   </NativeLink>
                 )}
+
+                <Link
+                  href="/pembeli/akun"
+                  className={`hidden sm:flex items-center justify-center p-2 rounded-full transition-colors ${
+                    isLightHeader
+                      ? "text-[var(--color-ink)]/70 hover:bg-[var(--color-ink)]/5 hover:text-[var(--color-ink)]"
+                      : "text-[var(--color-line-strong)] hover:bg-white/10 hover:text-white"
+                  }`}
+                  aria-label="Pengaturan Akun"
+                  title="Pengaturan Akun"
+                >
+                  <UserIcon className="w-5 h-5" />
+                </Link>
+
                 <NotificationBell isLightHeader={isLightHeader} />
 
                 <button
@@ -262,6 +276,16 @@ export default function MarketingHeader({
                       Panel {userRoleState === "admin" ? "Admin" : userRoleState === "mentor" ? "Mentor" : "Siswa"}
                     </NativeLink>
                   )}
+
+                  <Link
+                    href="/pembeli/akun"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full py-3.5 rounded-lg text-center bg-[var(--color-paper)] text-[var(--color-ink)] font-semibold flex items-center justify-center gap-2 border border-[var(--color-cream-line)]"
+                  >
+                    <UserIcon className="w-5 h-5" />
+                    Pengaturan Akun
+                  </Link>
+
                   <button
                     onClick={handleLogout}
                     className="w-full py-3.5 rounded-lg text-center bg-[var(--color-paper)] text-[var(--color-muted)] font-semibold mt-2 border border-[var(--color-cream-line)]"

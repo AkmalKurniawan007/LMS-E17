@@ -15,7 +15,7 @@ import {
   ArrowRight
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/routing";
 import { 
   programs as defaultPrograms, 
   formatPrice, 
@@ -64,9 +64,17 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
   const [authSelectedTier, setAuthSelectedTier] = useState<PricingTier | undefined>(undefined);
 
   const handleCheckoutClick = (tier: PricingTier | any) => {
+    const tierType = tier.tier_type ?? tier.type;
     const programSlug = featuredProgram.slug || featuredProgram.id;
+    
+    // Paket 1 (Self Paced) navigates directly to public modular landing page even logged out
+    if (tierType === "junior" || tierType === "self_paced") {
+      router.push(`/belajar-mandiri/${programSlug}`);
+      return;
+    }
+
     if (isLoggedIn) {
-      router.push(`/checkout?program=${programSlug}&tier=${tier.tier_type ?? tier.type}`);
+      router.push(`/checkout?program=${programSlug}&tier=${tierType}`);
     } else {
       setAuthSelectedProgram(featuredProgram);
       setAuthSelectedTier(tier);

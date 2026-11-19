@@ -1,35 +1,71 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft, Sparkles, CheckCircle, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useState, useTransition, Suspense } from "react";
+import { useState, useTransition, Suspense, useEffect } from "react";
 import { createBrowserClient } from '@supabase/ssr';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google';
+import { useLocale } from 'next-intl';
+import { sanitizeMarketingReturnPath, buildMarketingAuthLink } from "@/lib/marketing-return-path";
+import {
+  buildMarketingAuthTarget,
+  buildMarketingOAuthCallbackUrl,
+  isSignUpReceiptValid,
+  isSignOutReceiptValid,
+  isCompletionSuccessReceipt,
+  parseMarketingQueryParams,
+  isValidMarketingEmail,
+  validateMarketingRegisterInput,
+  resolveMarketingSignUpError,
+} from "@/lib/marketing-auth-flow";
+import { buildGoogleOAuthStartUrl, resolveGoogleAuthErrorMessage } from "@/lib/google-oauth";
+import { completeMarketingProfileAction } from "../auth-actions";
 
 function MarketingRegisterForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawLocale = useLocale();
+  const activeLocale = (rawLocale === 'en' ? 'en' : 'id') as 'id' | 'en';
+
+  const querySelection = parseMarketingQueryParams(searchParams);
+  const initialUrlError =
+    querySelection.error === 'auth_failed' || querySelection.error === 'google_not_configured'
+      ? (resolveGoogleAuthErrorMessage(querySelection.error) ?? "")
+      : "";
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(initialUrlError);
   const [success, setSuccess] = useState("");
+  const [profileUnavailable, setProfileUnavailable] = useState(false);
+  const [initiatingUserId, setInitiatingUserId] = useState<string | null>(null);
+  const [isOAuthLoading, setIsOAuthLoading] = useState(false);
+  const [isSignOutLoading, setIsSignOutLoading] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const next = searchParams.get('next') || '/';
+
+  useEffect(() => {
+    const errorParam = querySelection.error;
+    if (errorParam === 'profile_unavailable') {
+      setProfileUnavailable(true);
+    } else if (errorParam === 'auth_failed' || errorParam === 'google_not_configured') {
+      const msg = resolveGoogleAuthErrorMessage(errorParam);
+      if (msg) {
+        setError(msg);
+      }
+    }
+  }, [querySelection.error]);
 
   const getRedirectUrl = () => {
-    try {
-      const url = new URL(next, window.location.origin);
-      const program = searchParams.get('program');
-      const tier = searchParams.get('tier');
-      if (program) url.searchParams.set('program', program);
-      if (tier) url.searchParams.set('tier', tier);
-      return url.pathname + url.search;
-    } catch {
-      return next;
-    }
+    return buildMarketingAuthTarget({
+      next: querySelection.next,
+      program: querySelection.program,
+      tier: querySelection.tier,
+      modules: querySelection.modules,
+      error: querySelection.error,
+      locale: activeLocale,
+    });
   };
 
   const supabase = createBrowserClient(
@@ -41,59 +77,144 @@ function MarketingRegisterForm() {
     e.preventDefault();
     setError("");
     setSuccess("");
+    setProfileUnavailable(false);
+
+    const validationError = validateMarketingRegisterInput({
+      name,
+      email,
+      password,
+      minPasswordLength: 6,
+    });
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
     startTransition(async () => {
-      // Create auth user
-      const { data: authData, error: signUpError } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            full_name: name
+      try {
+        const safeRedirect = getRedirectUrl();
+        const callbackUrl = buildMarketingOAuthCallbackUrl(window.location.origin, safeRedirect);
+
+        const signUpRes = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            data: {
+              full_name: name.trim(),
+              signup_source: 'marketing',
+            },
+            emailRedirectTo: callbackUrl,
           },
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=${next}`,
+        });
+
+        const validated = isSignUpReceiptValid(signUpRes);
+        if (!validated.valid) {
+          setError(
+            resolveMarketingSignUpError(
+              signUpRes,
+              "Gagal mendaftar akun. Silakan periksa kembali data Anda."
+            )
+          );
+          return;
         }
-      });
 
-      if (signUpError) {
-        setError(signUpError.message || "Gagal mendaftar. Silakan coba lagi.");
-        return;
+        if (validated.requiresConfirmation) {
+          setSuccess("Pendaftaran berhasil! Silakan periksa kotak masuk email Anda untuk verifikasi akun sebelum masuk.");
+          return;
+        }
+
+        const authUserId = validated.user.id;
+        setInitiatingUserId(authUserId);
+
+        // Auth already succeeded. Stay in recovery even if this action's transport rejects.
+        setProfileUnavailable(true);
+        const profileResult = await completeMarketingProfileAction();
+        if (!isCompletionSuccessReceipt(profileResult) || profileResult.userId !== authUserId) {
+          setProfileUnavailable(true);
+          setError("Profil belum dapat diverifikasi di database. Silakan coba lagi.");
+          return;
+        }
+
+        setProfileUnavailable(false);
+        setSuccess("Pendaftaran berhasil! Mengalihkan...");
+        setTimeout(() => {
+          router.push(safeRedirect);
+          router.refresh();
+        }, 1500);
+      } catch {
+        setError("Terjadi kesalahan tak terduga saat memproses pendaftaran.");
       }
-
-      setSuccess("Pendaftaran berhasil! Silakan periksa email Anda untuk verifikasi atau langsung login jika tidak ada verifikasi.");
-      
-      // Delay to let them read the message, then redirect to login
-      setTimeout(() => {
-         const currentParams = searchParams.toString();
-         router.push(`/pembeli/login${currentParams ? `?${currentParams}` : ''}`);
-      }, 3000);
     });
   };
 
-  const handleGoogleLoginSuccess = async (credentialResponse: any) => {
+  const handleGoogleSignup = async () => {
+    setError("");
+    setSuccess("");
+    setProfileUnavailable(false);
+    setIsOAuthLoading(true);
+    try {
+      const targetUrl = getRedirectUrl();
+      const startUrl = buildGoogleOAuthStartUrl({
+        flow: 'marketing',
+        locale: activeLocale,
+        next: targetUrl,
+      });
+      if (typeof window.location.assign === 'function') {
+        window.location.assign(startUrl);
+      } else {
+        window.location.href = startUrl;
+      }
+    } catch {
+      setError("Terjadi kesalahan saat memulai pendaftaran dengan Google.");
+      setIsOAuthLoading(false);
+    }
+  };
+
+  const handleRetryProfile = () => {
     setError("");
     startTransition(async () => {
-      if (!credentialResponse.credential) {
-        setError("Gagal mendapatkan token dari Google.");
-        return;
-      }
-      
-      const { error: signInError } = await supabase.auth.signInWithIdToken({
-        provider: 'google',
-        token: credentialResponse.credential,
-      });
+      try {
+        const res = await completeMarketingProfileAction();
+        if (!isCompletionSuccessReceipt(res)) {
+          setError("Profil akun belum dapat diverifikasi di database. Silakan coba beberapa saat lagi.");
+          return;
+        }
 
-      if (signInError) {
-        setError("Gagal daftar dengan Google: " + signInError.message);
-        return;
-      }
+        if (initiatingUserId && res.userId !== initiatingUserId) {
+          setError("Gagal memverifikasi identitas akun. Silakan coba lagi.");
+          return;
+        }
 
-      await supabase.rpc('ensure_marketing_profile');
-      
-      setSuccess("Pendaftaran dengan Google berhasil! Mengalihkan...");
-      setTimeout(() => {
-         router.push(getRedirectUrl());
-      }, 3000);
+        if (!initiatingUserId) {
+          setInitiatingUserId(res.userId);
+        }
+
+        setProfileUnavailable(false);
+        router.push(getRedirectUrl());
+        router.refresh();
+      } catch {
+        setError("Gagal memeriksa profil akun. Silakan coba beberapa saat lagi.");
+      }
     });
+  };
+
+  const handleSignOut = async () => {
+    setIsSignOutLoading(true);
+    try {
+      const res = await supabase.auth.signOut();
+      if (!isSignOutReceiptValid(res)) {
+        setError("Gagal keluar akun. Silakan coba lagi.");
+        return;
+      }
+      setProfileUnavailable(false);
+      setInitiatingUserId(null);
+      setError("");
+      router.refresh();
+    } catch {
+      setError("Gagal keluar akun. Silakan coba lagi.");
+    } finally {
+      setIsSignOutLoading(false);
+    }
   };
 
   return (
@@ -103,10 +224,7 @@ function MarketingRegisterForm() {
         className="hidden lg:flex lg:w-[45%] p-12 flex-col justify-between relative overflow-hidden bg-cover bg-center bg-[var(--color-ink)]"
         style={{ backgroundImage: "url('/assets/BG LOGIN 2.jpg')" }}
       >
-        {/* Dark overlay for readability */}
         <div className="absolute inset-0 bg-gradient-to-br from-[var(--color-ink)]/95 via-[var(--color-ink)]/80 to-[var(--color-ink)]/40 mix-blend-multiply"></div>
-        
-        {/* Decorative elements */}
         <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-[var(--color-signal)] opacity-20 rounded-full blur-[120px] -ml-40 -mb-40 pointer-events-none"></div>
         <div aria-hidden className="absolute inset-0 z-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.2) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.2) 1px, transparent 1px)', backgroundSize: '40px 40px' }} />
         
@@ -122,15 +240,33 @@ function MarketingRegisterForm() {
         <div className="relative z-10 max-w-[460px] mt-20">
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/20 bg-white/5 backdrop-blur-md mb-6">
              <Sparkles className="w-3.5 h-3.5 text-[var(--color-signal)]" />
-             <span className="text-[10px] font-black tracking-widest text-white uppercase">Portal Pembelajar</span>
+             <span className="text-[10px] font-black tracking-widest text-white uppercase">Mulai Perjalanan Anda</span>
           </div>
           
           <h1 className="font-display italic text-white text-[56px] lg:text-[64px] font-black mb-6 leading-[1] tracking-tight uppercase text-balance">
-            Mulai karir <br/><span className="text-[var(--color-signal)]">impianmu.</span>
+            Daftar <br/><span className="text-[var(--color-signal)]">Sekarang.</span>
           </h1>
           <p className="text-white/80 text-[17px] font-medium leading-relaxed mb-10 max-w-sm">
-            Daftar sekarang dan bergabunglah dengan ribuan siswa yang sudah berhasil meraih karir di industri teknologi.
+            Gabung bersama ekosistem belajar teknologi terlengkap. Dapatkan bimbingan mentor dan kurikulum berbasis industri.
           </p>
+          
+          <div className="bg-white/5 border border-white/10 rounded-[24px] p-6 backdrop-blur-xl relative overflow-hidden group">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-[var(--color-signal)]/10 rounded-full blur-[40px] -translate-y-1/2 translate-x-1/2 group-hover:bg-[var(--color-signal)]/20 transition-colors duration-700"></div>
+            
+            <div className="flex -space-x-3 mb-5 relative z-10">
+               {[1, 2, 3, 4].map((i) => (
+                 <div key={i} className="w-10 h-10 rounded-full bg-[var(--color-ink)] border-2 border-black/40 flex items-center justify-center overflow-hidden">
+                    <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${i+50}&backgroundColor=f8fafc`} alt="Avatar" />
+                 </div>
+               ))}
+               <div className="w-10 h-10 rounded-full bg-[var(--color-signal)] border-2 border-black/40 flex items-center justify-center text-[var(--color-ink)] text-xs font-black z-10">
+                 +10k
+               </div>
+            </div>
+            <p className="text-white/90 text-[14px] font-medium leading-snug relative z-10">
+              Pelajari skill yang dibutuhkan industri langsung dari para profesional.
+            </p>
+          </div>
         </div>
         
         <div className="relative z-10 text-white/50 text-[13px] font-medium">
@@ -138,8 +274,8 @@ function MarketingRegisterForm() {
         </div>
       </div>
 
-      {/* Right: Auth Form */}
-      <div className="w-full lg:w-[55%] flex items-center justify-center p-6 lg:p-12 relative bg-white overflow-y-auto">
+      {/* Right: Register Form */}
+      <div className="w-full lg:w-[55%] flex items-center justify-center p-6 lg:p-12 relative bg-white">
         <Link href="/" className="absolute top-6 left-6 lg:hidden flex items-center justify-center w-10 h-10 bg-[var(--color-paper)] border border-[var(--color-cream-line)] rounded-full text-[var(--color-ink)] hover:bg-[var(--color-signal)] shadow-sm transition-all z-10">
           <ArrowLeft className="w-5 h-5" />
         </Link>
@@ -151,22 +287,68 @@ function MarketingRegisterForm() {
               <span className="text-[var(--color-ink)] font-display italic font-black text-2xl tracking-tight uppercase">Course</span>
             </Link>
             <h2 className="font-display italic uppercase text-[36px] lg:text-[40px] font-black text-[var(--color-ink)] mb-2 tracking-tight leading-[1]">
-              Daftar Akun
+              Buat Akun
             </h2>
-            <p className="text-[var(--color-muted)] text-[16px] font-medium">Buat akun baru untuk memulai perjalanan.</p>
+            <p className="text-[var(--color-muted)] text-[16px] font-medium">Daftar untuk mulai belajar.</p>
           </div>
 
-          <div className="space-y-6">
-            <div className="w-full flex justify-center mt-2">
-              <GoogleLogin
-                onSuccess={handleGoogleLoginSuccess}
-                onError={() => setError("Gagal mendaftar dengan Google")}
-                theme="outline"
-                size="large"
-                text="signup_with"
-                width="400"
-              />
+          {profileUnavailable ? (
+            <div className="space-y-6">
+              <div className="p-6 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 space-y-4">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <h3 className="font-display italic uppercase text-lg font-black tracking-tight text-amber-900">
+                      Profil Belum Terverifikasi
+                    </h3>
+                    <p className="text-sm font-medium text-amber-800 mt-1 leading-relaxed">
+                      Pendaftaran Anda berhasil dan sesi autentikasi telah aktif, namun data profil pembeli belum dapat diverifikasi di sistem. Anda dapat mencoba memeriksa kembali atau keluar akun.
+                    </p>
+                  </div>
+                </div>
+
+                {error && (
+                  <div className="p-3 text-[13px] text-red-600 bg-red-50 border border-red-200 font-bold rounded-lg">
+                    {error}
+                  </div>
+                )}
+
+                <div className="pt-2 flex flex-col gap-2.5">
+                  <Button
+                    type="button"
+                    onClick={handleRetryProfile}
+                    disabled={isPending || isSignOutLoading}
+                    className="w-full h-12 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                  >
+                    {isPending ? "Memeriksa..." : "Coba Lagi"}
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    disabled={isPending || isSignOutLoading}
+                    className="w-full h-12 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-bold rounded-xl transition-colors cursor-pointer disabled:opacity-50 text-sm"
+                  >
+                    {isSignOutLoading ? "Memproses..." : "Keluar Akun"}
+                  </button>
+                </div>
+              </div>
             </div>
+          ) : (
+            <div className="space-y-6">
+            <button
+              type="button"
+              onClick={handleGoogleSignup}
+              disabled={isPending || isOAuthLoading}
+              className="w-full h-[54px] flex items-center justify-center gap-3 border-2 border-[var(--color-cream-line)] hover:border-[var(--color-ink)] bg-white rounded-xl text-[var(--color-ink)] font-bold text-[15px] transition-all disabled:opacity-50 hover:bg-slate-50 cursor-pointer shadow-sm"
+            >
+              <svg className="w-5 h-5" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+              </svg>
+              <span>{isOAuthLoading ? "Menghubungkan ke Google..." : "Daftar dengan Google"}</span>
+            </button>
 
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
@@ -184,8 +366,9 @@ function MarketingRegisterForm() {
                 </div>
               )}
               {success && (
-                <div className="p-4 text-[14px] text-[var(--color-ink)] bg-[var(--color-signal)]/20 border-l-4 border-[var(--color-signal)] font-bold rounded-r-lg">
-                  {success}
+                <div className="p-4 text-[14px] text-emerald-800 bg-emerald-50 border-l-4 border-emerald-500 font-bold rounded-r-lg flex items-start gap-2">
+                  <CheckCircle className="w-5 h-5 shrink-0 text-emerald-600 mt-0.5" />
+                  <span>{success}</span>
                 </div>
               )}
               
@@ -195,7 +378,7 @@ function MarketingRegisterForm() {
                   type="text" 
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Budi Santoso" 
+                  placeholder="Nama Lengkap Anda" 
                   className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted-light)] placeholder:font-medium" 
                   required 
                 />
@@ -207,10 +390,16 @@ function MarketingRegisterForm() {
                   type="email" 
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  maxLength={254}
                   placeholder="nama@email.com" 
                   className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted-light)] placeholder:font-medium" 
                   required 
                 />
+                {email.trim().length > 0 && !isValidMarketingEmail(email) && (
+                  <p className="text-xs font-semibold text-rose-600">
+                    Format email belum valid (contoh: nama@email.com).
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2.5">
@@ -219,18 +408,22 @@ function MarketingRegisterForm() {
                   type="password" 
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••" 
-                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted-light)] placeholder:font-medium" 
-                  required
+                  placeholder="Minimal 6 karakter" 
                   minLength={6}
+                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted-light)] placeholder:font-medium" 
+                  required 
                 />
-                <p className="text-xs text-[var(--color-muted-light)] font-medium">Minimal 6 karakter.</p>
+                {password.length > 0 && password.length < 6 && (
+                  <p className="text-xs font-semibold text-rose-600">
+                    Kata sandi minimal 6 karakter.
+                  </p>
+                )}
               </div>
               
               <Button 
                 type="submit" 
                 disabled={isPending}
-                className="w-full h-[54px] mt-6 bg-[var(--color-ink)] hover:bg-[var(--color-ink-2)] text-white text-[15px] font-black rounded-full transition-all disabled:opacity-50 disabled:hover:scale-100 focus:ring-4 focus:ring-[var(--color-ink)]/20"
+                className="w-full h-[54px] mt-6 bg-[var(--color-ink)] hover:bg-[var(--color-ink-2)] text-white text-[15px] font-black rounded-full transition-all disabled:opacity-50 disabled:hover:scale-100 focus:ring-4 focus:ring-[var(--color-ink)]/20 cursor-pointer"
               >
                 {isPending ? "Memproses..." : "Daftar Akun"}
               </Button>
@@ -238,11 +431,22 @@ function MarketingRegisterForm() {
 
             <p className="text-center text-[15px] text-[var(--color-muted)] pt-6 font-medium">
               Sudah punya akun?{" "}
-              <Link href={`/pembeli/login?next=${next}`} className="font-bold text-[var(--color-ink)] hover:bg-[var(--color-signal)] hover:text-[var(--color-ink)] px-2 py-1 rounded transition-colors underline decoration-2 decoration-[var(--color-signal)]/50 underline-offset-4">
+              <Link
+                href={buildMarketingAuthLink('login', {
+                  next: querySelection.next,
+                  program: querySelection.program,
+                  tier: querySelection.tier,
+                  modules: querySelection.modules,
+                  locale: activeLocale,
+                  error: querySelection.error,
+                })}
+                className="font-bold text-[var(--color-ink)] hover:bg-[var(--color-signal)] hover:text-[var(--color-ink)] px-2 py-1 rounded transition-colors underline decoration-2 decoration-[var(--color-signal)]/50 underline-offset-4"
+              >
                 Masuk di sini
               </Link>
             </p>
           </div>
+          )}
         </div>
       </div>
     </div>
@@ -251,10 +455,8 @@ function MarketingRegisterForm() {
 
 export default function MarketingRegisterPage() {
   return (
-    <GoogleOAuthProvider clientId={process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || ""}>
-      <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[var(--color-paper)] p-4"><div className="animate-spin h-8 w-8 border-4 border-[var(--color-signal)] border-t-transparent rounded-full"></div></div>}>
-        <MarketingRegisterForm />
-      </Suspense>
-    </GoogleOAuthProvider>
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[var(--color-paper)] p-4"><div className="animate-spin h-8 w-8 border-4 border-[var(--color-signal)] border-t-transparent rounded-full"></div></div>}>
+      <MarketingRegisterForm />
+    </Suspense>
   );
 }

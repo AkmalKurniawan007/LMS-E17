@@ -10,6 +10,8 @@ import { toast } from "sonner"
 import { logAction } from "@/utils/logger-actions"
 
 import { getBnspQuizQuestions, submitBnspQuiz } from "../bnsp-actions"
+import { getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
+import { isEnrollmentTier, hasCapability } from '@/lib/access-tier'
 
 export default function SiswaQuizEnginePage({
   params,
@@ -44,7 +46,7 @@ export default function SiswaQuizEnginePage({
 
     const { data: quizData, error: quizError } = await supabase
       .from('quizzes')
-      .select('*, sessions(title)')
+      .select('*, sessions(title,batch_id)')
       .eq('id', quizId)
       .single()
 
@@ -54,6 +56,10 @@ export default function SiswaQuizEnginePage({
       return
     }
 
+    const authority = await getOwnedClassEnrollment(quizData?.sessions?.batch_id)
+    if (authority.error || authority.data?.user_id !== userData.user.id || !isEnrollmentTier(authority.data?.tier) || (quizData.is_bnsp && !hasCapability(authority.data.tier,'bnsp_exam'))) {
+      setQuiz(null);setIsLoading(false);return
+    }
     if (quizData.is_bnsp) {
       try {
         const bnspRes = await getBnspQuizQuestions(quizId)
@@ -123,6 +129,10 @@ export default function SiswaQuizEnginePage({
     setIsSaving(true)
     const { data: userData } = await supabase.auth.getUser()
     
+    const authority = await getOwnedClassEnrollment(quiz?.sessions?.batch_id)
+    if (authority.error || authority.data?.user_id !== userData.user?.id || !isEnrollmentTier(authority.data?.tier) || (quiz.is_bnsp && !hasCapability(authority.data.tier,'bnsp_exam'))) {
+      setIsSaving(false);return toast.error('Hak kuis pada batch ini tidak tersedia.')
+    }
     const isPassed = finalScore >= quiz.passing_grade
 
     const { error } = await supabase.from('quiz_attempts').insert({

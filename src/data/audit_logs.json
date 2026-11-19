@@ -1,5 +1,24 @@
 [
   {
+    "id": "45f2e9d5-71e5-4897-914b-eddde84a2787",
+    "role": "admin",
+    "action": "Pembuatan Akun Staf",
+    "details": "Membuat akun mentor baru untuk gina@e17.com",
+    "created_at": "2026-11-02T07:40:30.197Z",
+    "user_id": "52b3e127-74ff-4c4d-95e5-85dc3550d234",
+    "user_email": "nadimnakarimtys@gmail.com",
+    "target_id": "dfdab952-b35d-4aeb-b0f6-8643e1314f28"
+  },
+  {
+    "id": "a305304c-1e3d-4473-8f05-5b2c3e336101",
+    "role": "admin",
+    "action": "Pembuatan Program Baru",
+    "details": "Mendaftarkan kurikulum/program baru bernama: Flutter Fullstack",
+    "created_at": "2026-11-02T07:38:31.702Z",
+    "user_id": "52b3e127-74ff-4c4d-95e5-85dc3550d234",
+    "user_email": "nadimnakarimtys@gmail.com"
+  },
+  {
     "id": "5ebcb663-c7c8-4851-8dd4-9d0314132bb4",
     "role": "mentor",
     "action": "Penilaian Proyek Akhir",

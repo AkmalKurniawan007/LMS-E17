@@ -10,11 +10,14 @@ import { AddStudentSlideover } from "@/components/admin/AddStudentSlideover"
 import { StudentDetailSlideover } from "@/components/admin/StudentDetailSlideover"
 import { Pagination } from "@/components/ui/pagination"
 import { resendActivationEmail } from "./actions"
+import { PortfolioModerationDialog } from "@/components/admin/PortfolioModerationDialog"
+import { isStrictUuid } from "@/lib/portfolio-moderation"
 
 type EnrollmentStatus = "Aktif" | "Lulus" | "Tidak Lulus" | "Mengundurkan Diri"
 
 interface Student {
   id: string
+  userId: string
   name: string
   email: string
   phone: string
@@ -40,19 +43,13 @@ export default function AdminStudentsPage() {
   const [isAddSlideoverOpen, setIsAddSlideoverOpen] = React.useState(false)
   const [selectedStudent, setSelectedStudent] = React.useState<Student | null>(null)
 
-  // Portfolio Management State
-  const [portfolioStudent, setPortfolioStudent] = React.useState<Student | null>(null)
-  const [portfolioForm, setPortfolioForm] = React.useState({ username: "", tagline: "", bio: "", status: true })
-  const [isSavingPortfolio, setIsSavingPortfolio] = React.useState(false)
-
-  const handleSavePortfolio = async () => {
-    setIsSavingPortfolio(true)
-    // Simulate API call to update user's portfolio data
-    await new Promise(r => setTimeout(r, 1000))
-    setIsSavingPortfolio(false)
-    setPortfolioStudent(null)
-    alert("Data portofolio berhasil disimpan.")
-  }
+  // Portfolio Moderation Target State
+  const [portfolioModerationTarget, setPortfolioModerationTarget] = React.useState<{
+    id: string
+    userId: string
+    name: string
+    email?: string
+  } | null>(null)
   const [batches, setBatches] = React.useState<{id: string, name: string}[]>([])
   const [isResending, setIsResending] = React.useState<string | null>(null)
 
@@ -108,6 +105,7 @@ export default function AdminStudentsPage() {
     if (data) {
       const formatted = data.map((item: any) => ({
         id: item.id,
+        userId: item.users?.id || "",
         name: item.users.full_name,
         email: item.users.email,
         phone: item.users.phone || "-", 
@@ -332,13 +330,16 @@ export default function AdminStudentsPage() {
                             className="h-8 w-8 text-slate-500 hover:text-blue-600 hover:bg-blue-50 mr-2" 
                             title="Kelola Portofolio Publik"
                             onClick={() => {
-                              setPortfolioStudent(student)
-                              setPortfolioForm({ 
-                                username: student.name.toLowerCase().replace(/\s+/g, '-'), 
-                                tagline: "Siswa E17 Course", 
-                                bio: "",
-                                status: true
-                              })
+                              if (student.userId && isStrictUuid(student.userId)) {
+                                setPortfolioModerationTarget({
+                                  id: student.id,
+                                  userId: student.userId,
+                                  name: student.name,
+                                  email: student.email,
+                                })
+                              } else {
+                                alert("Identitas akun siswa tidak valid untuk moderasi portofolio.")
+                              }
                             }}
                           >
                             <UserCircle className="h-4 w-4" />
@@ -448,90 +449,11 @@ export default function AdminStudentsPage() {
       )}
 
       {/* ── Modal Kelola Portofolio ── */}
-      {portfolioStudent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between p-6 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 bg-blue-100 rounded-full flex items-center justify-center">
-                  <UserCircle className="h-5 w-5 text-blue-600" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-e17-dark text-base">Kelola Portofolio Publik</h3>
-                  <p className="text-xs text-slate-500">{portfolioStudent.name}</p>
-                </div>
-              </div>
-              <button onClick={() => setPortfolioStudent(null)} className="text-slate-400 hover:text-slate-600 transition-colors">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">Username (URL Tautan)</label>
-                <div className="flex items-center border border-slate-300 rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-blue-500">
-                  <span className="bg-slate-100 px-3 py-2 text-sm text-slate-500 border-r border-slate-300">e17course.com/portfolio/</span>
-                  <input 
-                    type="text" 
-                    value={portfolioForm.username}
-                    onChange={(e) => setPortfolioForm({...portfolioForm, username: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')})}
-                    className="flex-1 px-3 py-2 text-sm focus:outline-none"
-                    placeholder="budi-santoso"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">Tagline</label>
-                <input 
-                  type="text" 
-                  value={portfolioForm.tagline}
-                  onChange={(e) => setPortfolioForm({...portfolioForm, tagline: e.target.value})}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="UI/UX Designer"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">Bio / Deskripsi</label>
-                <textarea 
-                  value={portfolioForm.bio}
-                  onChange={(e) => setPortfolioForm({...portfolioForm, bio: e.target.value})}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 min-h-[100px]"
-                  placeholder="Ceritakan tentang siswa ini..."
-                />
-              </div>
-              
-              <div className="flex items-center justify-between p-3 border border-slate-200 rounded-lg bg-slate-50">
-                <div>
-                  <p className="text-sm font-bold text-slate-800">Status Portofolio</p>
-                  <p className="text-xs text-slate-500">Tentukan apakah portofolio ini dapat diakses oleh publik.</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPortfolioForm({...portfolioForm, status: !portfolioForm.status})}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${portfolioForm.status ? 'bg-emerald-500' : 'bg-slate-300'}`}
-                >
-                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${portfolioForm.status ? 'translate-x-6' : 'translate-x-1'}`} />
-                </button>
-              </div>
-
-              {!portfolioForm.status && (
-                <div className="bg-red-50 border border-red-200 p-3 rounded-lg flex gap-3">
-                  <AlertTriangle className="h-5 w-5 text-red-500 shrink-0" />
-                  <p className="text-xs text-red-800"><b>Portofolio Ditangguhkan (Suspended):</b> Tautan portofolio tidak akan bisa diakses publik dan akan menampilkan halaman peringatan takedown.</p>
-                </div>
-              )}
-            </div>
-
-            <div className="flex gap-3 px-6 pb-6">
-              <Button variant="outline" className="flex-1" onClick={() => setPortfolioStudent(null)}>Batal</Button>
-              <Button variant="orange" className="flex-1 font-bold" onClick={handleSavePortfolio} disabled={isSavingPortfolio}>
-                {isSavingPortfolio ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-                Simpan Portofolio
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PortfolioModerationDialog
+        isOpen={portfolioModerationTarget !== null}
+        onClose={() => setPortfolioModerationTarget(null)}
+        student={portfolioModerationTarget}
+      />
 
       {/* Slideover Tambah Manual Siswa */}
       <AddStudentSlideover 
@@ -551,13 +473,26 @@ export default function AdminStudentsPage() {
         onClose={() => setSelectedStudent(null)}
         student={selectedStudent}
         onResendEmail={(email) => handleResendEmail(email)}
-        onManagePortfolio={(student) => {
-          setPortfolioStudent(student)
-          setPortfolioForm({ 
-            username: student.name.toLowerCase().replace(/\s+/g, '-'), 
-            tagline: "Siswa E17 Course", 
-            bio: "",
-            status: true
+        onManagePortfolio={(studentObj) => {
+          if (!studentObj || typeof studentObj.id !== 'string' || !studentObj.id) {
+            alert("Identitas pendaftaran siswa tidak valid.")
+            return
+          }
+          const matches = students.filter((s) => s.id === studentObj.id)
+          if (matches.length !== 1) {
+            alert("Identitas pendaftaran siswa tidak ditemukan atau ambigu untuk moderasi portofolio.")
+            return
+          }
+          const matched = matches[0]
+          if (!matched.userId || !isStrictUuid(matched.userId)) {
+            alert("Identitas akun siswa tidak valid atau tidak ditemukan untuk moderasi portofolio.")
+            return
+          }
+          setPortfolioModerationTarget({
+            id: matched.id,
+            userId: matched.userId,
+            name: matched.name,
+            email: matched.email,
           })
         }}
         isResending={isResending === selectedStudent?.email}

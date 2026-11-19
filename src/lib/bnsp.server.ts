@@ -2,6 +2,7 @@ import 'server-only'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { createClient } from '@/utils/supabase/server'
 import { getAuthenticatedUserWithRole } from './auth.server'
+import { Tier, isEnrollmentTier, hasCapability } from './access-tier'
 
 export interface BnspBatchOption {
   id: string
@@ -11,22 +12,59 @@ export interface BnspBatchOption {
 /**
  * Helper server-only untuk memastikan record bnsp_progress ada untuk enrollment tertentu.
  * DILARANG diekspor dari file 'use server' demi keamanan server action.
+ *
+ * Persyaratan Keamanan:
+ * - Enrollment harus berstatus aktif.
+ * - Tier enrollment harus merupakan tier kanonikal valid ('complete' atau 'bootcamp')
+ *   yang memiliki hak kapabilitas 'bnsp_exam'.
+ * - Enrollment dengan tier NULL, junior, expert, atau non-aktif DITOLAK sebelum membaca/menulis bnsp_progress.
+ * - Data progress lama tidak pernah dihapus.
  */
 export async function ensureBnspProgress(enrollmentId: string): Promise<string | null> {
+  if (!enrollmentId) {
+    throw new Error('UNAUTHORIZED_NO_ACCESS: Enrollment ID wajib diberikan.')
+  }
+
   const supabaseAdmin = createAdminClient()
 
-  // Cek apakah sudah ada record progress untuk enrollment ini
-  const { data: existing } = await supabaseAdmin
+  // 1. Verifikasi kelayakan enrollment (status aktif & tier kanonikal BNSP-eligible)
+  const { data: enrollment, error: enError } = await supabaseAdmin
+    .from('enrollments')
+    .select('id, tier, status')
+    .eq('id', enrollmentId)
+    .maybeSingle()
+
+  if (enError) {
+    console.error('Error fetching enrollment in ensureBnspProgress:', enError)
+    throw new Error(`DATABASE_QUERY_ERROR: ${enError.message}`)
+  }
+
+  if (!enrollment || enrollment.status !== 'aktif') {
+    throw new Error('FORBIDDEN_BNSP_INACTIVE: Enrollment siswa tidak aktif atau tidak ditemukan.')
+  }
+
+  const tier = enrollment.tier as Tier
+  if (!isEnrollmentTier(tier) || !hasCapability(tier, 'bnsp_exam')) {
+    throw new Error('FORBIDDEN_BNSP_TIER: Tier enrollment tidak memenuhi syarat evaluasi BNSP.')
+  }
+
+  // 2. Cek apakah sudah ada record progress untuk enrollment ini
+  const { data: existing, error: existingError } = await supabaseAdmin
     .from('bnsp_progress')
     .select('id')
     .eq('enrollment_id', enrollmentId)
     .maybeSingle()
 
+  if (existingError) {
+    console.error('Error fetching existing bnsp_progress:', existingError)
+    throw new Error(`DATABASE_QUERY_ERROR: ${existingError.message}`)
+  }
+
   if (existing) {
     return existing.id
   }
 
-  // Jika belum ada, buat baru
+  // 3. Jika belum ada, buat baru
   const { data: inserted, error } = await supabaseAdmin
     .from('bnsp_progress')
     .insert({

@@ -28,6 +28,7 @@ export async function getBnspQuizQuestions(quizId: string) {
   }
 
   const batchId = (quiz.sessions as any)?.batch_id ?? null
+  if (!batchId) throw new Error('Batch kuis tidak valid.')
   await requireCapability(user.id, batchId, 'bnsp_exam')
 
   // Query soal TANPA correct_answer
@@ -99,6 +100,7 @@ export async function submitBnspQuiz(
   }
 
   const batchId = (quiz.sessions as any)?.batch_id ?? null
+  if (!batchId) throw new Error('Batch kuis tidak valid.')
   const { enrollmentId } = await requireCapability(user.id, batchId, 'bnsp_exam')
 
   if (!enrollmentId) {

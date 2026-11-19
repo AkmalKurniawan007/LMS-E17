@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
+import { createAdminClient } from '@/utils/supabase/admin'
+import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
 
 // ================================================================
 // TYPES
@@ -60,7 +62,13 @@ export type MarketingCurriculumItem = {
 export async function getAllMarketingPrograms(): Promise<MarketingProgram[]> {
   try {
     const supabase = await createClient()
-    const { data, error } = await supabase
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return []
+
+    // Fresh canonical admin verified. Migrate private read to controlled service client
+    // before table SELECT is revoked from authenticated role in the DB patch.
+    const serviceClient = createAdminClient()
+    const { data, error } = await serviceClient
       .from('marketing_programs')
       .select(`
         *,
@@ -85,12 +93,13 @@ export async function getAllMarketingPrograms(): Promise<MarketingProgram[]> {
 export async function getActiveMarketingPrograms(): Promise<MarketingProgram[]> {
   try {
     const supabase = await createClient()
+    // Explicit safe projection: omit private video_url completely from public read
     const { data, error } = await supabase
       .from('marketing_programs')
       .select(`
-        *,
+        id, slug, name, short_name, description, sessions_count, modules_count, rating, students_count, thumbnail_text, is_active, sort_order, updated_at, lms_program_id,
         tiers: marketing_program_tiers(*),
-        curriculum: marketing_program_curriculum(*)
+        curriculum: marketing_program_curriculum(id, program_id, title, description, duration, preview_video_url, sort_order, access_tiers, program_session_id)
       `)
       .eq('is_active', true)
       .order('sort_order', { ascending: true })
@@ -115,6 +124,9 @@ export async function getActiveMarketingPrograms(): Promise<MarketingProgram[]> 
 export async function getAllLmsPrograms() {
   try {
     const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return []
+
     const { data, error } = await supabase
       .from('programs')
       .select('id, name')
@@ -141,7 +153,9 @@ export async function createMarketingProgram(data: {
 }) {
   try {
     const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
+    const user = auth.user
 
     const { data: created, error } = await supabase
       .from('marketing_programs')
@@ -190,7 +204,9 @@ export async function updateMarketingProgram(
 ) {
   try {
     const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
+    const user = auth.user
 
     const payload: Record<string, unknown> = { updated_at: new Date().toISOString(), updated_by: user?.id ?? null }
     if (data.name !== undefined) payload.name = data.name
@@ -224,6 +240,9 @@ export async function updateMarketingProgram(
 export async function deleteMarketingProgram(programId: string) {
   try {
     const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
+
     const { error } = await supabase
       .from('marketing_programs')
       .delete()
@@ -258,6 +277,8 @@ export async function upsertMarketingTier(data: {
 }) {
   try {
     const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
 
     const { error } = await supabase
       .from('marketing_program_tiers')
@@ -303,6 +324,8 @@ export async function addCurriculumItem(data: {
 }) {
   try {
     const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
 
     const insertPayload: Record<string, any> = {
       program_id: data.programId,
@@ -350,6 +373,8 @@ export async function updateCurriculumItem(
 ) {
   try {
     const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
 
     const payload: Record<string, unknown> = { updated_at: new Date().toISOString() }
     if (data.title !== undefined) payload.title = data.title
@@ -361,7 +386,9 @@ export async function updateCurriculumItem(
     if (data.accessTiers !== undefined) payload.access_tiers = data.accessTiers
     if (data.programSessionId !== undefined) payload.program_session_id = data.programSessionId
 
-    const { data: updatedItem, error } = await supabase
+    // Private RETURNING columns are deliberately not readable by any JWT role.
+    // Construct the backend client only after fresh canonical admin verification.
+    const { data: updatedItem, error } = await createAdminClient()
       .from('marketing_program_curriculum')
       .update(payload)
       .eq('id', itemId)
@@ -403,6 +430,9 @@ export async function updateCurriculumItem(
 export async function deleteCurriculumItem(itemId: string) {
   try {
     const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
+
     const { error } = await supabase
       .from('marketing_program_curriculum')
       .delete()
@@ -429,6 +459,11 @@ export async function syncMarketingCurriculumWithLms(
 ) {
   try {
     const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
+
+    // Controlled service client for private admin curriculum synchronization
+    const serviceClient = createAdminClient()
 
     // 1. Fetch marketing program
     const { data: mp, error: mpErr } = await supabase
@@ -478,7 +513,7 @@ export async function syncMarketingCurriculumWithLms(
         return { success: false, error: 'Program LMS ini belum memiliki sesi kurikulum.' }
       }
 
-      const { data: currentCurriculum } = await supabase
+      const { data: currentCurriculum } = await serviceClient
         .from('marketing_program_curriculum')
         .select('*')
         .eq('program_id', marketingProgramId)
@@ -503,7 +538,7 @@ export async function syncMarketingCurriculumWithLms(
           if (sess.video_url) updatePayload.video_url = sess.video_url
           if (sess.preview_video_url) updatePayload.preview_video_url = sess.preview_video_url
 
-          await supabase.from('marketing_program_curriculum').update(updatePayload).eq('id', existing.id)
+          await serviceClient.from('marketing_program_curriculum').update(updatePayload).eq('id', existing.id)
         } else {
           const newRow: Record<string, any> = {
             program_id: marketingProgramId,
@@ -517,7 +552,7 @@ export async function syncMarketingCurriculumWithLms(
           }
           try { newRow.program_session_id = sess.id } catch {}
 
-          await supabase.from('marketing_program_curriculum').insert(newRow)
+          await serviceClient.from('marketing_program_curriculum').insert(newRow)
         }
         count++
       }
@@ -534,7 +569,7 @@ export async function syncMarketingCurriculumWithLms(
       return { success: true, syncedCount: count, direction }
     } else {
       // push_to_lms
-      const { data: currList, error: currErr } = await supabase
+      const { data: currList, error: currErr } = await serviceClient
         .from('marketing_program_curriculum')
         .select('*')
         .eq('program_id', marketingProgramId)
@@ -640,6 +675,9 @@ export async function syncMarketingCurriculumWithLms(
 export async function syncCurriculumToMarketing(lmsProgramId: string) {
   try {
     const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
+
     const { data: mp } = await supabase
       .from('marketing_programs')
       .select('id')

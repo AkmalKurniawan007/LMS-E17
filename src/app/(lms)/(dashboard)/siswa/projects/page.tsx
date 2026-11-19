@@ -5,6 +5,9 @@ import { UploadCloud, Clock, CheckCircle, FileText, AlertCircle, Loader2, CheckS
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
+import { getOwnedClassEnrollments, getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
+import { isEnrollmentTier, hasCapability } from '@/lib/access-tier'
+import { submitBnspTask } from '../assignments/bnsp-actions'
 
 export default function SiswaProjectsPage() {
   const supabase = createClient()
@@ -29,10 +32,8 @@ export default function SiswaProjectsPage() {
     const userId = userData.user.id
 
     // 1. Fetch Enrollments to get batch_ids
-    const { data: enrollmentsData } = await supabase
-      .from('enrollments')
-      .select('id, batch_id')
-      .eq('user_id', userId)
+    const { data: projectedEnrollments } = await getOwnedClassEnrollments()
+    const enrollmentsData = projectedEnrollments.filter(e=>e.user_id===userId && isEnrollmentTier(e.tier))
 
     if (!enrollmentsData || enrollmentsData.length === 0) {
       setIsLoading(false)
@@ -97,6 +98,8 @@ export default function SiswaProjectsPage() {
 
           combinedAssignments.push({
              id: task.id,
+             batchId: session.batch_id,
+             isBnsp: Boolean(task.is_bnsp),
              title: task.title,
              session: session.title,
              batchName: session.batches?.name || 'Kelas Tidak Diketahui',
@@ -132,6 +135,11 @@ export default function SiswaProjectsPage() {
     if (!userData.user) return
 
     const userId = userData.user.id
+    const target = assignments.find(a=>a.id===taskId)
+    const authority = await getOwnedClassEnrollment(target?.batchId)
+    if (authority.error || authority.data?.user_id!==userId || !isEnrollmentTier(authority.data?.tier) || (target?.isBnsp && !hasCapability(authority.data.tier,'bnsp_exam'))) {
+      setUploadingTaskId(null);return toast.error('Hak proyek pada batch ini tidak tersedia.')
+    }
     let publicUrl = null
 
     try {
@@ -161,16 +169,14 @@ export default function SiswaProjectsPage() {
         fileUrlToSave = publicUrl
       }
 
-      const { error: dbError } = await supabase
-        .from('task_submissions')
-        .insert({
-          task_id: taskId,
-          user_id: userId,
-          file_url: fileUrlToSave,
-          submission_type: publicUrl ? 'file_upload' : 'text'
+      if (target.isBnsp) {
+        await submitBnspTask(taskId,fileUrlToSave,publicUrl ? 'file_upload' : 'text')
+      } else {
+        const { error: dbError } = await supabase.from('task_submissions').insert({
+          task_id:taskId,user_id:userId,file_url:fileUrlToSave,submission_type:publicUrl ? 'file_upload' : 'text'
         })
-
-      if (dbError) throw dbError
+        if (dbError) throw dbError
+      }
 
       toast.success("Jawaban berhasil dikirim!")
       setSubmissionTexts(prev => ({...prev, [taskId]: ""}))

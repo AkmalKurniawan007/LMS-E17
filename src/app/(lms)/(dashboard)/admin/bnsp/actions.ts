@@ -3,7 +3,7 @@
 import { createAdminClient } from '@/utils/supabase/admin'
 import { getAuthenticatedUserWithRole } from '@/lib/auth.server'
 import { ensureBnspProgress } from '@/lib/bnsp.server'
-import { hasCapability, Tier } from '@/lib/access-tier'
+import { hasCapability, Tier, isEnrollmentTier } from '@/lib/access-tier'
 import { revalidatePath } from 'next/cache'
 
 export interface AssessBnspStudentPayload {
@@ -75,16 +75,16 @@ export async function assessBnspStudent(payload: AssessBnspStudentPayload) {
 
   const supabaseAdmin = createAdminClient()
 
-  // 3. Ambil data enrollment siswa
+  // 3. Ambil data enrollment siswa berdasarkan tier kanonikal
   const { data: enrollment, error: enrollmentError } = await supabaseAdmin
     .from('enrollments')
     .select(`
       id,
+      tier,
+      status,
       batch_id,
       user_id,
-      enrollment_source,
-      checkout_order_id,
-      checkout_orders ( tier_type )
+      enrollment_source
     `)
     .eq('id', enrollmentId)
     .single()
@@ -93,13 +93,14 @@ export async function assessBnspStudent(payload: AssessBnspStudentPayload) {
     return { success: false, error: 'Enrollment siswa tidak ditemukan.' }
   }
 
-  const co = Array.isArray(enrollment.checkout_orders)
-    ? enrollment.checkout_orders[0]
-    : enrollment.checkout_orders
-  const studentTier: Tier = (co?.tier_type as Tier) || 'bootcamp'
+  if (enrollment.status !== 'aktif') {
+    return { success: false, error: 'FORBIDDEN: Enrollment siswa tidak berstatus aktif.' }
+  }
 
-  // 3b. Tolak jika siswa tidak memiliki kapabilitas bnsp_exam (Paket 2 'expert' tidak berhak)
-  if (!hasCapability(studentTier, 'bnsp_exam')) {
+  const studentTier = enrollment.tier as Tier
+
+  // 3b. Tolak jika siswa tidak memiliki kapabilitas bnsp_exam (Paket expert, junior, atau legacy NULL tidak berhak)
+  if (!isEnrollmentTier(studentTier) || !hasCapability(studentTier, 'bnsp_exam')) {
     return { success: false, error: 'FORBIDDEN: Siswa dengan tier ini tidak memenuhi syarat penilaian BNSP.' }
   }
 
@@ -211,15 +212,15 @@ export async function getBnspStudentsForBatch(batchId: string): Promise<BnspStud
     }
   }
 
-  // 5. Ambil siswa di batch ini yang memenuhi syarat BNSP (Paket 3 'complete' atau inputan admin 'bootcamp')
+  // 5. Ambil siswa di batch ini yang berstatus aktif
   const { data: rawEnrollments, error: enrollError } = await supabaseAdmin
     .from('enrollments')
     .select(`
       id,
       user_id,
+      tier,
+      status,
       enrollment_source,
-      checkout_order_id,
-      checkout_orders ( tier_type ),
       users ( id, full_name, email )
     `)
     .eq('batch_id', batchId)
@@ -230,24 +231,17 @@ export async function getBnspStudentsForBatch(batchId: string): Promise<BnspStud
     return []
   }
 
-  // Filter siswa yang berhak:
-  // - Siswa checkout: hanya Paket 3 ('complete') atau 'bootcamp' (Paket 2 'expert' tidak masuk BNSP)
-  // - Siswa input manual Admin: otomatis 'bootcamp'
+  // Filter siswa yang berhak HANYA dengan tier kanonikal 'complete' atau 'bootcamp'.
+  // Siswa dengan tier NULL, invalid, 'expert', atau status non-aktif DITOLAK sebelum kueri progress/submission.
   const enrollments = (rawEnrollments || [])
     .filter((enr: any) => {
-      const co = Array.isArray(enr.checkout_orders) ? enr.checkout_orders[0] : enr.checkout_orders
-      if (co?.tier_type) {
-        return co.tier_type === 'complete' || co.tier_type === 'bootcamp'
-      }
-      return true // manual admin / bulk import otomatis bootcamp
+      const tier = enr.tier as Tier
+      return isEnrollmentTier(tier) && hasCapability(tier, 'bnsp_exam')
     })
-    .map((enr: any) => {
-      const co = Array.isArray(enr.checkout_orders) ? enr.checkout_orders[0] : enr.checkout_orders
-      return {
-        ...enr,
-        tier: (co?.tier_type as Tier) || 'bootcamp'
-      }
-    })
+    .map((enr: any) => ({
+      ...enr,
+      tier: enr.tier as 'complete' | 'bootcamp'
+    }))
 
   if (enrollments.length === 0) {
     return []

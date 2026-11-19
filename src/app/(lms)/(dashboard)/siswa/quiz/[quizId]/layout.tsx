@@ -28,6 +28,7 @@ export default async function SiswaQuizLayout({
   if (quiz?.is_bnsp) {
     const batchId = (quiz.sessions as any)?.batch_id ?? null
     try {
+      if (!batchId) throw new Error('Batch kuis tidak valid.')
       await requireCapability(user.id, batchId, 'bnsp_exam')
     } catch {
       redirect('/siswa/courses?locked=bnsp')

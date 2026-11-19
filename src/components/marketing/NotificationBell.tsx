@@ -5,6 +5,7 @@ import { Bell, Check, Clock, CheckCircle2, AlertCircle, XCircle, ArrowRight, Ext
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { markNotificationAsRead, markAllNotificationsAsRead } from "@/app/actions/notification-actions";
+import { isSafeActionUrl } from "@/lib/marketing-return-path";
 
 interface NotificationItem {
   id: string;
@@ -25,23 +26,33 @@ export default function NotificationBell({ isLightHeader = false }: Notification
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const isMountedRef = useRef(true);
   const router = useRouter();
   const supabase = createClient();
 
   const fetchNotifications = async () => {
     try {
+      setLoading(true);
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user || !isMountedRef.current) {
+        if (isMountedRef.current) setLoading(false);
+        return;
+      }
 
       const { data, error } = await supabase
         .from("in_app_notifications")
-        .select("*")
+        .select("id, user_id, title, message, action_url, is_read, created_at")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false })
         .limit(10);
 
+      if (!isMountedRef.current) return;
+
       if (error) {
-        console.error("fetchNotifications error:", error);
+        // Honest error state: do not fall back to elevated service role
+        console.warn("fetchNotifications notice:", error.message);
+        setNotifications([]);
+        setUnreadCount(0);
         return;
       }
 
@@ -50,20 +61,30 @@ export default function NotificationBell({ isLightHeader = false }: Notification
         setUnreadCount(data.filter((n) => !n.is_read).length);
       }
     } catch (err) {
-      console.error("fetchNotifications exception:", err);
+      if (isMountedRef.current) {
+        setNotifications([]);
+        setUnreadCount(0);
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
+    isMountedRef.current = true;
+    let channel: any = null;
+
     fetchNotifications();
 
-    // Setup Supabase Realtime Subscription
-    let channel: any = null;
+    // Setup Supabase Realtime Subscription scoped strictly to authenticated user.id
     supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return;
+      if (!user || !isMountedRef.current) return;
 
+      const channelName = `user-notifications-${user.id}-${Date.now()}`;
       channel = supabase
-        .channel(`user-notifications-${user.id}`)
+        .channel(channelName)
         .on(
           "postgres_changes",
           {
@@ -73,13 +94,16 @@ export default function NotificationBell({ isLightHeader = false }: Notification
             filter: `user_id=eq.${user.id}`,
           },
           () => {
-            fetchNotifications();
+            if (isMountedRef.current) {
+              fetchNotifications();
+            }
           }
         )
         .subscribe();
     });
 
     return () => {
+      isMountedRef.current = false;
       if (channel) {
         supabase.removeChannel(channel);
       }
@@ -116,7 +140,7 @@ export default function NotificationBell({ isLightHeader = false }: Notification
       await markNotificationAsRead(notif.id);
     }
     setIsOpen(false);
-    if (notif.action_url) {
+    if (notif.action_url && isSafeActionUrl(notif.action_url)) {
       router.push(notif.action_url);
     }
   };

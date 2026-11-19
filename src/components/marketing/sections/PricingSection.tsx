@@ -5,7 +5,8 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Check, X as XIcon, Sparkles, ChevronRight } from "lucide-react";
 import { programs as defaultPrograms, formatPrice, getDiscountPercent, PricingTier } from "../data/marketing-data";
 import CheckoutLoginModal from "./CheckoutLoginModal";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "@/i18n/routing";
+import { useSearchParams } from "next/navigation";
 
 export default function PricingSection(props: { isLoggedIn?: boolean, dynamicPrograms?: any[] }) {
   return (
@@ -55,8 +56,17 @@ function PricingSectionInner({ isLoggedIn = false, dynamicPrograms }: { isLogged
   const activeProgram = programsToUse.find((p: any) => p.id === activeTab) || programsToUse[0] || defaultPrograms[0];
 
   const handleCheckoutClick = (tier: PricingTier | any) => {
+    const tierType = tier.tier_type ?? tier.type;
+    const programIdentifier = activeProgram.slug || activeProgram.id;
+    
+    // Paket 1 (Self Paced) navigates directly to public modular landing page even logged out
+    if (tierType === "junior" || tierType === "self_paced") {
+      router.push(`/belajar-mandiri/${programIdentifier}`);
+      return;
+    }
+
     if (isLoggedIn) {
-      router.push(`/checkout?program=${activeProgram.id}&tier=${tier.tier_type ?? tier.type}`);
+      router.push(`/checkout?program=${programIdentifier}&tier=${tierType}`);
     } else {
       setAuthSelectedProgram(activeProgram);
       setAuthSelectedTier(tier);
@@ -91,7 +101,7 @@ function PricingSectionInner({ isLoggedIn = false, dynamicPrograms }: { isLogged
               <span className="text-[var(--color-signal)]">YANG COCOK UNTUK ANDA</span>
             </h2>
             <p className="text-[var(--color-muted-light)] text-[17px] font-medium leading-relaxed">
-              Semua paket mendapatkan akses penuh ke seluruh video pembelajaran. Pilih tingkat pendampingan mentor dan sertifikasi sesuai kebutuhan Anda.
+              Paket 1 memberikan akses mandiri ke modul yang Anda pilih, sedangkan Paket 2 dan 3 menyertakan seluruh materi video kurikulum serta pendampingan mentor dan sertifikasi sesuai kebutuhan Anda.
             </p>
           </motion.div>
 

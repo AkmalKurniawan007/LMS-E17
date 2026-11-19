@@ -5,6 +5,7 @@ import { PieChart, Download, GraduationCap, Users, ShieldCheck, ChevronDown, Loa
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import * as XLSX from 'xlsx'
+import { formatAdminCertificateDateShort } from "@/lib/admin-certificate-date"
 
 // Stat Card Component
 function StatCard({ icon: Icon, label, value, subtext, color }: any) {
@@ -208,18 +209,22 @@ export default function AdminReportsPage() {
     try {
       let query = supabase
         .from('certificates')
-        .select('certificate_number, verification_code, status, created_at, revoked_reason, enrollments(users(full_name, email), batches(name))')
-        .order('created_at', { ascending: false })
+        .select('certificate_number, verification_code, status, issued_at, revoked_reason, enrollments(users(full_name, email), batches(name))')
+        .order('issued_at', { ascending: false, nullsFirst: false })
 
       if (auditFilter !== 'all') {
         query = query.eq('status', auditFilter)
       }
 
-      const { data: certs } = await query
+      const { data: certs, error } = await query
 
-      if (!certs || certs.length === 0) {
+      if (error || !Array.isArray(certs)) {
+        alert("Gagal memuat data laporan sertifikat.")
+        return
+      }
+
+      if (certs.length === 0) {
         alert("Tidak ada data sertifikat ditemukan untuk filter ini.")
-        setIsGenerating(false)
         return
       }
 
@@ -229,7 +234,7 @@ export default function AdminReportsPage() {
         "Nama Penerima": (c.enrollments as any)?.users?.full_name || '-',
         "Email": (c.enrollments as any)?.users?.email || '-',
         "Lulusan Batch": (c.enrollments as any)?.batches?.name || '-',
-        "Tanggal Terbit": new Date(c.created_at).toLocaleDateString('id-ID'),
+        "Tanggal Terbit": formatAdminCertificateDateShort(c.issued_at, '-'),
         "Status Validitas": c.status === 'valid' ? 'SAH' : 'DICABUT',
         "Alasan Dicabut": c.revoked_reason || '-'
       }))
@@ -239,8 +244,9 @@ export default function AdminReportsPage() {
     } catch (error) {
       console.error(error)
       alert("Gagal membuat laporan")
+    } finally {
+      setIsGenerating(false)
     }
-    setIsGenerating(false)
   }
 
   // Helper to trigger Excel download
