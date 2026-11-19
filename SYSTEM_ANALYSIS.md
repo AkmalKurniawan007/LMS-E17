@@ -1,4 +1,78 @@
 # E17 Course LMS - Comprehensive System Analysis Report
+
+## Checkpoint sesi terbaru — audit read-only dan handoff
+
+> **Baca checkpoint ini terlebih dahulu.** Laporan lama di bawah dipertahankan sebagai riwayat, bukan bukti kondisi sekarang. Angka penyelesaian ~65%, label “working/100%”, dan checklist lama belum divalidasi ulang secara end-to-end; beberapa saling bertentangan. Jangan menggunakannya sebagai dasar klaim kesiapan produksi.
+
+### Tujuan, keputusan, dan batasan
+- Tujuan pengguna: menilai apakah semua fungsi LMS sudah bisa digunakan, lalu menyimpan checkpoint agar sesi berikutnya tidak mengulang audit.
+- Audit ini read-only; belum ada persetujuan implementasi perbaikan LMS. Permintaan terakhir hanya mengizinkan pembaruan dokumentasi ini. Tidak ada perubahan kode aplikasi, migrasi, seed, commit, push, atau deploy oleh agen.
+- Stack terverifikasi dari kode/package: Next.js 16.3.3, React 19.2.8, TypeScript, Supabase PostgreSQL + Auth + Storage + RLS.
+- **Instance database aktif belum diidentifikasi/diverifikasi.** Alamatnya dikonfigurasi melalui `NEXT_PUBLIC_SUPABASE_URL`; nilai konfigurasi dan isi `.env` tidak dibaca. Audit SQL repositori bukan audit database aktif.
+- Jangan membaca/menyimpan kredensial atau isi `.env`; jangan menjalankan skrip audit/seed root tanpa review keamanan dan izin karena dapat melakukan mutasi.
+- Workflow proyek dimuat sejak awal sesi dari `AGENTS.md` di root repo: OpenAI sebagai koordinator; implementasi substantif didelegasikan ke profil `coder`, model `nine-router/pi`; koreksi kecil boleh langsung. Profil global coder diperiksa: tools `read, write, edit, bash`, standalone, tanpa delegasi tambahan. Ketersediaan file pada sesi baru bukan bukti instruksinya sudah dimuat; periksa konteks sesi.
+- Sebelum implementasi Next.js, baca panduan relevan dalam `node_modules/next/dist/docs/`. Panduan `01-app/02-guides/server-actions.md` sudah dibaca pada audit ini: action memerlukan autentikasi/otorisasi sendiri, bukan hanya pembatasan halaman.
+
+### Pekerjaan selesai dan pembagian peran
+- **Coder (`coder-2`, model `nine-router/pi`)**: audit statis LMS admin/mentor/siswa dan SQL di `src/` serta `supabase/`; tidak mengedit. Temuan yang belum direview ulang koordinator ditandai di bawah.
+- **Koordinator OpenAI**: meninjau auth/middleware, bagian transaksi marketing, memeriksa ulang temuan utama, mencoba TypeScript/ESLint, memeriksa log startup dan koneksi lokal. Tidak memperbaiki kode LMS; pembaruan langsung hanya checkpoint ini.
+- Sumber schema/dokumentasi: `supabase/e17.sql`, `supabase/migrations/`, `supabase/markdown.sql`. Kondisi database aktif dapat berbeda.
+
+### Fakta kode yang diverifikasi ulang koordinator (belum diuji melalui akun/browser)
+| Prioritas | Temuan dan lokasi | Makna/batas bukti |
+|---|---|---|
+| Kritis | `src/app/(lms)/(dashboard)/admin/marketing/actions.ts`: `updateOrderStatus` sekitar baris 427 dan `grantVideoAccess` sekitar 936 mengambil user tetapi tidak menolak user kosong/non-admin sebelum admin client | Pemeriksaan izin hilang pada jalur yang diperiksa. Helper admin hanya memeriksa konfigurasi dan membuat client elevated. Action perubahan status dipakai UI orders. Belum dilakukan eksploitasi/mutasi untuk pembuktian runtime. |
+| Tinggi | `src/app/(lms)/(dashboard)/siswa/quiz/[quizId]/page.tsx` sekitar 69–82 dan 140–190 mengambil `correct_answer`, menghitung skor client-side, dan mengirim skor ke `quiz_attempts` | Kunci jawaban reguler terkirim ke browser; skor client tidak dapat dipercaya. Jalur BNSP berbeda, tetapi belum terbukti aman menyeluruh melalui runtime. |
+| Tinggi | `src/app/(lms)/(dashboard)/mentor/assignments/create/page.tsx` | Pilihan batch/sesi statis; tombol distribusi di luar form tanpa handler penyimpanan. Halaman ini belum membuat tugas nyata. |
+| Tinggi | `src/app/(lms)/(dashboard)/admin/grades/page.tsx` sekitar 52–70 | Komponen quiz/task/finalProject di-hardcode 0; total membaca `enrollments.final_grade`. Pencarian sumber tidak menemukan pembaruan otomatis final_grade/attendance_percentage. Jangan mengklaim semua nilai DB pasti nol: data/trigger eksternal belum diperiksa. |
+| Tinggi | `src/app/verify/[certId]/page.tsx` sekitar 54–85 | Query gagal beralih ke sertifikat mock (termasuk status valid); skor tampilan juga hardcoded. Policy yang terdokumentasi tidak menunjukkan SELECT anon yang dibutuhkan; kegagalan publik masih kondisional sampai RLS aktif diverifikasi. |
+| Sedang | `src/app/(lms)/(dashboard)/siswa/courses/page.tsx` sekitar 42–45 | Query enrollment berdasarkan user memakai `.single()`; lebih dari satu enrollment berpotensi menghasilkan data null/akses kelas gagal. |
+| Sedang | `src/app/(lms)/(dashboard)/siswa/learn/[sessionId]/[materialId]/page.tsx` sekitar 49 | “Tandai Selesai” hanya mengubah React state, tidak menyimpan progres permanen. |
+| Sedang | `src/utils/supabase/middleware.ts`, `src/utils/marketing-auth.ts`, dan marketing `actions.ts` | Role `superadmin` vs `super_admin` tidak konsisten. Cocokkan dengan nilai role database sebenarnya. |
+
+### Temuan tambahan coder — perlu konfirmasi terarah, bukan ulang audit keseluruhan
+- Mock/no-op: `mentor/portfolio-review/[id]/page.tsx` (data contoh + alert), `admin/reports/attendance/page.tsx` (rekap statis), bagian `admin/certificates/page.tsx` (simpan template/bulk upload), tab absensi detail sesi admin, dan tab pengumuman batch mentor. Path relatif di bawah `src/app/(lms)/(dashboard)/`.
+- Provisioning bucket `task-submissions`, `avatars`, `certificate-templates`, `certificates` belum ditemukan lengkap di SQL repo; provisioning `payment-proofs` ada. **Bukan bukti bucket aktif tidak ada.**
+- Constraint urutan sesi maksimal 10 pada schema repo berpotensi berbenturan dengan sesi proyek sistem yang dibuat sebagai jumlah sesi + 1 (`mentor/batches/[batchId]/page.tsx`).
+- Inisialisasi chat grup batch serta UI template materi/tugas/kuis program belum ditemukan lengkap. Tabel token absensi dan session unlock tampak belum tersambung.
+- Helpdesk, direct messages, impor siswa, penerbitan sertifikat per batch, review tugas, dan jalur BNSP memiliki implementasi; **belum dinyatakan berjalan end-to-end**. Jangan mewarisi label “berjalan baik/100% terbukti” dari laporan coder tanpa pengujian.
+
+### Pengujian dan kondisi runtime yang benar-benar diperiksa
+| Perintah/pemeriksaan | Hasil aktual |
+|---|---|
+| `npm run dev` (menjalankan `next dev --webpack`) | Foreground timeout 20 detik; lalu diluncurkan via nohup. Log sempat menulis Ready tetapi akhirnya gagal load next.config.ts karena native `@parcel/watcher-linux-x64-glibc` tidak tersedia. **Belum ada perintah startup LMS yang terbukti berhasil melayani HTTP.** |
+| `ss -ltn '( sport = :3000 or sport = :3001 )'` | Tidak ada listener pada saat pemeriksaan. PID background historis bukan bukti proses masih hidup. |
+| `curl -I --max-time 5 http://localhost:3000` | Exit 7, gagal terhubung. |
+| `./node_modules/.bin/tsc --noEmit --incremental false` | Timeout 120 detik; bukan PASS maupun diagnosis error TypeScript. Tidak membuat tsbuildinfo dari perintah ini. |
+| `npm run lint` | Timeout 120 detik; log hanya header `eslint`, bukan PASS. |
+| Build produksi, tes browser/E2E, upload storage, RPC/migrasi, pemeriksaan DB aktif | Belum dijalankan. Tool browser tidak tersedia pada sesi audit. Tidak ada script `test` pada package.json yang diperiksa. |
+
+Log sementara (dapat hilang antar sesi/reboot): `/tmp/e17course-dev-CsZexR.log`, `/tmp/e17course-audit-tsc.log`, `/tmp/e17course-audit-eslint.log`. Jangan memasukkan nilai konfigurasi rahasia saat menyalin log. `npm run build` dan `npm run start` tersedia pada package.json tetapi belum diuji; jangan tulis sebagai perintah yang terbukti bekerja.
+
+### Kondisi Git dan perlindungan pekerjaan pengguna
+- Sebelum checkpoint, `git status --porcelain=v1` menunjukkan **189 file tracked modified**, tanpa staged/untracked yang tampil. Perubahan tersebut sudah ada sebelum agen memperbarui dokumentasi; jangan menganggapnya hasil audit.
+- Termasuk `AGENTS.md`, `SYSTEM_ANALYSIS.md`, package/lock/config, banyak `src/app` auth/admin/mentor/siswa/marketing, komponen, utils Supabase, i18n, SQL/migrasi, dan skrip root. Semua harus dipertahankan; jangan reset/restore/format massal.
+- `SYSTEM_ANALYSIS.md` sendiri sudah modified sebelum checkpoint (numstat saat itu 640/640); isi lama sengaja tidak diganti. Kontribusi sesi checkpoint hanyalah bagian baru ini.
+- Snapshot status sebelum dokumentasi: `/tmp/e17course-checkpoint-git-before.txt` (sementara). Jalankan ulang `git status --short` pada sesi baru; path snapshot bukan sumber permanen.
+
+### Langkah berikutnya — urutan prioritas yang direkomendasikan, belum persetujuan implementasi
+1. Klarifikasi instance Supabase development/staging yang dimaksud pengguna melalui informasi non-rahasia; verifikasi schema/RLS/trigger/bucket aktif secara read-only dengan izin. Jangan membuka `.env` atau memakai service key tanpa izin.
+2. Pulihkan startup Linux/WSL terkait native dependency. Perubahan dependency/install membutuhkan izin; konfirmasi server benar-benar melayani HTTP sebelum E2E.
+3. Dengan persetujuan perbaikan, delegasikan otorisasi action transaksi/pemberian akses; uji anonim, siswa, mentor, admin, ownership, serta status/tier input. Hindari transaksi/data produksi.
+4. Pindahkan evaluasi kuis reguler ke server, hentikan pengiriman kunci jawaban, dan uji anti-manipulasi skor/retry.
+5. Selesaikan halaman mock jalur utama; agregasi nilai/absensi dan persistensi progres; verifikasi sertifikat tanpa fallback valid dummy.
+6. Benahi role, multi-enrollment, provisioning storage, constraint sesi, lalu integrasi lint/typecheck/build dan E2E tiap peran di lingkungan uji.
+7. Update checkpoint berdasarkan hasil nyata. Jangan memberi persentase kesiapan tanpa kriteria dan pengujian terukur.
+
+### Percobaan workflow terpisah (bukan implementasi LMS)
+- Pengguna sebelumnya meminta modul Python di `/tmp`; coder membuat `cart.py`, `test_cart.py`, `__init__.py`, `README.md` dalam `/tmp/cart-workflow-goXSlT` tanpa mengubah LMS.
+- Koordinator menemukan dan memperbaiki validasi keyword `item=` yang menerima objek bukan Item; menambah tes regresi dan menghapus import tidak terpakai.
+- Perintah **terbukti berhasil saat sesi ini**: `cd /tmp/cart-workflow-goXSlT && python3 -m unittest -v` → **31 tests, OK (0.007s)**. Smoke test import/API total 34000 juga lulus. Sebelum koreksi 30 tes lulus tetapi probe tambahan menemukan celah.
+- Ini memakai standard library dan Decimal, tidak berkaitan dengan npm/test LMS; direktori `/tmp` bisa hilang. Tidak ada kredensial atau commit.
+
+---
+
+## Laporan historis (belum direkonsiliasi dengan checkpoint)
 **Date**: September 10, 2026  
 **Version**: 1.5 (Draft)  
 **Status**: Analytical Review Complete

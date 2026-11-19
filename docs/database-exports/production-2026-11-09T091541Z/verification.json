@@ -1,0 +1,126 @@
+{
+  "verified_at_utc": "2026-11-09T09:28:39.002945+00:00",
+  "capture_sha256": "8d44cbc34341802645283611519e3f566490b8c95f969e8668a5f5e95c525a8d",
+  "scope": "production public application schema plus storage policies",
+  "catalog_queries_only": true,
+  "read_only_observed_before_during_after": true,
+  "independent_catalog_counts": {
+    "tables": 46,
+    "columns": 387,
+    "constraints": 142,
+    "indexes": 92,
+    "routines": 14,
+    "triggers": 5,
+    "views": 1,
+    "sequences": 0,
+    "enums": 9,
+    "domains": 0,
+    "public_policies": 155,
+    "storage_policies": 28,
+    "tables_with_rls": 46,
+    "tables_with_forced_rls": 0
+  },
+  "local_capture_counts": {
+    "tables": 46,
+    "columns": 387,
+    "constraints": 142,
+    "indexes": 92,
+    "routines": 14,
+    "triggers": 5,
+    "views": 1,
+    "sequences": 0,
+    "enums": 9,
+    "domains": 0,
+    "public_policies": 155,
+    "storage_policies": 28,
+    "tables_with_rls": 46,
+    "tables_with_forced_rls": 0
+  },
+  "counts_match": true,
+  "extra_catalog_counts": {
+    "other_routine_kinds": 0,
+    "foreign_tables": 0,
+    "partitioned_or_partition_relations": 0,
+    "standalone_composite_types": 0,
+    "custom_rewrite_rules": 0,
+    "extended_statistics_objects": 0
+  },
+  "referential_inventory_checks_passed": true,
+  "all_routine_definitions_present": true,
+  "credential_format_matches": {
+    "private_key": 0,
+    "postgres_connection_uri": 0,
+    "jwt_value": 0,
+    "supabase_api_secret": 0,
+    "aws_access_key": 0
+  },
+  "credential_scan_limit": "Pattern scan is not a universal proof that arbitrary secrets cannot be embedded in metadata. No credential sources or business rows were queried.",
+  "application_tests_run": false,
+  "database_behavior_or_restore_tested": false,
+  "sql_export_executed": false,
+  "database_changed": false,
+  "renderer_verification": {
+    "coordinator_reviewed": true,
+    "synthetic_test_groups_passed": 9,
+    "synthetic_test_command_exit_code": 0,
+    "node_syntax_checks_exit_code": 0,
+    "render_command_exit_code": 0,
+    "manifest_files_hash_and_size_verified": 5,
+    "capture_unchanged_from_original_capture": true,
+    "sql_physical_comment_lines": 5298,
+    "sql_non_comment_lines": 0,
+    "routine_and_view_definitions_preserved": true,
+    "trigger_flags_preserved": true,
+    "red_regression_observed_before_local_fixes": {
+      "test_group": 9,
+      "demonstrated_failures": 3
+    },
+    "scope": "Offline renderer and artifact checks only; no application/database/provider tests"
+  },
+  "artifact_verified_at_utc": "2026-11-09T09:47:16.328783+00:00",
+  "artifact_credential_format_scan": {
+    "capture.json": {
+      "private_key": 0,
+      "postgres_connection_uri": 0,
+      "jwt_value": 0,
+      "supabase_api_secret": 0,
+      "aws_access_key": 0
+    },
+    "schema-reference.sql": {
+      "private_key": 0,
+      "postgres_connection_uri": 0,
+      "jwt_value": 0,
+      "supabase_api_secret": 0,
+      "aws_access_key": 0
+    },
+    "INVENTORY.md": {
+      "private_key": 0,
+      "postgres_connection_uri": 0,
+      "jwt_value": 0,
+      "supabase_api_secret": 0,
+      "aws_access_key": 0
+    },
+    "README.md": {
+      "private_key": 0,
+      "postgres_connection_uri": 0,
+      "jwt_value": 0,
+      "supabase_api_secret": 0,
+      "aws_access_key": 0
+    },
+    "manifest.json": {
+      "private_key": 0,
+      "postgres_connection_uri": 0,
+      "jwt_value": 0,
+      "supabase_api_secret": 0,
+      "aws_access_key": 0
+    },
+    "verification.json": {
+      "private_key": 0,
+      "postgres_connection_uri": 0,
+      "jwt_value": 0,
+      "supabase_api_secret": 0,
+      "aws_access_key": 0
+    }
+  },
+  "synthetic_fixture_note": "Renderer test source deliberately contains fake credential examples to test rejection; these are not production credentials and are excluded from production artifact pattern scan."
+}

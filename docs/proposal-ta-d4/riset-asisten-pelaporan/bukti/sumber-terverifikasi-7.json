@@ -1,0 +1,281 @@
+{
+  "metadata": {
+    "title": "Registri 7 Literatur Ilmiah Terverifikasi untuk Asisten Pelaporan Transaksi Marketing LMS E17",
+    "review_date": "2026-11-06",
+    "review_type": "Targeted narrative comparative literature review (non-exhaustive)",
+    "date_window": "2021-11-06 s.d. 2026-11-06 (jendela 5 tahun bergulir)",
+    "total_sources": 7,
+    "international_sources_count": 2,
+    "national_sources_count": 5,
+    "all_venues_type": "Peer-reviewed scholarly journals (No theses, no non-academic blogs)",
+    "formal_institutional_requirement": "Pedoman historis Politeknik Harapan Bersama (2020): minimal dua penelitian terkait lima tahun terakhir. Target pengguna 2 internasional + 5 nasional terpenuhi secara jumlah; ketentuan kampus saat ini dan penerimaan sumber perlu konfirmasi pembimbing.",
+    "indexing_disclaimer": "Tidak ada klaim akreditasi atau indeksasi (SINTA/Scopus) yang diasumsikan tanpa verifikasi mandiri penerbit."
+  },
+  "sources": [
+    {
+      "citation_number": 1,
+      "source_id": "I01",
+      "category": "International Peer-Reviewed Journal",
+      "authors": [
+        "Benjamin G. Ascoli",
+        "Jinho D. Choi"
+      ],
+      "year": 2025,
+      "publication_date": "2025-11-18",
+      "title": "Advancing Conversational Text-to-SQL: Context Strategies and Model Integration with Large Language Models",
+      "journal": "Future Internet",
+      "volume": "17",
+      "issue": "11",
+      "article_number": "527",
+      "pages": "1-12",
+      "doi": "10.3390/fi17110527",
+      "doi_url": "https://doi.org/10.3390/fi17110527",
+      "pdf_url": "https://mdpi-res.com/d_attachment/futureinternet/futureinternet-17-00527/article_deploy/futureinternet-17-00527.pdf",
+      "local_temp_pdf": "/tmp/e17-asisten-internasional/I01-conversational.pdf",
+      "access_level": "Open Access (MDPI)",
+      "license": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+      "study_type": "Studi empiris penandaarasan (benchmark) Text-to-SQL percakapan",
+      "methods": "Eksperimen komparasi strategi konteks riwayat penuh vs penulisan ulang pertanyaan berbasis GPT pada model CodeS-7B, serta teknik penggabungan bobot model (model merging) pada split pengembangan CoSQL dan SParC.",
+      "findings": "Penulisan ulang pertanyaan tidak secara konsisten mengungguli konteks riwayat penuh; ambiguitas dan konteks yang hilang berdampak pada penurunan akurasi eksekusi kueri. Penggabungan bobot model meningkatkan skor pada beberapa kombinasi tolok ukur, namun tidak seragam di seluruh evaluasi.",
+      "exact_locators": [
+        "Halaman 5-7: Strategi penanganan konteks dan riwayat percakapan",
+        "Halaman 8 Tabel 2: Metrik ESM, EXE, dan ETM pada tingkat pertanyaan dan interaksi",
+        "Halaman 8-10: Analisis kesalahan akibat ambiguitas kalimat dan konteks percakapan yang hilang"
+      ],
+      "relevance_to_e17": "Memberikan landasan empiris mengenai tantangan penanganan pertanyaan lanjutan, kueri ambigu pengguna, dan keakuratan hasil percakapan pelaporan.",
+      "difference_and_limits": "Studi menghasilkan kueri SQL dinamis untuk basis data umum, sedangkan E17 menggunakan pemanggilan fungsi berparameter statis (allowlisted function calling) dengan otorisasi server. Bukan pengujian sistem pelaporan keuangan dan bukan bukti superioritas mutlak function calling."
+    },
+    {
+      "citation_number": 2,
+      "source_id": "I02",
+      "category": "International Peer-Reviewed Journal",
+      "authors": [
+        "Darshan Desai",
+        "Ashish Desai"
+      ],
+      "year": 2026,
+      "publication_date": "2026-01-11",
+      "title": "From Models to Metrics: A Governance Framework for Large Language Models in Enterprise AI and Analytics",
+      "journal": "Analytics",
+      "volume": "5",
+      "issue": "1",
+      "article_number": "8",
+      "pages": "1-17",
+      "doi": "10.3390/analytics5010008",
+      "doi_url": "https://doi.org/10.3390/analytics5010008",
+      "pdf_url": "https://mdpi-res.com/d_attachment/analytics/analytics-05-00008/article_deploy/analytics-05-00008.pdf",
+      "local_temp_pdf": "/tmp/e17-asisten-internasional/I03-governance.pdf",
+      "access_level": "Open Access (MDPI)",
+      "license": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+      "study_type": "Kerangka kerja tata kelola konseptual (kualitatif) berbasis telaah literatur & konsultasi pakar (BUKAN uji performa empiris lapangan)",
+      "methods": "Sintesis literatur, konsultasi pakar lintas industri, pengembangan kerangka kerja tata kelola 3 lapis (Model/Data, Sistem/Alur Kerja, Organisasi), serta penyusunan skenario ilustratif analitik keuangan komposit.",
+      "findings": "Menyusun taksonomi metrik keterlacakan, indikator terukur, dan artefak audit untuk asisten analitik perusahaan. Menegaskan pentingnya repositori terverifikasi, larangan penulisan langsung ke basis data produksi (read-only enforcement), serta pengawasan manusia.",
+      "exact_locators": [
+        "Halaman 4-7 Bagian 2.1-2.5: Metodologi kualitatif dan batasan konseptual",
+        "Halaman 7 Gambar 1: Tiga lapisan tata kelola LLM perusahaan",
+        "Halaman 10-11 Bagian 3.2: Indikator terukur dan kebutuhan bukti audit (audit artifacts)",
+        "Halaman 13 Bagian 3.3.2: Skenario ilustratif asisten keuangan (ilustrasi komposit, bukan kasus empiris)",
+        "Halaman 15: Penegasan kebutuhan validasi empiris lanjutan"
+      ],
+      "relevance_to_e17": "Mendukung prinsip arsitektur E17: pelaporan transaksi read-only, pembatasan akses data, logging tata kelola audit trail, dan evaluasi keterandalan sistem.",
+      "difference_and_limits": "Merupakan perancangan kerangka kerja konseptual tingkat makro perusahaan, bukan pengujian sistem keuangan nyata dan tidak mengukur efisiensi waktu tugas. Tidak dapat diklaim sebagai bukti performa kausal."
+    },
+    {
+      "citation_number": 3,
+      "source_id": "N01",
+      "category": "National Peer-Reviewed Journal",
+      "authors": [
+        "Fatima Susiana Rusman",
+        "Maria Gundulfa Klau",
+        "Adriana Florensia Nana",
+        "Maria Yulianti Mitak",
+        "Elentria Asalnaije",
+        "Maria Bite",
+        "Niken Cantika Permatasari Dere",
+        "Vonilia Bere Loe",
+        "Johari Henukh",
+        "Zakarias Benyesi Mamwela Pampung",
+        "Hendrikus Loe",
+        "Yohanes Maria Vianey Arin Seran",
+        "Kornelius Juan Sebastian Kota",
+        "Paskalis Emanuel Boli",
+        "Laurensius Yustianus Gela",
+        "Alfry Aristo Jansen Sinlae"
+      ],
+      "year": 2026,
+      "publication_date": "2026-09-30",
+      "title": "Pengembangan Chatbot AI Berbasis Telegram untuk Pencatatan Keuangan UMKM Terintegrasi Google Sheets",
+      "journal": "Jurnal Ilmiah Informatika dan Ilmu Komputer (JIMA-ILKOM)",
+      "volume": "5",
+      "issue": "2",
+      "pages": "78-91",
+      "issn": {
+        "p_issn": "2988-7461",
+        "e_issn": "2988-747X"
+      },
+      "doi": "10.58602/jima-ilkom.v5i2.82",
+      "doi_url": "https://doi.org/10.58602/jima-ilkom.v5i2.82",
+      "pdf_url": "https://e.publication.diskoplampung.com/index.php/jima-ilkom/article/download/82/57/",
+      "local_temp_pdf": "/tmp/e17-asisten-nasional/pdfs/cand5_jimailkom.pdf",
+      "access_level": "Open Access (OJS Free PDF)",
+      "license": "Copyright (c) 2026 Authors (Ikon lisensi visual CC BY-SA 4.0 pada teks)",
+      "study_type": "Pengembangan perangkat lunak (R&D) dan pengujian fungsional terfokus",
+      "methods": "Pengembangan alur bot Telegram, integrasi API OpenAI (GPT-4o-mini/GPT-3.5-Turbo) via Google Apps Script untuk ekstraksi teks bebas ke format JSON murni, penulisan ke Google Sheets, dan pengujian fungsional black-box.",
+      "findings": "Pengujian black-box berhasil 100% pada 6 skenario fungsional terencana dengan melibatkan 3 pengguna uji. Menerapkan logika fallback nilai bawaan (default Cash, ongkir 0) serta putaran klarifikasi aktif (active prompt clarification) jika entitas vital seperti harga atau kuantitas bernilai nol/hilang.",
+      "exact_locators": [
+        "Halaman 86-87 Bagian 3.2: Konfigurasi prompt, NLU JSON mode, dan skema payload",
+        "Halaman 86 Bagian 3.2.c: Logika deterministic fallback dan active prompt clarification loop",
+        "Halaman 88 Tabel 4 & Halaman 89 Tabel 5: Rekapitulasi uji fungsional black box 6/6 skenario"
+      ],
+      "relevance_to_e17": "Mengonfirmasi kelayakan ekstraksi parameter terstruktur berformat JSON murni serta pentingnya loop klarifikasi aktif saat kueri pengguna tidak lengkap.",
+      "difference_and_limits": "Studi berfokus pada PENCATATAN (penulisan transaksi baru ke spreadsheet), sedangkan asisten E17 berfokus pada PELAPORAN ANALITIK (read-only query agregasi). Nilai keberhasilan 100% adalah metrik uji fungsional 6 skenario, bukan akurasi semantik NLP secara luas. Nilai bawaan paper (Cash, ongkir 0) adalah aturan lokal studi dan bukan fakta bisnis E17."
+    },
+    {
+      "citation_number": 4,
+      "source_id": "N02",
+      "category": "National Peer-Reviewed Journal",
+      "authors": [
+        "Ricky Fajar Mukti",
+        "Agung Prasetya",
+        "Taufiq Agung Cahyono"
+      ],
+      "year": 2026,
+      "publication_date": "2026-07-30",
+      "title": "Deteksi Ill-Formed Natural Language Query Berbasis Rule Pada Model LLM Text-to-SQL Berbahasa Indonesia",
+      "journal": "HORIZON: Indonesian Journal of Multidisciplinary",
+      "volume": "4",
+      "issue": "4",
+      "pages": "5088-5098",
+      "issn": {
+        "p_issn": "2987-7776",
+        "e_issn": "2987-7180"
+      },
+      "doi": "10.54373/hijm.v4i4.6916",
+      "doi_url": "https://doi.org/10.54373/hijm.v4i4.6916",
+      "pdf_url": "https://ejournal.indo-intellectual.id/index.php/hijm/article/download/6916/4334/53135",
+      "local_temp_pdf": "/tmp/e17-asisten-nasional/pdfs/cand2_horizon.pdf",
+      "access_level": "Open Access (OJS Free PDF)",
+      "license": "Copyright (c) 2026 HORIZON (Open Access Policy)",
+      "study_type": "Eksperimen sistem pakar berbasis aturan (rule-based pre-filter) untuk validasi kueri",
+      "methods": "Pengembangan sistem deteksi ill-formed query menggunakan pustaka Experta dengan 15 aturan IF-THEN untuk mendeteksi 6 jenis kesalahan (informasi kurang, multitafsir, kondisi tak lengkap, tidak logis, referensi di luar skema, dan non-SELECT/tidak aman).",
+      "findings": "Penulis melaporkan evaluasi mode Rule-only terhadap 202 sampel menghasilkan Recall 89,60%, Precision 78,87%, F1-Score 83,90%, dan Akurasi 78,71%. Mampu menyaring 112 dari sampel bermasalah sebelum diproses ke modul SQL.",
+      "exact_locators": [
+        "Halaman 5089-5090 Pendahuluan: Risiko ketidaksesuaian semantik sintaksis SQL pada LLM",
+        "Halaman 5092 Tabel 1: Daftar 15 aturan klasifikasi kueri bermasalah",
+        "Halaman 5093 Tabel 2, 3, dan 4: Distribusi sampel, matriks konfusi, dan metrik kinerja"
+      ],
+      "relevance_to_e17": "Memberikan bukti perlunya penyaringan kueri awal berbasis aturan ketat guna menolak kueri di luar skema (out-of-schema) atau operasi non-SELECT yang tidak aman sebelum kueri dieksekusi.",
+      "difference_and_limits": "PERINGATAN FAKTUAL: Terdapat diskrepansi internal pada artikel asli di Halaman 5093: Tabel 2 menyebutkan 76 well-formed dan 126 ill-formed (total 202), sedangkan data matriks konfusi Tabel 3 mencatat TP=112, FN=13, FP=30, TN=47 (yang secara matematis mengimplikasikan 125 ill-formed dan 77 well-formed, total 202). Metrik 89,60% recall dan 83,90% F1 dilaporkan oleh penulis naskah, bukan hasil verifikasi independen pembaca. Sistem aturan tidak menjamin keamanan mutlak sistem percakapan."
+    },
+    {
+      "citation_number": 5,
+      "source_id": "N03",
+      "category": "National Peer-Reviewed Journal",
+      "authors": [
+        "Agung Prasetya",
+        "Yayak Kartika Sari",
+        "Joko Iskandar",
+        "Mohamad Khoirul Ansor"
+      ],
+      "year": 2024,
+      "publication_date": "2024-12-01",
+      "title": "Identifikasi Jenis Operasi Data Manipulation Language Berbasis BILSTM Pada Kalimat Berbahasa Indonesia",
+      "journal": "JIPI (Jurnal Ilmiah Penelitian dan Pembelajaran Informatika)",
+      "volume": "9",
+      "issue": "4",
+      "pages": "2552-2557",
+      "issn": {
+        "p_issn": "2540-8984",
+        "e_issn": "2540-8984"
+      },
+      "doi": "10.29100/jipi.v9i4.8695",
+      "doi_url": "https://doi.org/10.29100/jipi.v9i4.8695",
+      "pdf_url": "https://jurnal.stkippgritulungagung.ac.id/index.php/jipi/article/download/8695/2792",
+      "local_temp_pdf": "/tmp/e17-asisten-nasional/pdfs/cand3_jipi.pdf",
+      "access_level": "Open Access (OJS Free PDF)",
+      "license": "Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)",
+      "study_type": "Studi empiris klasifikasi intent DML berbasis jaringan saraf tiruan (BiLSTM)",
+      "methods": "Penerapan representasi vektor kata (word embedding) dan arsitektur Bidirectional LSTM pada 1.600 kalimat bahasa Indonesia dari tiga domain (pendidikan, e-commerce, layanan publik) dengan pengujian 5-fold stratified cross-validation.",
+      "findings": "Tabel I (halaman 2555) melaporkan rata-rata makro 5-fold: Precision 0,90, Recall 0,90, dan F1-score 0,90. Kelas SELECT mencapai performa tertinggi dengan Precision 0,95, Recall 0,93, dan F1-score 0,94.",
+      "exact_locators": [
+        "Halaman 2553-2554 Bagian II: Alur arsitektur BiLSTM dan representasi embedding kata",
+        "Halaman 2555 Bagian III.A: Karakteristik korpus 1.600 kalimat teranotasi manual",
+        "Halaman 2555 Tabel I dan Tabel 2: Rata-rata 5-fold dan rincian per-fold per kelas DML"
+      ],
+      "relevance_to_e17": "Mendukung perancangan lapisan router intent: membedakan kueri pelaporan baca (SELECT) dari perintah mutasi transaksi berbahaya (INSERT/UPDATE/DELETE) sebelum eksekusi basis data.",
+      "difference_and_limits": "PERINGATAN FAKTUAL: Terdapat perbedaan angka antara abstrak (tertulis akurasi 93%, F1 92%) dengan data empiris Tabel I halaman 2555 (rata-rata makro Precision/Recall/F1 = 0,90). Diskrepansi ini dicatat apa adanya tanpa mencampuradukkan angka. Model hanya mengklasifikasikan jenis operasi DML, bukan mengekstrak parameter atau mengeksekusi fungsi analitik."
+    },
+    {
+      "citation_number": 6,
+      "source_id": "N04",
+      "category": "National Peer-Reviewed Journal",
+      "authors": [
+        "Fiorella Asyfa Firlanda",
+        "Agung Prasetya"
+      ],
+      "year": 2026,
+      "publication_date": "2026-08-30",
+      "title": "Pembangunan Multi-Domain Human-Labelled Dataset untuk Konversi Bahasa Alami ke SQL pada Bahasa Indonesia",
+      "journal": "Jurnal FASILKOM",
+      "volume": "16",
+      "issue": "2",
+      "pages": "344-351",
+      "issn": {
+        "p_issn": "2089-3353",
+        "e_issn": "2808-9162"
+      },
+      "doi": "10.37859/jf.v16i2.12020",
+      "doi_url": "https://doi.org/10.37859/jf.v16i2.12020",
+      "pdf_url": "https://ejurnal.umri.ac.id/index.php/JIK/article/download/12020/4446/41963",
+      "local_temp_pdf": "/tmp/e17-asisten-nasional/pdfs/cand1_jf.pdf",
+      "access_level": "Open Access (OJS Free PDF)",
+      "license": "Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)",
+      "study_type": "Konstruksi dataset korpus penandaarasan (benchmark) dan evaluasi model dasar (baseline)",
+      "methods": "Penyusunan korpus kompatibel Spider mencakup 40 basis data, 27 domain, 1.524 pertanyaan, dan 1.355 kueri SQL unik dengan 4 tahap validasi (sintaks, skema, eksekusi, keselarasan semantik) serta pengujian model baseline SQLNet dan TypeSQL.",
+      "findings": "Tabel 7 halaman 349 menunjukkan akurasi Exact Match TypeSQL pada example split sebesar 11,8% (SQLNet 5,9%) dan pada database split (skema belum pernah dilihat) turun menjadi 7,8% (SQLNet 5,6%). Pada kueri sangat sulit (extra hard), akurasi TypeSQL turun hingga 4,3% (example split) dan 2,2% (database split).",
+      "exact_locators": [
+        "Halaman 345-347 Bagian 2.1-2.3: Metodologi konstruksi korpus dan 4 tahap verifikasi",
+        "Halaman 349 Bagian 3.2: Distribusi kompleksitas kueri (34,3% sulit dan sangat sulit)",
+        "Halaman 349 Tabel 7: Akurasi Exact Match per tingkat kesulitan kueri dan skenario split"
+      ],
+      "relevance_to_e17": "Memberikan contoh benchmark bahasa Indonesia dan pengujian generalisasi skema untuk model SQLNet/TypeSQL. Penggunaan fungsi terdaftar E17 adalah keputusan desain yang perlu diuji, bukan keunggulan yang dibuktikan penelitian ini.",
+      "difference_and_limits": "Pengujian menggunakan model baseline lama (SQLNet dan TypeSQL), bukan model bahasa besar (LLM) modern berbasis transformer generatif. Temuan ini dibatasi pada model dan dataset yang diuji; bukan bukti kegagalan inheren semua Text-to-SQL, bukan model non-parametrik, dan bukan pembuktian superioritas function calling."
+    },
+    {
+      "citation_number": 7,
+      "source_id": "N05",
+      "category": "National Peer-Reviewed Journal",
+      "authors": [
+        "Asmaidin",
+        "Cahyono Budy Santoso"
+      ],
+      "year": 2026,
+      "publication_date": "2026-01-23",
+      "title": "Evaluasi Metode Retrieval pada Chatbot Domain Khusus Berbasis Retrieval-Augmented Generation",
+      "journal": "JSAI (Journal Scientific and Applied Informatics)",
+      "volume": "9",
+      "issue": "1",
+      "pages": "105-111",
+      "issn": {
+        "p_issn": "2614-3062",
+        "e_issn": "2614-3054"
+      },
+      "doi": "10.36085/jsai.v9i1.9897",
+      "doi_url": "https://doi.org/10.36085/jsai.v9i1.9897",
+      "pdf_url": "https://jurnal.umb.ac.id/index.php/JSAI/article/download/9897/5788/41154",
+      "local_temp_pdf": "/tmp/e17-asisten-nasional/pdfs/jsai_9897.pdf",
+      "access_level": "Open Access (OJS Free PDF)",
+      "license": "Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)",
+      "study_type": "Studi eksperimental komparatif temu kembali informasi (information retrieval)",
+      "methods": "Pengujian komparasi metode retrieval leksikal (TF-IDF), semantik vektor, dan hibrida (RRF) pada korpus dokumen teknis domain khusus, dievaluasi menggunakan metrik Recall@1, Recall@3, Recall@5, dan Mean Reciprocal Rank (MRR).",
+      "findings": "Tabel 1 halaman 109 mencatat TF-IDF meraih skor tertinggi pada Recall@1 (0,625), Recall@5 (0,8625), dan MRR (0,7233). Semantic retrieval memiliki skor terendah (MRR 0,4408) akibat semantic drift pada istilah teknis. Hybrid retrieval meningkatkan cakupan dokumen relevan pada peringkat menengah (Recall@3 0,7125, Recall@5 0,825), namun menghadapi ambiguitas peringkat (ranking ambiguity) dengan MRR 0,5542.",
+      "exact_locators": [
+        "Halaman 106-108 Bagian 2: Alur rancangan sistem retrieval leksikal, semantik, dan hybrid",
+        "Halaman 109 Tabel 1: Metrik evaluasi kinerja Recall@1/3/5 dan MRR",
+        "Halaman 109 Bagian 3: Analisis pergeseran semantik (semantic drift) dan ambiguitas pemeringkatan"
+      ],
+      "relevance_to_e17": "Memberikan panduan perancangan modul RAG panduan aplikasi: menyoroti keunggulan pencarian leksikal untuk istilah teknis antarmuka dan mendokumentasikan risiko ambiguitas peringkat pada pendekatan hibrida.",
+      "difference_and_limits": "Studi mengevaluasi TF-IDF (bukan BM25) dan tidak menunjukkan pendekatan hybrid selalu unggul (TF-IDF Recall@5 dan MRR lebih tinggi daripada hybrid). Metrik yang diukur adalah ketepatan urutan dokumen, bukan tingkat halusinasi kalimat akhir atau efektivitas manajerial."
+    }
+  ]
+}

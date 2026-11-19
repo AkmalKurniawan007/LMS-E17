@@ -1,0 +1,62 @@
+{
+  "tanggal_pemeriksaan": "2026-11-06",
+  "catatan": "Log status unduhan naskah lengkap (Full Text PDF) untuk 7 literatur ilmiah terverifikasi. Berkas biner PDF tersimpan di direktori kerja temporer dan ditautkan ke URL resmi penerbit untuk menjaga kebersihan repositori git.",
+  "berkas": [
+    {
+      "id": "I01",
+      "doi": "10.3390/fi17110527",
+      "status_http": 200,
+      "status_unduh": "BERHASIL (449 KB)",
+      "temp_pdf_path": "/tmp/e17-asisten-internasional/I01-conversational.pdf",
+      "url_penerbit": "https://mdpi-res.com/d_attachment/futureinternet/futureinternet-17-00527/article_deploy/futureinternet-17-00527.pdf"
+    },
+    {
+      "id": "I02",
+      "doi": "10.3390/analytics5010008",
+      "status_http": 200,
+      "status_unduh": "BERHASIL (532 KB)",
+      "temp_pdf_path": "/tmp/e17-asisten-internasional/I03-governance.pdf",
+      "url_penerbit": "https://mdpi-res.com/d_attachment/analytics/analytics-05-00008/article_deploy/analytics-05-00008.pdf"
+    },
+    {
+      "id": "N01",
+      "doi": "10.58602/jima-ilkom.v5i2.82",
+      "status_http": 200,
+      "status_unduh": "BERHASIL (715 KB)",
+      "temp_pdf_path": "/tmp/e17-asisten-nasional/pdfs/cand5_jimailkom.pdf",
+      "url_penerbit": "https://e.publication.diskoplampung.com/index.php/jima-ilkom/article/download/82/57/"
+    },
+    {
+      "id": "N02",
+      "doi": "10.54373/hijm.v4i4.6916",
+      "status_http": 200,
+      "status_unduh": "BERHASIL (499 KB)",
+      "temp_pdf_path": "/tmp/e17-asisten-nasional/pdfs/cand2_horizon.pdf",
+      "url_penerbit": "https://ejournal.indo-intellectual.id/index.php/hijm/article/download/6916/4334/53135"
+    },
+    {
+      "id": "N03",
+      "doi": "10.29100/jipi.v9i4.8695",
+      "status_http": 200,
+      "status_unduh": "BERHASIL (348 KB)",
+      "temp_pdf_path": "/tmp/e17-asisten-nasional/pdfs/cand3_jipi.pdf",
+      "url_penerbit": "https://jurnal.stkippgritulungagung.ac.id/index.php/jipi/article/download/8695/2792"
+    },
+    {
+      "id": "N04",
+      "doi": "10.37859/jf.v16i2.12020",
+      "status_http": 200,
+      "status_unduh": "BERHASIL (527 KB)",
+      "temp_pdf_path": "/tmp/e17-asisten-nasional/pdfs/cand1_jf.pdf",
+      "url_penerbit": "https://ejurnal.umri.ac.id/index.php/JIK/article/download/12020/4446/41963"
+    },
+    {
+      "id": "N05",
+      "doi": "10.36085/jsai.v9i1.9897",
+      "status_http": 200,
+      "status_unduh": "BERHASIL (400 KB)",
+      "temp_pdf_path": "/tmp/e17-asisten-nasional/pdfs/jsai_9897.pdf",
+      "url_penerbit": "https://jurnal.umb.ac.id/index.php/JSAI/article/download/9897/5788/41154"
+    }
+  ]
+}

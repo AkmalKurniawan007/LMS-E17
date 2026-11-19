@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Diagram Alur Kerja Sistem LMS E17 Course</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: #0b1120;
+      color: #1e293b;
+      width: 2500px;
+      min-height: 1850px;
+      padding: 30px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 25px;
+    }
+
+    /* Top Master Header */
+    .master-header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      padding: 24px 36px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
+    }
+    .header-left {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      padding: 4px 14px;
+      border-radius: 9999px;
+      color: #60a5fa;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      width: fit-content;
+    }
+    .master-title {
+      font-size: 32px;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: -0.02em;
+    }
+    .master-subtitle {
+      font-size: 16px;
+      color: #94a3b8;
+      font-weight: 500;
+    }
+    .header-badges {
+      display: flex;
+      gap: 12px;
+    }
+    .stat-badge {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 10px 18px;
+      border-radius: 12px;
+      text-align: right;
+    }
+    .stat-val {
+      font-size: 20px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .stat-lbl {
+      font-size: 11px;
+      color: #64748b;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+
+    /* Columns Grid */
+    .flow-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 24px;
+      flex: 1;
+    }
+
+    /* Column Container */
+    .flow-column {
+      background: #0f172a;
+      border-radius: 20px;
+      border: 1px solid #1e293b;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 15px 35px -10px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Column Header */
+    .col-header {
+      padding: 18px 22px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .col-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+    .col-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .col-title {
+      font-size: 17px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: -0.01em;
+    }
+    .col-desc {
+      font-size: 12px;
+      color: #94a3b8;
+      font-weight: 500;
+    }
+
+    /* Theme Accents per Actor */
+    .theme-buyer .col-header { background: linear-gradient(135deg, rgba(2, 132, 199, 0.25) 0%, rgba(15, 23, 42, 0.8) 100%); }
+    .theme-buyer .col-icon { background: #0284c7; color: white; box-shadow: 0 8px 16px -4px rgba(2, 132, 199, 0.5); }
+    .theme-buyer .step-pill { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
+    .theme-buyer .card-step:hover { border-color: #0284c7; }
+
+    .theme-student .col-header { background: linear-gradient(135deg, rgba(16, 185, 129, 0.25) 0%, rgba(15, 23, 42, 0.8) 100%); }
+    .theme-student .col-icon { background: #10b981; color: white; box-shadow: 0 8px 16px -4px rgba(16, 185, 129, 0.5); }
+    .theme-student .step-pill { background: #d1fae5; color: #047857; border-color: #a7f3d0; }
+    .theme-student .card-step:hover { border-color: #10b981; }
+
+    .theme-mentor .col-header { background: linear-gradient(135deg, rgba(139, 92, 246, 0.25) 0%, rgba(15, 23, 42, 0.8) 100%); }
+    .theme-mentor .col-icon { background: #8b5cf6; color: white; box-shadow: 0 8px 16px -4px rgba(139, 92, 246, 0.5); }
+    .theme-mentor .step-pill { background: #ede9fe; color: #6d28d9; border-color: #ddd6fe; }
+    .theme-mentor .card-step:hover { border-color: #8b5cf6; }
+
+    .theme-admin .col-header { background: linear-gradient(135deg, rgba(245, 158, 11, 0.25) 0%, rgba(15, 23, 42, 0.8) 100%); }
+    .theme-admin .col-icon { background: #f59e0b; color: white; box-shadow: 0 8px 16px -4px rgba(245, 158, 11, 0.5); }
+    .theme-admin .step-pill { background: #fef3c7; color: #b45309; border-color: #fde68a; }
+    .theme-admin .card-step:hover { border-color: #f59e0b; }
+
+    /* Steps Flow Container */
+    .steps-container {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+    }
+
+    /* Step Card */
+    .card-step {
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 18px 20px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+      transition: all 0.2s ease;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .step-pill {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 9999px;
+      border: 1px solid transparent;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .route-badge {
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      max-width: 280px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.3;
+    }
+    .card-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .card-list li {
+      font-size: 12.5px;
+      color: #334155;
+      line-height: 1.45;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .card-list li::before {
+      content: "•";
+      color: #94a3b8;
+      font-weight: bold;
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    /* Flow Arrow Connector */
+    .connector-arrow {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 12px;
+      color: #475569;
+    }
+    .connector-arrow svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: #64748b;
+      stroke-width: 2.5;
+    }
+
+    /* Footer Integration Legend */
+    .master-footer {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      padding: 18px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #94a3b8;
+      font-size: 12.5px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+    }
+    .footer-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .footer-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: #f8fafc;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .footer-pills {
+      display: flex;
+      gap: 10px;
+    }
+    .footer-pill {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 4px 12px;
+      border-radius: 6px;
+      color: #cbd5e1;
+      font-weight: 500;
+    }
+    .footer-right {
+      color: #64748b;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- MASTER HEADER -->
+  <header class="master-header">
+    <div class="header-left">
+      <div class="brand-pill">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+        LMS E17 Course Platform
+      </div>
+      <h1 class="master-title">Diagram Alur Kerja Operasional 4 Aktor Sistem</h1>
+      <p class="master-subtitle">Panduan Alur Menyeluruh: Pembeli Video Mandiri, Siswa Kelas Mentoring & Bootcamp, Mentor Pengajar, serta Administrator</p>
+    </div>
+    <div class="header-badges">
+      <div class="stat-badge">
+        <div class="stat-val">4 Aktor</div>
+        <div class="stat-lbl">Entitas Peran</div>
+      </div>
+      <div class="stat-badge">
+        <div class="stat-val">24 Langkah</div>
+        <div class="stat-lbl">Tahapan Terpadu</div>
+      </div>
+      <div class="stat-badge">
+        <div class="stat-val">Next.js 16 + Supabase</div>
+        <div class="stat-lbl">Arsitektur Backend</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 4 COLUMNS WORKFLOW -->
+  <main class="flow-grid">
+
+    <!-- COLUMN 1: BUYER -->
+    <section class="flow-column theme-buyer">
+      <div class="col-header">
+        <div class="col-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+        </div>
+        <div class="col-title-wrap">
+          <div class="col-title">1. Pembeli Video Mandiri</div>
+          <div class="col-desc">Paket Self-Paced (Video Rekaman On-Demand)</div>
+        </div>
+      </div>
+
+      <div class="steps-container">
+        <!-- Step 1.1 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 1.1</span>
+            <span class="route-badge">/[locale]/programs</span>
+          </div>
+          <div class="card-title">Pilih Program & Paket Video</div>
+          <ul class="card-list">
+            <li>Pengunjung membuka katalog pelatihan E17 Course.</li>
+            <li>Meninjau silabus modul pembelajaran & video.</li>
+            <li>Memilih <strong>Tier Junior / Self-Paced</strong> (Video Only).</li>
+            <li>Menekan tombol <code>[Beli Paket]</code> untuk melanjutkan.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 1.2 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 1.2</span>
+            <span class="route-badge">/[locale]/checkout</span>
+          </div>
+          <div class="card-title">Kasir Checkout & Pemilihan Metode</div>
+          <ul class="card-list">
+            <li>Sistem menghitung total biaya secara otoritatif.</li>
+            <li>Memilih metode bayar: <strong>Transfer Bank Manual</strong> atau Gateway Duitku (Virtual Account / QRIS).</li>
+            <li>Menekan <code>[Konfirmasi Pesanan]</code> untuk mengunci order.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 1.3 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 1.3</span>
+            <span class="route-badge">/[locale]/pembeli/register</span>
+          </div>
+          <div class="card-title">Pendaftaran Akun Pembeli</div>
+          <ul class="card-list">
+            <li>Pengguna baru mendaftarkan nama, email, dan sandi.</li>
+            <li>Akun tersimpan di basis data dengan role <code>NULL</code>.</li>
+            <li>Sesi disimpan aman melalui cookie HTTP-Only.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 1.4 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 1.4</span>
+            <span class="route-badge">/pembeli/payment/[orderId]</span>
+          </div>
+          <div class="card-title">Instruksi Bayar & Unggah Struk</div>
+          <ul class="card-list">
+            <li>Mendapatkan rekening tujuan bank / nomor VA.</li>
+            <li>Pembeli mentransfer dana sesuai nominal tagihan.</li>
+            <li>Mengunggah foto struk transfer ke storage <code>payment-proofs</code>.</li>
+            <li>Status pesanan berubah menjadi <strong>PENDING</strong>.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 1.5 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 1.5</span>
+            <span class="route-badge">/pembeli/kelas-saya</span>
+          </div>
+          <div class="card-title">Aktivasi Hak Belajar Pembeli</div>
+          <ul class="card-list">
+            <li>Admin mengonfirmasi struk -> status berubah <strong>PAID</strong>.</li>
+            <li>Sistem menerbitkan hak akses pada tabel <code>video_access</code>.</li>
+            <li>Pembeli membuka menu <code>[Kelas Saya]</code> untuk memulai.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 1.6 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 1.6</span>
+            <span class="route-badge">/id/kelas/[programId]</span>
+          </div>
+          <div class="card-title">Pemutar Video & Riwayat Chat</div>
+          <ul class="card-list">
+            <li>Server memverifikasi token hak sebelum memutar video.</li>
+            <li>Pembeli menonton rekaman episode materi secara mandiri.</li>
+            <li>Dapat mengakses arsip chat tanya-jawab terdahulu.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLUMN 2: STUDENT -->
+    <section class="flow-column theme-student">
+      <div class="col-header">
+        <div class="col-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <div class="col-title-wrap">
+          <div class="col-title">2. Siswa Kelas LMS</div>
+          <div class="col-desc">Mentoring Plus & Pro Bootcamp (Tatap Muka)</div>
+        </div>
+      </div>
+
+      <div class="steps-container">
+        <!-- Step 2.1 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 2.1</span>
+            <span class="route-badge">Admin Batch / Impor</span>
+          </div>
+          <div class="card-title">Pendaftaran & Penetapan Tier</div>
+          <ul class="card-list">
+            <li>Mendaftar paket Expert/Bootcamp (4 Sesi Live Zoom).</li>
+            <li>Atau didaftarkan massal oleh Admin via berkas Excel.</li>
+            <li>Tercatat di tabel <code>enrollments</code> dengan tier kanonikal.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 2.2 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 2.2</span>
+            <span class="route-badge">/login -> /siswa</span>
+          </div>
+          <div class="card-title">Masuk Portal LMS & Dashboard</div>
+          <ul class="card-list">
+            <li>Siswa masuk menggunakan email atau Google OAuth.</li>
+            <li>Middleware memverifikasi role <code>siswa</code>.</li>
+            <li>Dashboard menampilkan: agenda kelas, pengumuman, dan tautan Zoom tatap muka mendatang.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 2.3 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 2.3</span>
+            <span class="route-badge">/siswa/courses</span>
+          </div>
+          <div class="card-title">Sesi Interaktif & Presensi Sesi</div>
+          <ul class="card-list">
+            <li>Siswa mengklik tautan Zoom meeting tatap muka.</li>
+            <li>Mengikuti perkuliahan langsung bersama mentor.</li>
+            <li>Memasukkan token presensi untuk klaim kehadiran.</li>
+            <li>Data kehadiran tervalidasi di tabel <code>attendances</code>.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 2.4 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 2.4</span>
+            <span class="route-badge">/siswa/learn & /quiz</span>
+          </div>
+          <div class="card-title">Pelajari Materi & Kerjakan Kuis</div>
+          <ul class="card-list">
+            <li>Mengunduh slide, dokumen silabus, dan modul.</li>
+            <li>Menekan tombol <code>[Tandai Selesai Belajar]</code>.</li>
+            <li>Mengerjakan kuis reguler pilihan ganda sesi.</li>
+            <li>Mengerjakan kuis BNSP internal (skor tertutup server).</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 2.5 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 2.5</span>
+            <span class="route-badge">/siswa/assignments</span>
+          </div>
+          <div class="card-title">Kumpul Tugas & Proyek Akhir</div>
+          <ul class="card-list">
+            <li>Mengunggah link repositori Git / demo / laporan tugas.</li>
+            <li>Mendapatkan skor nilai dan catatan ulasan perbaikan dari mentor pengampu.</li>
+            <li>Menyelesaikan Proyek Akhir Capstone kelulusan.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 2.6 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 2.6</span>
+            <span class="route-badge">/siswa/certificates</span>
+          </div>
+          <div class="card-title">Klaim Sertifikat & Portofolio</div>
+          <ul class="card-list">
+            <li>Sistem menghitung <code>final_grade</code> (Passing Grade &gt;= 70).</li>
+            <li>Mengunduh sertifikat resmi PDF ber-QR code.</li>
+            <li>Menyusun portofolio proyek di <code>/siswa/portfolio</code> untuk ditampilkan di profil publik.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLUMN 3: MENTOR -->
+    <section class="flow-column theme-mentor">
+      <div class="col-header">
+        <div class="col-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
+        <div class="col-title-wrap">
+          <div class="col-title">3. Mentor / Pengajar</div>
+          <div class="col-desc">Bimbingan Kelas, Presensi, Penilaian & Review</div>
+        </div>
+      </div>
+
+      <div class="steps-container">
+        <!-- Step 3.1 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 3.1</span>
+            <span class="route-badge">/login -> /mentor</span>
+          </div>
+          <div class="card-title">Login & Kalender Mengajar</div>
+          <ul class="card-list">
+            <li>Mentor login dengan kredensial peran <code>mentor</code>.</li>
+            <li>Melihat daftar batch yang ditugaskan (<code>batch_mentors</code>).</li>
+            <li>Memantau kalender jadwal sesi mengajar terdekat.</li>
+            <li>Melihat rekap antrean tugas siswa yang perlu dinilai.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 3.2 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 3.2</span>
+            <span class="route-badge">/mentor/batches/[id]</span>
+          </div>
+          <div class="card-title">Kelola Sesi & Buka Kelas Zoom</div>
+          <ul class="card-list">
+            <li>Membuka ruang sesi kelas pembelajaran.</li>
+            <li>Menyiapkan materi tayang dan dokumen bacaan.</li>
+            <li>Menempelkan link ruang Zoom / Google Meet.</li>
+            <li>Mengaktifkan sesi tatap muka interaktif bagi siswa.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 3.3 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 3.3</span>
+            <span class="route-badge">Tab Presensi Mentor</span>
+          </div>
+          <div class="card-title">Presensi Kehadiran Siswa</div>
+          <ul class="card-list">
+            <li>Memeriksa peserta yang hadir di ruang Zoom.</li>
+            <li>Mengubah status: Hadir, Izin, Sakit, atau Alpha.</li>
+            <li>Menekan tombol <code>[Tandai Semua Hadir]</code>.</li>
+            <li>Menyimpan rekapitulasi presensi sesi ke database.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 3.4 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 3.4</span>
+            <span class="route-badge">/mentor/assignments</span>
+          </div>
+          <div class="card-title">Penilaian Tugas & Ulasan Feedback</div>
+          <ul class="card-list">
+            <li>Membuka kiriman tugas dan repositori GitHub siswa.</li>
+            <li>Menguji fungsionalitas hasil tugas pemrograman.</li>
+            <li>Menginputkan skor nilai angka (skor 0 - 100).</li>
+            <li>Menulis komentar evaluasi dan catatan perbaikan.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 3.5 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 3.5</span>
+            <span class="route-badge">/mentor/projects/[id]</span>
+          </div>
+          <div class="card-title">Evaluasi Proyek Akhir Capstone</div>
+          <ul class="card-list">
+            <li>Meninjau demo aplikasi proyek akhir siswa.</li>
+            <li>Menilai kesesuaian rubrik kelulusan capstone.</li>
+            <li>Menetapkan rekomendasi keputusan proyek.</li>
+            <li>Menyimpan skor proyek akhir ke buku nilai kelas.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 3.6 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 3.6</span>
+            <span class="route-badge">/mentor/portfolio-review</span>
+          </div>
+          <div class="card-title">Validasi Portofolio Karya Siswa</div>
+          <ul class="card-list">
+            <li>Menerima antrean karya portofolio yang diajukan.</li>
+            <li>Memeriksa keaslian dan standar mutu karya siswa.</li>
+            <li>Menekan <code>[Validasi & Setujui]</code> untuk tayang publik.</li>
+            <li>Atau <code>[Tolak dengan Catatan]</code> jika butuh revisi.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLUMN 4: ADMIN -->
+    <section class="flow-column theme-admin">
+      <div class="col-header">
+        <div class="col-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
+        <div class="col-title-wrap">
+          <div class="col-title">4. Administrator Sistem</div>
+          <div class="col-desc">Verifikasi Transaksi, Batch, Kredensial & Audit</div>
+        </div>
+      </div>
+
+      <div class="steps-container">
+        <!-- Step 4.1 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 4.1</span>
+            <span class="route-badge">/admin & /marketing/dashboard</span>
+          </div>
+          <div class="card-title">Pantau KPI Dashboard & Omzet</div>
+          <ul class="card-list">
+            <li>Login dengan wewenang admin kanonikal.</li>
+            <li>Memonitor grafik pendaftaran dan total siswa aktif.</li>
+            <li>Memonitor transaksi masuk, omzet, dan laporan leads.</li>
+            <li>Melihat alert operasional sistem terkini.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 4.2 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 4.2</span>
+            <span class="route-badge">/admin/marketing/orders</span>
+          </div>
+          <div class="card-title">Verifikasi Bukti Bayar & Rekonsiliasi</div>
+          <ul class="card-list">
+            <li>Memeriksa struk transfer mutasi bank pembeli.</li>
+            <li>Menekan tombol <code>[Konfirmasi Lunas]</code> via RPC.</li>
+            <li>Sistem otomatis mengaktifkan hak kelas atau video.</li>
+            <li>Melakukan rekonsiliasi transaksi gateway Duitku.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 4.3 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 4.3</span>
+            <span class="route-badge">/admin/programs & /batches</span>
+          </div>
+          <div class="card-title">Kelola Program, Batch & Jadwal</div>
+          <ul class="card-list">
+            <li>Menyusun kurikulum master dan template materi sesi.</li>
+            <li>Membuat Batch Kelas baru dengan jadwal mulai & usai.</li>
+            <li>Menugaskan mentor pembimbing ke tabel <code>batch_mentors</code>.</li>
+            <li>Menjalankan generator sesi batch dari template master.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 4.4 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 4.4</span>
+            <span class="route-badge">/admin/students/import</span>
+          </div>
+          <div class="card-title">Kelola Siswa & Impor Massal Excel</div>
+          <ul class="card-list">
+            <li>Mendaftarkan akun siswa secara manual jika diperlukan.</li>
+            <li>Mengunggah berkas Excel/CSV untuk ratusan siswa baru.</li>
+            <li>Sistem memetakan data siswa langsung ke batch kelas.</li>
+            <li>Menetapkan tingkatan hak belajar (Access Tiers).</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 4.5 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 4.5</span>
+            <span class="route-badge">/admin/grades & /certificates</span>
+          </div>
+          <div class="card-title">Rekap Nilai & Terbitkan Sertifikat</div>
+          <ul class="card-list">
+            <li>Mengecek kalkulasi nilai akhir gabungan peserta.</li>
+            <li>Memfilter siswa yang berhak lulus (passing grade).</li>
+            <li>Memilih template latar sertifikat JPG resmi.</li>
+            <li>Menjalankan <code>[Generate PDF Sertifikat Massal]</code> ber-QR.</li>
+          </ul>
+        </div>
+
+        <div class="connector-arrow">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+        </div>
+
+        <!-- Step 4.6 -->
+        <div class="card-step">
+          <div class="card-top">
+            <span class="step-pill">Langkah 4.6</span>
+            <span class="route-badge">/admin/broadcast & /audit</span>
+          </div>
+          <div class="card-title">Siaran Pengumuman & Audit Log</div>
+          <ul class="card-list">
+            <li>Mengirimkan broadcast pengumuman serentak ke kelas.</li>
+            <li>Pesan masuk ke lonceng notifikasi & antrean email.</li>
+            <li>Mengonfigurasi bobot persentase nilai kelulusan.</li>
+            <li>Memeriksa rekaman <code>audit_logs</code> keamanan sistem.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MASTER FOOTER -->
+  <footer class="master-footer">
+    <div class="footer-left">
+      <span class="footer-title">Integritas Alur Sistem:</span>
+      <div class="footer-pills">
+        <span class="footer-pill">ACID Database RPCs</span>
+        <span class="footer-pill">Server-Side Authorization Guard</span>
+        <span class="footer-pill">PostgreSQL 17.6 + RLS</span>
+        <span class="footer-pill">Human-in-the-Loop Verification</span>
+      </div>
+    </div>
+    <div class="footer-right">
+      LMS E17 Course Architecture &copy; 2026 • Dokumen Lampiran Proposal Tugas Akhir
+    </div>
+  </footer>
+
+</body>
+</html>

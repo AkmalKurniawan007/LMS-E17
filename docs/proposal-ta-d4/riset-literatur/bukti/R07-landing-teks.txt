@@ -1,0 +1,79 @@
+Systematic Literature Review on Open Educational Resources Recommender Systems
+| International Journal of Interactive Mobile Technologies (iJIM)
+Skip to main content
+Skip to main navigation menu
+Skip to site footer
+Open Menu
+Current
+Archives
+For Authors
+Ethical Guidelines
+Submissions
+FAQ
+About
+About the Journal
+Editorial Team
+Publisher
+Privacy Statement
+Contact
+Search
+Register
+Login
+Home
+/
+Archives
+/
+Vol. 16 No. 18 (2022)
+/
+Papers
+Systematic Literature Review on Open Educational Resources Recommender Systems
+Authors
+Rima Sandoussi
+SSLab, ENSIAS, Mohammed V university
+Meriem Hnida
+Najima Daoudi
+Rachida Ajhoun
+DOI:
+https://doi.org/10.3991/ijim.v16i18.32197
+Keywords:
+Recommender Systems, 											Open Educational Resources, 											Systematic literature review
+Abstract
+background: In recent years, recommender systems (RS) have grown in popularity among learning and education stakeholders, while open educational resources (OER) have begun to be deployed to improve the education field. The selection of OERs should not be haphazard; rather, it should be based on the learning objectives and (RS) commonly utilized to overcome the abundance of OER. Objective: The aim of this paper is to examine the current advances in OER recommenders and the different commonly used recommendation approaches and technical features, to position our future research alongside the existing. Method: A systematic literature review with a deductive approach using the grounded theory technique, combining quantitative and qualitative analysis by adopting open coding (inductive and deductive) for content analysis. Databases: we employed Google Scholar as a search engine to crawl data. Results: The findings are presented according to the (Bernard, H. Russell .2000) process. We present the results of the analysis using quotes from interviews that illuminate the theory (exemplars). Conclusion: The review reveals an emerging interest in the area; nevertheless, hybrid interactive systems; chatbot-based, dedicated to course creators are lacking. Further and future research is needed
+Downloads
+PDF
+Published
+2022-10-03
+How to Cite
+Sandoussi, R., Hnida, M., Daoudi, N., & Ajhoun, R. (2022). Systematic Literature Review on Open Educational Resources Recommender Systems. International Journal of Interactive Mobile Technologies (iJIM), 16(18), pp. 44–77. https://doi.org/10.3991/ijim.v16i18.32197
+More Citation Formats
+ACM
+ACS
+APA
+ABNT
+Chicago
+Harvard
+IEEE
+MLA
+Turabian
+Vancouver
+Download Citation
+Endnote/Zotero/Mendeley (RIS)
+BibTeX
+Issue
+Vol. 16 No. 18 (2022)
+Section
+Papers
+License
+Copyright (c) 2022 rima sandoussi
+This work is licensed under a Creative Commons Attribution 4.0 International License.
+Rankings
+Scopus (Q2)
+Computer Networks and Communications:
+Computer Science Applications:
+SCImago
+Google Scholar
+#9 out of 20 in Top Publications in Human Computer Interaction
+Other journals
+Your article doesn't fit this journal's scope? Have a look at our other journals: https://online-journals.org
+International Journal of Interactive Mobile Technologies (iJIM)  – eISSN: 1865-7923
+Indexed in Elsevier Scopus, EI Compendex, EBSCO, dblp, and Scilit. Long-term archiving is assured by Portico. Plagiarism check by iThenticate. Published under CC-BY.

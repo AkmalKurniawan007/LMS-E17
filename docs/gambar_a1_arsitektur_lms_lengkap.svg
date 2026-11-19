@@ -1,0 +1,307 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1600" viewBox="0 0 2200 1600">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .border { stroke: #334155; stroke-width: 3; fill: none; }
+      .header-bg { fill: #0f172a; }
+      .layer-header-bg { fill: #1e293b; }
+      .layer-bg { fill: #ffffff; stroke: #64748b; stroke-width: 2; }
+      .box-bg { fill: #ffffff; stroke: #475569; stroke-width: 2; }
+      .box-dashed { fill: #ffffff; stroke: #334155; stroke-width: 2; stroke-dasharray: 8,5; }
+      .box-header { fill: #334155; }
+      .box-header-ai { fill: #0f172a; }
+      .text-white { font-family: 'Times New Roman', serif; fill: #ffffff; font-weight: bold; }
+      .text-title { font-family: 'Times New Roman', serif; fill: #ffffff; font-size: 26px; font-weight: bold; text-anchor: middle; }
+      .text-sub { font-family: 'Times New Roman', serif; fill: #cbd5e1; font-size: 18px; text-anchor: middle; }
+      .layer-title { font-family: 'Times New Roman', serif; fill: #ffffff; font-size: 18px; font-weight: bold; }
+      .box-title { font-family: 'Times New Roman', serif; fill: #ffffff; font-size: 16px; font-weight: bold; text-anchor: middle; }
+      .item-text { font-family: 'Times New Roman', serif; fill: #1e293b; font-size: 14px; }
+      .badge-ai { font-family: 'Times New Roman', serif; fill: #0f172a; font-size: 13px; font-weight: bold; }
+      .actor-box { fill: #f1f5f9; stroke: #334155; stroke-width: 2; }
+      .actor-title { font-family: 'Times New Roman', serif; fill: #0f172a; font-size: 17px; font-weight: bold; text-anchor: middle; }
+      .actor-desc { font-family: 'Times New Roman', serif; fill: #475569; font-size: 13px; text-anchor: middle; }
+      .arrow { stroke: #334155; stroke-width: 2.5; marker-end: url(#arrowhead); }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#334155" />
+    </marker>
+  </defs>
+
+  <!-- Background & Border -->
+  <rect width="2200" height="1600" class="bg" />
+  <rect x="6" y="6" width="2188" height="1588" class="border" />
+
+  <!-- Title Header -->
+  <rect x="10" y="10" width="2180" height="65" class="header-bg" />
+  <text x="1100" y="38" class="text-title">ARSITEKTUR PRODUK LMS E17 COURSE (MENYELURUH)</text>
+  <text x="1100" y="62" class="text-sub">Gambar A.1 Arsitektur LMS Lengkap - Topologi Lapisan Komponen &amp; Batas Usulan Asisten AI</text>
+
+  <!-- Layer 1: Actors -->
+  <rect x="25" y="90" width="2150" height="105" class="layer-bg" />
+  <rect x="25" y="90" width="2150" height="28" class="layer-header-bg" />
+  <text x="40" y="110" class="layer-title">1. LAPISAN AKTOR PENGGUNA (ACTORS)</text>
+
+  <!-- Actors -->
+  <g transform="translate(45, 125)"><rect width="390" height="60" class="actor-box" rx="6"/><text x="195" y="28" class="actor-title">Pengunjung / Publik</text><text x="195" y="48" class="actor-desc">Landing Page &amp; Verifikasi Sertifikat</text></g>
+  <g transform="translate(475, 125)"><rect width="390" height="60" class="actor-box" rx="6"/><text x="195" y="28" class="actor-title">Pembeli Terdaftar</text><text x="195" y="48" class="actor-desc">Kasir Checkout &amp; Modul Mandiri</text></g>
+  <g transform="translate(905, 125)"><rect width="390" height="60" class="actor-box" rx="6"/><text x="195" y="28" class="actor-title">Siswa (4 Tiers)</text><text x="195" y="48" class="actor-desc">Kelas LMS, Tugas, Kuis &amp; BNSP</text></g>
+  <g transform="translate(1335, 125)"><rect width="390" height="60" class="actor-box" rx="6"/><text x="195" y="28" class="actor-title">Mentor / Pengajar</text><text x="195" y="48" class="actor-desc">Sesi, Presensi &amp; Evaluasi Tugas</text></g>
+  <g transform="translate(1765, 125)"><rect width="390" height="60" class="actor-box" rx="6"/><text x="195" y="28" class="actor-title">Administrator</text><text x="195" y="48" class="actor-desc">Operasional, Verifikasi &amp; Audit</text></g>
+
+  <!-- Arrows 1 -> 2 -->
+  <line x1="240" y1="185" x2="240" y2="225" class="arrow" />
+  <line x1="670" y1="185" x2="670" y2="225" class="arrow" />
+  <line x1="1100" y1="185" x2="1100" y2="225" class="arrow" />
+  <line x1="1530" y1="185" x2="1530" y2="225" class="arrow" />
+  <line x1="1960" y1="185" x2="1960" y2="225" class="arrow" />
+
+  <!-- Layer 2: Presentation -->
+  <rect x="25" y="225" width="2150" height="310" class="layer-bg" />
+  <rect x="25" y="225" width="2150" height="32" class="layer-header-bg" />
+  <text x="40" y="247" class="layer-title">2. LAPISAN ANTARMUKA PENGGUNA (PRESENTATION LAYER - Next.js 16 App Router Client &amp; Server Components)</text>
+
+  <!-- Boxes in Presentation Layer -->
+  <g transform="translate(45, 270)">
+    <rect width="480" height="250" class="box-bg" rx="4"/>
+    <rect width="480" height="32" class="box-header" rx="4"/>
+    <text x="240" y="22" class="box-title">Portal Publik &amp; Marketing</text>
+    <text x="16" y="58" class="badge-ai">[EKSISTING - rute [locale]/(marketing)]</text>
+    <text x="16" y="82" class="item-text">• Landing Page, Katalog Program &amp; Silabus</text>
+    <text x="16" y="106" class="item-text">• Kasir Checkout (Transfer Manual &amp; Duitku Gateway)</text>
+    <text x="16" y="130" class="item-text">• Halaman Verifikasi Pembayaran &amp; Bukti Transfer</text>
+    <text x="16" y="154" class="item-text">• Showcase Portofolio Siswa Publik ([username])</text>
+    <text x="16" y="178" class="item-text">• Laman Verifikasi Keabsahan Sertifikat Publik (/verify/[id])</text>
+    <text x="16" y="202" class="item-text">• Pelacakan Leads CRM &amp; Perekam Kunjungan Web</text>
+  </g>
+
+  <g transform="translate(545, 270)">
+    <rect width="480" height="250" class="box-bg" rx="4"/>
+    <rect width="480" height="32" class="box-header" rx="4"/>
+    <text x="240" y="22" class="box-title">Portal Akun Pembeli</text>
+    <text x="16" y="58" class="badge-ai">[EKSISTING - rute pembeli/*]</text>
+    <text x="16" y="82" class="item-text">• Dashboard Pembeli &amp; Ringkasan Status Transaksi</text>
+    <text x="16" y="106" class="item-text">• Instruksi Bayar (Virtual Account Duitku &amp; QRIS)</text>
+    <text x="16" y="130" class="item-text">• Akses Modul Mandiri (Module Access Grants)</text>
+    <text x="16" y="154" class="item-text">• Koleksi Video Pembelajaran Mandiri (Video Access)</text>
+    <text x="16" y="178" class="item-text">• Riwayat Percakapan Obrolan (Read-Only Split Chat)</text>
+    <text x="16" y="202" class="item-text">• Pengaturan Profil &amp; Consent Portofolio Pembeli</text>
+  </g>
+
+  <g transform="translate(1045, 270)">
+    <rect width="560" height="250" class="box-bg" rx="4"/>
+    <rect width="560" height="32" class="box-header" rx="4"/>
+    <text x="280" y="22" class="box-title">Portal LMS Terotentikasi (RBAC)</text>
+    <text x="16" y="58" class="badge-ai">[EKSISTING - rute (lms)/(dashboard)/*]</text>
+    <text x="16" y="82" class="item-text">• Siswa: Kelas Saya, Viewer Materi, Presensi Mandiri, Tugas &amp; Kuis</text>
+    <text x="16" y="106" class="item-text">• Siswa: Uji Kompetensi BNSP Internal, Sertifikat &amp; Portofolio</text>
+    <text x="16" y="130" class="item-text">• Mentor: Kalender Sesi, Presensi Kelas, Penilaian Tugas &amp; Capstone</text>
+    <text x="16" y="154" class="item-text">• Mentor: Evaluasi Portofolio Siswa &amp; Asesmen BNSP</text>
+    <text x="16" y="178" class="item-text">• Admin: CRUD Batch/Program Master, Staf &amp; User Management,</text>
+    <text x="16" y="202" class="item-text">  Verifikasi Bukti Transfer &amp; Rekonsiliasi Gateway, Pengaturan &amp; Audit</text>
+    <text x="16" y="226" class="item-text">• Komunikasi: Chat Kelas/DM Realtime &amp; Helpdesk Tiket Bantuan</text>
+  </g>
+
+  <g transform="translate(1625, 270)">
+    <rect width="530" height="250" class="box-dashed" rx="4"/>
+    <rect width="530" height="32" class="box-header-ai" rx="4"/>
+    <text x="265" y="22" class="box-title">Modul Antarmuka Asisten AI (Usulan)</text>
+    <text x="16" y="58" class="badge-ai">[USULAN PENELITIAN TA - BELUM DIIMPLEMENTASIKAN]</text>
+    <text x="16" y="82" class="item-text">• Halaman Pemilih Asisten (Belajar vs Administrasi)</text>
+    <text x="16" y="106" class="item-text">• Dialog Asisten Belajar: Tutor Silabus &amp; Abstention</text>
+    <text x="16" y="130" class="item-text">• Form Generator Draf Paket Soal Kuis dari Modul Ajar</text>
+    <text x="16" y="154" class="item-text">• Dialog Asisten Administrasi: Pelaporan Transaksi Berizin</text>
+    <text x="16" y="178" class="item-text">• Antrean Peninjauan Manusia (Human-in-the-Loop Review)</text>
+    <text x="16" y="202" class="item-text">• Persetujuan Publikasi Kuis ke Siswa &amp; Draf Siaran Broadcast</text>
+  </g>
+
+  <!-- Arrows 2 -> 3 -->
+  <line x1="285" y1="520" x2="285" y2="580" class="arrow" />
+  <line x1="785" y1="520" x2="785" y2="580" class="arrow" />
+  <line x1="1325" y1="520" x2="1325" y2="580" class="arrow" />
+  <line x1="1890" y1="520" x2="1890" y2="580" class="arrow" />
+
+  <!-- Layer 3: Application & Logic -->
+  <rect x="25" y="580" width="2150" height="355" class="layer-bg" />
+  <rect x="25" y="580" width="2150" height="32" class="layer-header-bg" />
+  <text x="40" y="602" class="layer-title">3. LAPISAN APLIKASI &amp; LOGIKA BISNIS (APPLICATION &amp; LOGIC LAYER - Next.js App Router &amp; Server Actions)</text>
+
+  <!-- Boxes in Logic Layer -->
+  <g transform="translate(45, 625)">
+    <rect width="480" height="295" class="box-bg" rx="4"/>
+    <rect width="480" height="32" class="box-header" rx="4"/>
+    <text x="240" y="22" class="box-title">Middleware &amp; Boundary Guard</text>
+    <text x="16" y="58" class="badge-ai">[EKSISTING - src/middleware.ts &amp; lib/auth.server.ts]</text>
+    <text x="16" y="82" class="item-text">• Refresh Sesi Auth Cookie (Supabase SSR updateSession)</text>
+    <text x="16" y="106" class="item-text">• Penegakan Multi-Bahasa next-intl ([locale])</text>
+    <text x="16" y="130" class="item-text">• Otorisasi Peran Kanonikal Admin (isAdminRole / sensitive-read)</text>
+    <text x="16" y="154" class="item-text">• Penegakan Hak Tier Peserta (isEnrollmentTier &amp; hasCapability)</text>
+    <text x="16" y="178" class="item-text">• Proteksi API Route &amp; Webhook Signature HMAC-SHA256</text>
+    <text x="16" y="202" class="item-text">• Pemulihan Kata Sandi Mandiri (Token Kedaluwarsa Ketat)</text>
+  </g>
+
+  <g transform="translate(545, 625)">
+    <rect width="480" height="295" class="box-bg" rx="4"/>
+    <rect width="480" height="32" class="box-header" rx="4"/>
+    <text x="240" y="22" class="box-title">Engine Transaksi &amp; Kasir</text>
+    <text x="16" y="58" class="badge-ai">[EKSISTING - src/lib/payments/* &amp; modular-checkout*]</text>
+    <text x="16" y="82" class="item-text">• Generator Intent Checkout &amp; Mutasi Pembeli Terkunci</text>
+    <text x="16" y="106" class="item-text">• Verifikasi Struk Transfer Manual (Konfirmasi/Tolak via RPC)</text>
+    <text x="16" y="130" class="item-text">• Gateway Adapter Duitku: Invoicing, Status Check, Reconcile</text>
+    <text x="16" y="154" class="item-text">• Route Handler Webhook Penerima (/api/webhooks/duitku)</text>
+    <text x="16" y="178" class="item-text">• Pemenuhan Pesanan Otomatis (settle_duitku_invoice_v1 RPC)</text>
+    <text x="16" y="202" class="item-text">• Penanganan Status Review &amp; Sinkronisasi Hak Modul</text>
+  </g>
+
+  <g transform="translate(1045, 625)">
+    <rect width="560" height="295" class="box-bg" rx="4"/>
+    <rect width="560" height="32" class="box-header" rx="4"/>
+    <text x="280" y="22" class="box-title">Engine Akademik, Evaluasi &amp; Kredensial</text>
+    <text x="16" y="58" class="badge-ai">[EKSISTING - src/app/(lms)/.../actions.ts &amp; lib/*]</text>
+    <text x="16" y="82" class="item-text">• Generator Sesi &amp; Jadwal Batch dari Template Kurikulum Master</text>
+    <text x="16" y="106" class="item-text">• Mutasi Presensi Siswa/Mentor &amp; Token Kehadiran Sesi</text>
+    <text x="16" y="130" class="item-text">• Penilaian Tugas, Proyek Akhir &amp; Server-Side Scoring Kuis BNSP</text>
+    <text x="16" y="154" class="item-text">• Generator Nomor Sertifikat Unik &amp; Registry Revokasi Otoritatif</text>
+    <text x="16" y="178" class="item-text">• Consent Publikasi Portofolio Siswa &amp; Moderasi Showcase Admin</text>
+    <text x="16" y="202" class="item-text">• Pengirim Notifikasi Email Transaksional &amp; Daily Class Reminder Cron</text>
+  </g>
+
+  <g transform="translate(1625, 625)">
+    <rect width="530" height="295" class="box-dashed" rx="4"/>
+    <rect width="530" height="32" class="box-header-ai" rx="4"/>
+    <text x="265" y="22" class="box-title">Mesin Asisten AI (Usulan)</text>
+    <text x="16" y="58" class="badge-ai">[USULAN PENELITIAN TA - BELUM DIIMPLEMENTASIKAN]</text>
+    <text x="16" y="82" class="item-text">• Router Intent &amp; Validasi Parameter Berstruktur (Zod Schema)</text>
+    <text x="16" y="106" class="item-text">• Kamus Alias Bisnis Deterministik (Mapping Istilah Pengguna)</text>
+    <text x="16" y="130" class="item-text">• Allowlisted Function Calling (Query SQL Agregat Read-Only)</text>
+    <text x="16" y="154" class="item-text">• Orchestrator RAG: Chunking &amp; Retrieval Berizin pada Silabus</text>
+    <text x="16" y="178" class="item-text">• Generator Draf Paket Kuis &amp; Draf Pengumuman Terlacak</text>
+    <text x="16" y="202" class="item-text">• Verifikasi Wewenang: Penolakan Netral bagi Non-Admin</text>
+  </g>
+
+  <!-- Arrows 3 -> 4 -->
+  <line x1="285" y1="935" x2="285" y2="980" class="arrow" />
+  <line x1="785" y1="935" x2="785" y2="980" class="arrow" />
+  <line x1="1325" y1="935" x2="1325" y2="980" class="arrow" />
+  <line x1="1890" y1="935" x2="1890" y2="980" class="arrow" />
+
+  <!-- Layer 4: Integration & BaaS -->
+  <rect x="25" y="980" width="2150" height="255" class="layer-bg" />
+  <rect x="25" y="980" width="2150" height="32" class="layer-header-bg" />
+  <text x="40" y="1002" class="layer-title">4. LAPISAN INTEGRASI &amp; LAYANAN BaaS (INTEGRATION &amp; BACKEND-AS-A-SERVICE LAYER)</text>
+
+  <!-- Boxes in BaaS Layer -->
+  <g transform="translate(45, 1025)">
+    <rect width="480" height="195" class="box-bg" rx="4"/>
+    <rect width="480" height="32" class="box-header" rx="4"/>
+    <text x="240" y="22" class="box-title">Supabase Auth &amp; Realtime</text>
+    <text x="16" y="58" class="badge-ai">[EKSISTING]</text>
+    <text x="16" y="82" class="item-text">• Autentikasi Pengguna (Email/Password, JWT Cookie)</text>
+    <text x="16" y="106" class="item-text">• Google OAuth Redirect Handler &amp; Session Exchange</text>
+    <text x="16" y="130" class="item-text">• Realtime Postgres Changes: Ruang Chat Kelas &amp; DM</text>
+    <text x="16" y="154" class="item-text">• Distribusi Pesan Siaran (Broadcast) &amp; Lonceng Notifikasi</text>
+  </g>
+
+  <g transform="translate(545, 1025)">
+    <rect width="480" height="195" class="box-bg" rx="4"/>
+    <rect width="480" height="32" class="box-header" rx="4"/>
+    <text x="240" y="22" class="box-title">Supabase Storage Buckets</text>
+    <text x="16" y="58" class="badge-ai">[EKSISTING &amp; USULAN]</text>
+    <text x="16" y="82" class="item-text">• Private: payment-proofs (Struk Transfer Pembeli)</text>
+    <text x="16" y="106" class="item-text">• Private: task-submissions (Berkas Dokumen Tugas Siswa)</text>
+    <text x="16" y="130" class="item-text">• Private: assessment-evidence (Bukti Portofolio Asesmen)</text>
+    <text x="16" y="154" class="item-text">• Public: certificate-pdf (Berkas Sertifikat Kelulusan)</text>
+    <text x="16" y="178" class="item-text">• [USULAN] Private: syllabus-docs (Rujukan Korpus RAG)</text>
+  </g>
+
+  <g transform="translate(1045, 1025)">
+    <rect width="560" height="195" class="box-bg" rx="4"/>
+    <rect width="560" height="32" class="box-header" rx="4"/>
+    <text x="280" y="22" class="box-title">Eksternal: Duitku &amp; Email SMTP</text>
+    <text x="16" y="58" class="badge-ai">[EKSISTING]</text>
+    <text x="16" y="82" class="item-text">• Duitku Payment Gateway API (Virtual Account &amp; QRIS)</text>
+    <text x="16" y="106" class="item-text">• Validasi Hash HMAC-SHA256 &amp; Inquiry Status Server</text>
+    <text x="16" y="130" class="item-text">• SMTP Nodemailer: Pengingat Kelas Harian &amp; Notifikasi Akun</text>
+    <text x="16" y="154" class="item-text">• Penanganan Kegagalan: Fail-Closed &amp; Logging Simulasi</text>
+  </g>
+
+  <g transform="translate(1625, 1025)">
+    <rect width="530" height="195" class="box-dashed" rx="4"/>
+    <rect width="530" height="32" class="box-header-ai" rx="4"/>
+    <text x="265" y="22" class="box-title">Penyedia Model AI (Usulan)</text>
+    <text x="16" y="58" class="badge-ai">[USULAN PENELITIAN TA - BELUM DIIMPLEMENTASIKAN]</text>
+    <text x="16" y="82" class="item-text">• LLM Inference Provider (Ekstraksi Entitas &amp; Sintesis Jawaban)</text>
+    <text x="16" y="106" class="item-text">• Embedding Inference Provider (Representasi Vektor Korpus)</text>
+    <text x="16" y="130" class="item-text">• Vector Database / pgvector Index (Pencarian Kemiripan Semantik)</text>
+    <text x="16" y="154" class="item-text">• Batas Keamanan: Model TIDAK memegang kredensial DB langsung</text>
+  </g>
+
+  <!-- Arrows 4 -> 5 -->
+  <line x1="285" y1="1235" x2="285" y2="1275" class="arrow" />
+  <line x1="785" y1="1235" x2="785" y2="1275" class="arrow" />
+  <line x1="1325" y1="1235" x2="1325" y2="1275" class="arrow" />
+  <line x1="1890" y1="1235" x2="1890" y2="1275" class="arrow" />
+
+  <!-- Layer 5: Data Layer -->
+  <rect x="25" y="1275" width="2150" height="250" class="layer-bg" />
+  <rect x="25" y="1275" width="2150" height="32" class="layer-header-bg" />
+  <text x="40" y="1297" class="layer-title">5. LAPISAN BASIS DATA &amp; PERSISTENSI (POSTGRESQL MANAGED BY SUPABASE - Relasi, RLS &amp; Prosedur Tersimpan)</text>
+
+  <!-- Boxes in Data Layer -->
+  <g transform="translate(45, 1320)">
+    <rect width="480" height="190" class="box-bg" rx="4"/>
+    <rect width="480" height="30" class="box-header" rx="4"/>
+    <text x="240" y="21" class="box-title">Tabel Identitas &amp; Kelas (Eksisting)</text>
+    <text x="16" y="52" class="item-text">• users, enrollments (tier kanonikal), batch_mentors</text>
+    <text x="16" y="74" class="item-text">• programs, batches, program_sessions, sessions</text>
+    <text x="16" y="96" class="item-text">• session_unlocks, program_templates, audit_logs</text>
+    <text x="16" y="118" class="item-text">• Seluruh 46 tabel public dilindungi Row Level Security (RLS)</text>
+    <text x="16" y="140" class="item-text">• Service-Role bypass hanya pada boundary terisolasi ketat</text>
+  </g>
+
+  <g transform="translate(545, 1320)">
+    <rect width="480" height="190" class="box-bg" rx="4"/>
+    <rect width="480" height="30" class="box-header" rx="4"/>
+    <text x="240" y="21" class="box-title">Tabel Evaluasi &amp; Kredensial (Eksisting)</text>
+    <text x="16" y="52" class="item-text">• materials, material_progress, tasks, submissions</text>
+    <text x="16" y="74" class="item-text">• quizzes, questions, quiz_attempts, manual_grades</text>
+    <text x="16" y="96" class="item-text">• attendances, attendance_tokens, bnsp_progress</text>
+    <text x="16" y="118" class="item-text">• certificates, portfolios, portfolio_projects, consents</text>
+    <text x="16" y="140" class="item-text">• Prosedur RPC: generate_certificate_number, sync triggers</text>
+  </g>
+
+  <g transform="translate(1045, 1320)">
+    <rect width="560" height="190" class="box-bg" rx="4"/>
+    <rect width="560" height="30" class="box-header" rx="4"/>
+    <text x="280" y="21" class="box-title">Tabel Transaksi &amp; Pemasaran (Eksisting)</text>
+    <text x="16" y="52" class="item-text">• marketing_programs, marketing_leads, page_views</text>
+    <text x="16" y="74" class="item-text">• checkout_orders, module_access_grants, video_access</text>
+    <text x="16" y="96" class="item-text">• payment_invoices, payment_accounts (Bank &amp; Gateway)</text>
+    <text x="16" y="118" class="item-text">• Prosedur RPC Otoritatif: settle_duitku_invoice_v1,</text>
+    <text x="16" y="140" class="item-text">  confirm_checkout_order, lock_checkout_buyer_v1</text>
+  </g>
+
+  <g transform="translate(1625, 1320)">
+    <rect width="530" height="190" class="box-dashed" rx="4"/>
+    <rect width="530" height="30" class="box-header-ai" rx="4"/>
+    <text x="265" y="21" class="box-title">Tabel Asisten AI (Usulan Tambahan)</text>
+    <text x="16" y="52" class="badge-ai">[USULAN PENELITIAN TA - BELUM DIIMPLEMENTASIKAN]</text>
+    <text x="16" y="74" class="item-text">• assistant_logs (Audit Kueri AI, Parameter &amp; Waktu Eksekusi)</text>
+    <text x="16" y="96" class="item-text">• knowledge_chunks (Pecahan Teks Silabus &amp; Vektor Embedding)</text>
+    <text x="16" y="118" class="item-text">• quiz_question_sources (Keterlacakan Draf Soal ke Materi)</text>
+    <text x="16" y="140" class="item-text">• Batas Keamanan: TIDAK ADA akses tulis langsung dari model ke data</text>
+  </g>
+
+  <!-- Legend Footer -->
+  <rect x="25" y="1535" width="2150" height="55" class="layer-bg" />
+  <text x="40" y="1568" style="font-family:'Times New Roman',serif; font-size:16px; font-weight:bold; fill:#0f172a;">LEGENDA ARSITEKTUR:</text>
+
+  <rect x="250" y="1550" width="30" height="24" class="box-bg" />
+  <text x="290" y="1567" class="item-text">Komponen Eksisting (Terpasang / Source Tersedia di Repositori)</text>
+
+  <rect x="800" y="1550" width="30" height="24" class="box-dashed" />
+  <text x="840" y="1567" class="item-text">Komponen Usulan Penelitian TA (Rancangan Asisten AI - Belum Diimplementasikan)</text>
+
+  <line x1="1450" y1="1562" x2="1490" y2="1562" class="arrow" />
+  <text x="1510" y="1567" class="item-text">Aliran Pemanggilan &amp; Kontrak Data Antar-Lapisan (Fail-Closed)</text>
+</svg>

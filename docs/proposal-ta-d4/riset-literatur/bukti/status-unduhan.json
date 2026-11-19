@@ -1,0 +1,26 @@
+[
+  {
+    "id": "R01-rabit-2022",
+    "source_url": "https://jurnal.univrab.ac.id/index.php/rabit/article/download/2181/1116",
+    "error": "HTTP Error 403: Forbidden"
+  },
+  {
+    "id": "R02-prerequisites-2024",
+    "source_url": "https://link.springer.com/content/pdf/10.1186/s40561-024-00301-0.pdf",
+    "resolved_url": "https://link.springer.com/content/pdf/10.1186/s40561-024-00301-0.pdf?error=cookies_not_supported&code=ad301de1-db88-4dd7-8417-07d205e0a090",
+    "content_type": "application/pdf",
+    "path": "/tmp/e17-literature-pdfs/R02-prerequisites-2024.pdf",
+    "bytes": 2542139,
+    "sha256": "229894e42822d34106402e981e7fbaab3076f6d66c59c0e024c81f9837f6dca4"
+  },
+  {
+    "id": "R03-timetable-2025",
+    "source_url": "https://joiv.org/index.php/joiv/article/viewFile/3196/1465",
+    "error": "HTTP Error 403: Forbidden"
+  },
+  {
+    "id": "R04-payment-2024",
+    "source_url": "https://jurnal.polbeng.ac.id/index.php/ISI/article/download/144/29",
+    "error": "HTTP Error 404: Not Found"
+  }
+]

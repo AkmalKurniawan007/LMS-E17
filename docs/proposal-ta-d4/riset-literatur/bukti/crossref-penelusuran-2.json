@@ -1,0 +1,1009 @@
+{
+  "learning management system payment gateway": [
+    {
+      "issue": "06",
+      "abstract": "<jats:p>Abstract — The rapid growth of digital education has significantly increased the demand for efficient and scalable online learning platforms. Traditional classroom based learning methods often limit flexibility and accessibility, making it difficult for learners to access educational resources according to their own schedules and learning pace. As a result, Learning Management Systems have become an essential part of modern education by providing centralized platforms for course delivery, content management, and student engagement. This paper presents the design and implementation of a scalable web based Learning Management System integrated with adaptive video streaming and secure payment processing functionalities. The proposed system is designed to provide a seamless and structured learning experience for both administrators and learners. The platform enables administrators to create, manage, and organize courses consisting of multiple video lectures, descriptions, and additional learning resources.\n\nLearners can browse available courses, enroll in free or premium programs, and access educational content through an intuitive and responsive interface. The system focuses on usability, accessibility, and reliability while maintaining secure handling of user information and transactions. The platform is developed using modern full stack web technologies to ensure high performance and scalability. The frontend and backend operations are implemented using Next.js, allowing efficient server side rendering and optimized user experience. MySQL is used as the database management system for storing user data, course details, payment records, and learning progress information. Video streaming functionality is integrated using Mux, enabling adaptive playback quality and smooth video delivery across different devices and network conditions. Secure authentication and user management are implemented using Clerk, while Stripe is integrated for secure online payment processing and premium course access management.\n\n               Keywords - Online Learning, E Learning Platform, Next.js, Full Stack Development, Stripe Integration, Web Application, Cloud Based Learning</jats:p>",
+      "DOI": "10.55041/isjem07933",
+      "page": "1-9",
+      "title": [
+        "Scalable Learning Management System with Secure Video Streaming and Payment Gateway."
+      ],
+      "volume": "05",
+      "author": [
+        {
+          "given": "Aayush",
+          "family": "More",
+          "sequence": "first",
+          "affiliation": [
+            {
+              "name": "Department of Computer Engineering JSPM NTC, SPPU"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Aryan",
+          "family": "Rokade",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Department of Computer Engineering JSPM NTC, SPPU"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Janardan",
+          "family": "Shinde",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Department of Computer Engineering JSPM NTC, SPPU"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Riddhesh",
+          "family": "Khanvilkar",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Department of Computer Engineering JSPM NTC, SPPU"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "International Scientific Journal of Engineering and Management"
+      ],
+      "URL": "https://doi.org/10.55041/isjem07933",
+      "published": {
+        "date-parts": [
+          [
+            2026,
+            6,
+            18
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "2",
+      "abstract": "<jats:p>This research focuses on developing an integrated payment system to improve the efficiency and transparency of financial transaction management. The system integrates a payment gateway that allows real-time validation of transactions and supports various payment methods such as bank transfers, digital wallets, and QRIS. The development of this system uses Waterfall methodology to provide flexibility in responding to changing user needs, and utilizes technologies such as the Laravel framework for web development and MySQL as a database, and Flutter for mobile applications used by members of the organization. The implementation of this system aims to overcome inefficiencies in the manual transaction process and reduce the potential for recording errors or misuse of funds. The development of this system follows a structured process, from needs analysis to system testing and evaluation. The results show that the integrated payment system successfully improves transaction management by automating payment validation and providing real-time reporting.</jats:p>",
+      "DOI": "10.35314/yjtjrn52",
+      "page": "727-739",
+      "title": [
+        "Integrated Payment System to Improve Financial Management Using Payment Gateway"
+      ],
+      "volume": "9",
+      "author": [
+        {
+          "family": "Muhamad Rico Aditya Prayoga",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "family": "Suhirman",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "INOVTEK Polbeng - Seri Informatika"
+      ],
+      "link": [
+        {
+          "URL": "https://jurnal.polbeng.ac.id/index.php/ISI/article/download/144/29",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://jurnal.polbeng.ac.id/index.php/ISI/article/download/144/29",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.35314/yjtjrn52",
+      "published": {
+        "date-parts": [
+          [
+            2024,
+            10,
+            24
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "3",
+      "abstract": "<jats:p>The development of information technology encourages schools to improve the efficiency of administrative services, including in the management of student savings. At MI Islamiyah Pengatigan Rogojampi, recording savings is still done conventionally using a savings book, which risks causing recording errors, damage, and data loss. This research aims to design and develop a website-based student savings information system and mobile application, so that the process of recording and managing savings can be done more efficiently, accurately, and transparently. The system development uses the Research and Development (R&amp;D) method with the System Development Life Cycle (SDLC) approach of the Waterfall model which includes the stages of analysis, design, implementation, testing, and maintenance. The system is also integrated with Mitrands Payment Gateway to support online deposit and withdrawal transactions. The test results show that the system runs according to user needs, increasing the speed of recording up to 50% more efficiently and reducing the recording error rate by 90%. In addition, 95% of users expressed satisfaction with the ease of access to balance information and savings history. In conclusion, this system has succeeded in increasing the effectiveness, accuracy, and transparency of student savings management and encouraging early understanding of financial literacy.</jats:p>",
+      "DOI": "10.70609/g-tech.v9i3.7344",
+      "page": "1328-1339",
+      "title": [
+        "Web-based Savings and Payment Management Application with Payment Gateway Integration (Case Study of MI Islamiyah Pengatigan Rogojampi)"
+      ],
+      "volume": "9",
+      "author": [
+        {
+          "given": "Moh. Aqil Mukhtar",
+          "family": "Alfarera",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Adi",
+          "family": "Susanto",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Firman",
+          "family": "Santoso",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "G-Tech: Jurnal Teknologi Terapan"
+      ],
+      "link": [
+        {
+          "URL": "https://ejournal.uniramalang.ac.id/g-tech/article/download/7344/4241",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://ejournal.uniramalang.ac.id/g-tech/article/download/7344/4241",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.70609/g-tech.v9i3.7344",
+      "published": {
+        "date-parts": [
+          [
+            2025,
+            7,
+            10
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "1",
+      "abstract": "<jats:p>Manual management at GreenKost in Sleman faces challenges in unstructured recording of room, tenant, and financial transaction data, along with slow and error-prone administrative processes. This study aims to develop a web-based boarding house management information system with Model-View-Controller (MVC) architecture using Laravel framework to optimize business processes and improve tenant services. The research methodology includes direct observation on February 17, 2025, and interviews with the boarding house owner on February 25, 2025, to identify system requirements. The system was developed using Laravel 12.x with MySQL database and Eloquent ORM, integrated with a payment gateway to support QRIS and E-Wallet payments. Main features include user management, room management with real-time status, online reservation and booking, integrated payments, admin dashboard reports, announcement management, and repair request services. Testing using black-box testing method shows all features function as expected under both normal and abnormal conditions. The research results demonstrate that an integrated digital system can automate payment verification, improve administrative efficiency, and provide ease of information access and real-time transactions for tenants.</jats:p>",
+      "DOI": "10.51601/ijse.v6i1.302",
+      "page": "118-126",
+      "title": [
+        "Web-Based Boarding House Management Information System with Payment Gateway Integration"
+      ],
+      "volume": "6",
+      "author": [
+        {
+          "given": "Ketut",
+          "family": "Arya Wisnu Wardana",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Tri",
+          "family": "Widodo",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "International Journal of Science and Environment (IJSE)"
+      ],
+      "link": [
+        {
+          "URL": "https://www.ijsenet.com/index.php/IJSE/article/download/302/308",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://www.ijsenet.com/index.php/IJSE/article/download/302/308",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.51601/ijse.v6i1.302",
+      "published": {
+        "date-parts": [
+          [
+            2026,
+            1,
+            8
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "4",
+      "abstract": "<jats:p>Payment gateways in modern FinTech platforms operate under non-stationary conditions where authorization outcomes, latency, and provider availability drift due to network congestion, issuer behavior, and partial incidents. This paper proposes an offline reinforcement learning framework for adaptive payment orchestration that selects routes and control parameters under compliance-constrained action masking and stability governance. Using a held-out 30-day test window, the learned policy improves overall gateway performance relative to baseline routing by increasing authorization rate from 0.9236 to 0.9281, corresponding to a +0.49 percent relative gain. Efficiency improves through a reduction in median latency from 312.4 ms to 289.7 ms, a 7.27 percent decrease, and a reduction in tail latency (p95) from 921.8 ms to 872.6 ms, a 5.34 percent decrease. Reliability strengthens with a timeout rate reduction from 0.0068 to 0.0052, a 23.53 percent decrease, and a retry rate reduction from 0.081 to 0.067 average retries per transaction, a 17.28 percent decrease. Unit economics improve as cost per successful authorization decreases from 1.012 to 0.995, a 1.68 percent reduction in normalized cost. Segment-level analysis shows the strongest gains in high-volume card traffic, where p95 latency decreases from 910 ms to 858 ms and timeout rate decreases from 0.0065 to 0.0049. Under incident windows, robustness improves materially as p95 latency drops from 1120 ms to 1015 ms while timeout rate decreases from 0.0112 to 0.0086 and retry rate decreases from 0.124 to 0.094. Ablation confirms that rolling telemetry features and conservative offline regularization are primary contributors to stable improvements, while removing share caps increases volatility despite stronger in-sample latency reductions.</jats:p>",
+      "DOI": "10.63913/ftij.v1i4.19",
+      "page": "361",
+      "title": [
+        "Reinforcement Learning-Driven Optimization of Payment Gateway Efficiency in FinTech Platforms"
+      ],
+      "volume": "1",
+      "author": [
+        {
+          "given": "Iis",
+          "family": "Setiawan",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Fintech Innovation Journal"
+      ],
+      "URL": "https://doi.org/10.63913/ftij.v1i4.19",
+      "published": {
+        "date-parts": [
+          [
+            2025,
+            11,
+            1
+          ]
+        ]
+      }
+    }
+  ],
+  "sistem manajemen pembelajaran bootcamp": [
+    {
+      "issue": "3",
+      "abstract": "<jats:p>The COVID-19 pandemic has brought about many changes in all fields, including education. Starting from elementary school education to college education. Before the Covid19 pandemic hit Indonesia and the rest of the world, learning was done face-to-face (offline). However, since the 2020 Covid19 pandemic hit Indonesia, the learning system has changed. Face-to-face meetings (offline) have turned into virtual meetings, also known as online. The virtual learning system (online) in higher education is actually an easy thing for students and lecturers to teach courses. This is the concern of the author to take classroom action on the brave learning system for event management students. The research was conducted on event management students at Bina Sarana Informatika University Bekasi West Java. In this study, the author uses the action method. The research data was obtained by using the technique of observing student behavior during the observing. The author uses a meaningful qualitative analysis based on the problems found during online learning. This study shows that the online learning system for event management students is inappropriate and ineffective. Students are not yet fully able to use LMS both theoretically and practically and have not been able to focus on online or face-to-face learning systems. The author hopes that there will be continuous research in providing the best learning system for students on campus. So that students who take event management courses can apply and be competent in the event industry.\nABSTRAKPandemi covid19 membuat banyak perubahan di segala bidang, termasuk dalam pendidikan. Mulai dari pendidikan sekolah dasar sampai dengan pendidikan perguruan tinggi. Sebelum Pandemi Covid19 melanda Indonesia dan seluruh dunia, pembelajaran dilakukan secara tatap muka (luring). Namun sejak Tahun 2020 Pandemi Covid19 melanda Indonesia, sistem pembelajaran mengalami perubahan. Pertemuan tatap muka (luring) berubah menjadi pertemuan secara virtual atau dikenal dengan istilah daring. Sistem pembelajaran secara virtual (daring) di perguruan tinggi ternyata bukanlah hal yang mudah bagi para mahasiswa maupun dosen pengampu mata kuliah. Hal inilah yang menjadi perhatian penulis untuk melakukan penelitian tindakan terhadap sistem pembelajaran daring pada mahasiswa mata kuliah event manajemen. Penelitian dilakukan terhadap mahasiswa mata kuliah event manajemen di Universitas Bina Sarana Informatika Bekasi Jawa Barat. Pada penelitian ini, penulis menggunakan metode tindakan. Data penelitian diperoleh dengan menggunakan teknik pengamatan perilaku siswa selama di kelas daring (observing). Penulis menggunakan analisa kualitatif bermakna berdasarkan permasalahan yang ditemukan saat pembelajaran daring. Penelitian ini menunjukkan hasil bahwa sistem pembelajaran online untuk mahasiswa event management tidak sesuai dan tidak efektif. Mahasiswa belum sepenuhnya mampu menggunakan LMS baik secara teoritis maupun praktik dan belum mampu untuk fokus dengan sistem pembelajaran daring atau tatap maya. Penulis berharap ada penelitian berkelanjutan dalam memberikan sistem pembelajaran terbaik bagi mahasiswa di kampus. Sehingga mahasiswa yang mengambil mata kuliah event management mampu mengaplikasikan dan kompeten di dunia industri event.</jats:p>",
+      "DOI": "10.51878/learning.v2i3.1446",
+      "page": "191-200",
+      "title": [
+        "ANALISA SISTEM PEMBELAJARAN DARING PADA MAHASISWA EVENT MANAJEMEN"
+      ],
+      "volume": "2",
+      "author": [
+        {
+          "given": "DONNA",
+          "family": "EKAWATY",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "LEARNING : Jurnal Inovasi Penelitian Pendidikan dan Pembelajaran"
+      ],
+      "link": [
+        {
+          "URL": "https://jurnalp4i.com/index.php/learning/article/download/1446/1411",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://jurnalp4i.com/index.php/learning/article/download/1446/1411",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.51878/learning.v2i3.1446",
+      "published": {
+        "date-parts": [
+          [
+            2022,
+            8,
+            20
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "2",
+      "abstract": "<jats:p>Artikel ini membahas peran ulama dalam pembentukan sistem pendidikan Islam di India. Ulama, sebagai cendekiawan agama, memainkan peran sentral dalam mengembangkan, menyebarkan, dan menjaga pengetahuan Islam melalui institusi pendidikan. Di India, mereka mendirikan madrasah dan universitas yang menjadi pusat pembelajaran Islam. Artikel ini mengkaji kontribusi ulama dalam pembentukan kurikulum, metode pengajaran, dan pengelolaan lembaga pendidikan Islam. Selain itu, artikel ini juga mengeksplorasi bagaimana ulama menavigasi tantangan sosial, politik, dan kolonialisme yang mempengaruhi pendidikan Islam di India. Dengan menganalisis peran ulama dari perspektif sejarah dan kontemporer, artikel ini bertujuan untuk memberikan pemahaman yang komprehensif tentang dampak signifikan mereka terhadap pendidikan Islam di India. </jats:p>",
+      "DOI": "10.57235/jamparing.v2i2.2878",
+      "page": "528-536",
+      "title": [
+        "Peran Ulama Dalam Pembentukan Sistem Pendidikan Islam di India"
+      ],
+      "volume": "2",
+      "author": [
+        {
+          "given": "Riska Siti",
+          "family": "Rahima",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Iqlima",
+          "family": "Khairunnisa",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Eva",
+          "family": "Dewi",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "JAMPARING: Jurnal Akuntansi Manajemen Pariwisata dan Pembelajaran Konseling"
+      ],
+      "link": [
+        {
+          "URL": "https://rayyanjurnal.com/index.php/jamparing/article/viewFile/2878/pdf",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://rayyanjurnal.com/index.php/jamparing/article/viewFile/2878/pdf",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.57235/jamparing.v2i2.2878",
+      "published": {
+        "date-parts": [
+          [
+            2024,
+            7,
+            31
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "1",
+      "abstract": "<jats:p>Penelitian ini bertujuan untuk menganalisis pengaruh kompetensi terhadap kesiapan karir Aparatur Sipil Negara (ASN) dalam sistem manajemen talenta pada Bawaslu Provinsi Lampung. Latar belakang penelitian didasarkan pada masih adanya kesenjangan antara kompetensi ASN dan tuntutan jabatan, serta belum optimalnya penerapan manajemen talenta yang berdampak pada rendahnya kesiapan karir sebagian ASN. Penelitian ini menggunakan pendekatan kuantitatif dengan metode korelasional. Data dikumpulkan melalui penyebaran kuesioner kepada ASN di lingkungan Bawaslu Provinsi Lampung dan dianalisis menggunakan regresi linear sederhana, uji t, uji korelasi, serta koefisien determinasi. Hasil penelitian menunjukkan bahwa kompetensi berpengaruh positif dan signifikan terhadap kesiapan karir ASN. Nilai t hitung sebesar 8,589 lebih besar dari t tabel 1,675 dengan tingkat signifikansi 0,000  0,05. Koefisien korelasi sebesar 0,769 menunjukkan hubungan yang kuat antara kompetensi dan kesiapan karir. Sementara itu, nilai R Square sebesar 0,591 mengindikasikan bahwa kompetensi menjelaskan 59,1% variasi kesiapan karir ASN. Penelitian ini menyimpulkan bahwa penguatan kompetensi melalui manajemen talenta yang terintegrasi penting untuk mendukung pengembangan karir dan peningkatan kinerja organisasi.</jats:p>",
+      "DOI": "10.57235/jamparing.v4i1.8039",
+      "page": "45-51",
+      "title": [
+        "Pengaruh Kompetensi Terhadap Kesiapan Karir Aparatur Sipil Negara (ASN) Dalam Sistem Manajemen Talenta pada Bawaslu Provinsi Lampung"
+      ],
+      "volume": "4",
+      "author": [
+        {
+          "given": "Febby Widya",
+          "family": "Ningsih",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Tina Miniawati",
+          "family": "Barusman",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "JAMPARING: Jurnal Akuntansi Manajemen Pariwisata dan Pembelajaran Konseling"
+      ],
+      "link": [
+        {
+          "URL": "https://rayyanjurnal.com/index.php/jamparing/article/viewFile/8039/pdf",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://rayyanjurnal.com/index.php/jamparing/article/viewFile/8039/pdf",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.57235/jamparing.v4i1.8039",
+      "published": {
+        "date-parts": [
+          [
+            2026,
+            2,
+            24
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "2",
+      "abstract": "<jats:p>Guru PAUD dituntut merancang pembelajaran berbasis bermain yang sesuai dengan kebutuhan anak yang beragam, dan kecerdasan buatan (AI) generatif semakin banyak dimanfaatkan untuk mendukung pekerjaan tersebut. Penelitian ini menganalisis manajemen inovasi pembelajaran berbasis AI pada sistem pembelajaran sentra di PAUD Islam terpadu di Ponorogo melalui kreativitas guru dalam merencanakan, melaksanakan, dan mengevaluasi pembelajaran. Desain yang digunakan adalah kualitatif deskriptif. Data dikumpulkan terutama melalui wawancara semi-terstruktur dengan kepala sekolah dan dua guru pada 28 September–2 Oktober 2026, didukung observasi dan dokumentasi, kemudian dianalisis melalui kondensasi data, penyajian data, dan penarikan kesimpulan disertai triangulasi sumber dan teknik. Kreativitas dikaji melalui kelancaran, keluwesan, orisinalitas, elaborasi, dan penilaian. Hasil penelitian menunjukkan bahwa AI membantu guru menghasilkan banyak ide kegiatan dengan cepat, menyesuaikan konten antar sentra dan moda belajar, menciptakan narasi akhlak Islami dan instrumen penilaian yang personal, serta mengelaborasi gagasan dengan pagar pengaman teknis, pedagogis, dan etis yang ditopang forum evaluasi mingguan. Informan melaporkan antusiasme anak yang lebih tinggi, kegiatan yang lebih variatif, dan guru yang lebih efisien, disertai risiko ketergantungan, keluaran AI yang tidak tepat, dan keterbatasan literasi digital orang tua. AI memperkuat kreativitas guru apabila digunakan di bawah pengawasan pedagogis dan nilai-nilai Islam.</jats:p>",
+      "DOI": "10.61798/get.v4i2.1360",
+      "page": "283-294",
+      "title": [
+        "Manajemen Inovasi Pembelajaran Berbasis Kecerdasan Buatan (AI) dalam Sistem Pembelajaran Pendidikan Anak Usia Dini"
+      ],
+      "volume": "4",
+      "author": [
+        {
+          "family": "Harisma Fatihatul Hayyu",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "family": "Siti Inganah",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Global Education Trends"
+      ],
+      "link": [
+        {
+          "URL": "https://ccg-edu.org/index.php/get/article/download/1360/841",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://ccg-edu.org/index.php/get/article/download/1360/841",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.61798/get.v4i2.1360",
+      "published": {
+        "date-parts": [
+          [
+            2026,
+            10,
+            11
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "2",
+      "abstract": "<jats:p>Transformasi digital telah mendorong organisasi untuk mengadopsi berbagai bentuk pembelajaran digital sebagai strategi utama pengembangan kompetensi tenaga kerja. Namun, efektivitas pendekatan ini masih bervariasi, terutama ketika diterapkan pada konteks organisasi dengan tingkat kesiapan teknologi dan budaya pembelajaran yang berbeda-beda. Penelitian ini menggunakan metode ulasan naratif Studi ini bertujuan untuk menganalisis secara tematis bagaimana pembelajaran digital mempengaruhi pengembangan kompetensi tenaga kerja melalui mekanisme kognitif, perilaku, dan sosial. Hasil studi menunjukkan bahwa pembelajaran digital berkontribusi signifikan terhadap peningkatan kompetensi teknis, termasuk literasi digital dan keterampilan analitis, serta memperkuat kompetensi kognitif seperti berpikir kritis dan kelincahan belajar. Namun, pengembangan kompetensi lunak membutuhkan dukungan ekosistem pembelajaran yang lebih interaktif dan berbasis kolaborasi yang terintegrasi dengan praktek kerja nyata. Studi ini juga mengidentifikasi bahwa faktor-faktor organisasi seperti budaya belajar, kepemimpinan digital, dan kesiapan infrastruktur berperan sebagai moderator penting bagi efektivitas pembelajaran digital. Secara teoritis, studi ini memperluas penerapan Teori Modal Manusia, Pandangan Berbasis Sumber Daya, dan Teori Pembelajaran Sosial dalam konteks pembelajaran digital. Temuan-temuan ini memberikan kontribusi konseptual dan praktis bagi organisasi dalam merancang strategi pembelajaran dan pengembangan yang lebih adaptif dan berbasis bukti, serta menawarkan arah penelitian baru yang berfokus pada efektivitas jangka panjang dan perbandingan lintas industri.</jats:p>",
+      "DOI": "10.64626/jmbo.v4i2.549",
+      "page": "485-497",
+      "title": [
+        "PERAN PEMBELAJARAN DIGITAL TERHADAP PENGEMBANGAN KOMPETENSI TENAGA KERJA; PERSPEKTIF SISTEM"
+      ],
+      "volume": "4",
+      "author": [
+        {
+          "given": "Bernadus Ghawa",
+          "family": "Rado",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Imelda",
+          "family": "Thein",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Marlinda Pala",
+          "family": "Bani",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Jurnal Manajemen Bisnis Dan Organisasi"
+      ],
+      "link": [
+        {
+          "URL": "https://jurnal-cahayapatriot.org/index.php/jmbo/article/download/549/408",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://jurnal-cahayapatriot.org/index.php/jmbo/article/download/549/408",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.64626/jmbo.v4i2.549",
+      "published": {
+        "date-parts": [
+          [
+            2025,
+            12,
+            6
+          ]
+        ]
+      }
+    }
+  ],
+  "course recommendation learning path prerequisites": [
+    {
+      "issue": "1",
+      "abstract": "<jats:title>Abstract</jats:title><jats:p>The recommendation is an active area of scientific research; it is also a challenging and fundamental problem in online education. However, classical recommender systems usually suffer from item cold-start issues. Besides, unlike other fields like e-commerce or entertainment, e-learning recommendations must ensure that learners have the adequate background knowledge to cognitively receive the recommended learning objects. For that reason, when designing an efficient e-learning recommendation method, these challenges should be considered. To address those issues, in this paper, we first propose extracting pairs concept prerequisites using Linked Open Data (LOD). Then, we evaluate the proposed list of prerequisite relationships using machine learning predictive models. Then, we present the recommendation approach based on matching concept’s prerequisites relation and courses metadata through a similarity score. The experimental result of prerequisite identification was evaluated using four well-known machine learning algorithms while achieving an accuracy of 90%. Moreover, using three known evaluation metrics, the final prerequisite-based recommendation demonstrates very good results (NDCG@10 = 86%). This solution will enhance recommendations on online learning platforms. Additionally, it will overcome the cold-start issue and accomplish the needed prerequisites and background knowledge for learners to attain their learning objectives.</jats:p>",
+      "DOI": "10.1186/s40561-024-00301-0",
+      "title": [
+        "Prerequisites-based course recommendation: recommending learning objects using concept prerequisites and metadata matching"
+      ],
+      "volume": "11",
+      "author": [
+        {
+          "ORCID": "https://orcid.org/0000-0002-5509-7490",
+          "authenticated-orcid": false,
+          "given": "Abdessamad",
+          "family": "Chanaa",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Nour-eddine",
+          "family": "El Faddouli",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Smart Learning Environments"
+      ],
+      "link": [
+        {
+          "URL": "https://link.springer.com/content/pdf/10.1186/s40561-024-00301-0.pdf",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://link.springer.com/article/10.1186/s40561-024-00301-0/fulltext.html",
+          "content-type": "text/html",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://link.springer.com/content/pdf/10.1186/s40561-024-00301-0.pdf",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.1186/s40561-024-00301-0",
+      "published": {
+        "date-parts": [
+          [
+            2024,
+            5,
+            11
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "1",
+      "abstract": "<p>This research proposes a personalized learning path planning and course recommendation system optimized using a genetic algorithm. The system represents learning resources and prerequisite relationships in a structured learning map, encoding each candidate path as a chromosome. Experiments were conducted on a real-world dataset from an online learning platform. By integrating historical and real-time learning data, the system dynamically adapts recommendations to changing learner needs. Data were preprocessed by handling missing values and min-max normalization. Principal Component Analysis (PCA) was applied to reduce dimensionality and extract essential learner and course features. The Scalable Knowledge-Guided Genetic Algorithm (SKG-GA) model is applied to find the most optimal personalized learning path for each learner from a very large number of possible course combinations. Implemented in Python, the findings show that the SKG-GA methods perform better than multimodal baseline frameworks, achieving important results, with metrics ranging from 90 to 95%.</p>",
+      "DOI": "10.4018/ijec.419854",
+      "page": "1-32",
+      "title": [
+        "Personalized Learning Path Planning and Course Recommendation Systems Optimized by Genetic Algorithms"
+      ],
+      "volume": "22",
+      "author": [
+        {
+          "ORCID": "https://orcid.org/0009-0003-8293-8931",
+          "authenticated-orcid": true,
+          "given": "Cheng",
+          "family": "Jiang",
+          "sequence": "first",
+          "affiliation": [
+            {
+              "name": "Hubei Engineering University, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "International Journal of e-Collaboration"
+      ],
+      "link": [
+        {
+          "URL": "https://www.igi-global.com/viewtitle.aspx?TitleId=419854",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.4018/ijec.419854",
+      "published": {
+        "date-parts": [
+          [
+            2026,
+            8,
+            26
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "39s",
+      "abstract": "<jats:p>Introduction: Personal learning has become very difficult for effective e-learning systems, which enables the delivery of tailor-made educational content to different students. This article presents an advanced recommendation system that uses Felder-Silverman Learning Style Model (FSLSM) with a hybrid approach that uses both learning-based and course assessment-based recommendations. FSLSM groups users in distinct groups such as active-reflective, sensing-intuitive and visual verbal, allowing the system to identify user preferences through interaction data. The proposed system uses web scraping to gather extensive course details, including multimedia content and user feedback. Learning styles are analysed based on their performance results in the questionnaire. These styles are mapped to the FSLSM model, while course assessments, based on collaborative filtering, improve the recommendation process. By merging these two approaches, the system ensures that the recommended course corresponds to both the user's preferred learning style and the collective quality assessments from other students. Evaluation results show the system's efficiency in increasing the student's satisfaction and commitment compared to traditional recommendation models. This hybrid frame not only provides a dynamic and adaptive learning experience, but also offers a scalable solution for future e-learning platforms.</jats:p>",
+      "DOI": "10.52783/jisem.v10i39s.7160",
+      "page": "332-341",
+      "title": [
+        "E-Learning Course Recommendation Based on Learning Styles and Course Ratings"
+      ],
+      "volume": "10",
+      "author": [
+        {
+          "family": "A .Pramodkumar",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Journal of Information Systems Engineering and Management"
+      ],
+      "link": [
+        {
+          "URL": "https://jisem-journal.com/index.php/journal/article/download/7160/3301",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://jisem-journal.com/index.php/journal/article/download/7160/3301",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.52783/jisem.v10i39s.7160",
+      "published": {
+        "date-parts": [
+          [
+            2025,
+            4,
+            24
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "6",
+      "DOI": "10.1109/tbdata.2024.3453757",
+      "page": "706-719",
+      "title": [
+        "EduGraph: Learning Path-Based Hypergraph Neural Networks for MOOC Course Recommendation"
+      ],
+      "volume": "10",
+      "author": [
+        {
+          "ORCID": "https://orcid.org/0000-0002-1218-2804",
+          "authenticated-orcid": false,
+          "given": "Ming",
+          "family": "Li",
+          "sequence": "first",
+          "affiliation": [
+            {
+              "name": "Zhejiang Key Laboratory of Intelligent Education Technology and Application, Zhejiang Normal University, Jinhua, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0002-5056-0351",
+          "authenticated-orcid": false,
+          "given": "Zhao",
+          "family": "Li",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Hangzhou Yugu Technology Company Ltd., Hangzhou, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0003-1371-2608",
+          "authenticated-orcid": false,
+          "given": "Changqin",
+          "family": "Huang",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Zhejiang Key Laboratory of Intelligent Education Technology and Application, Zhejiang Normal University, Jinhua, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0003-4500-5836",
+          "authenticated-orcid": false,
+          "given": "Yunliang",
+          "family": "Jiang",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Zhejiang Key Laboratory of Intelligent Education Technology and Application, and the School of Computer Science and Technology, Zhejiang Normal University, Jinhua, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0003-2396-1704",
+          "authenticated-orcid": false,
+          "given": "Xindong",
+          "family": "Wu",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Key Laboratory of Knowledge Engineering with Big Data (the Ministry of Education of China), and the School of Computer Science and Information Technology, Hefei University of Technology, Hefei, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "IEEE Transactions on Big Data"
+      ],
+      "link": [
+        {
+          "URL": "http://xplorestaging.ieee.org/ielx8/6687317/10750532/10663938.pdf?arnumber=10663938",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.1109/tbdata.2024.3453757",
+      "published": {
+        "date-parts": [
+          [
+            2024,
+            12
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "9",
+      "DOI": "10.55248/gengpi.6.0925.35113",
+      "page": "5803-5808",
+      "title": [
+        "Meta-Learning for Course Recommendation Systems: A Comprehensive Review"
+      ],
+      "volume": "6",
+      "author": [
+        {
+          "given": "Anant Manish",
+          "family": "Singh",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Shifa Siraj",
+          "family": "Khan",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Sanika Satish",
+          "family": "Lad",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "International Journal of Research Publication and Reviews"
+      ],
+      "URL": "https://doi.org/10.55248/gengpi.6.0925.35113",
+      "published": {
+        "date-parts": [
+          [
+            2025,
+            9
+          ]
+        ]
+      }
+    }
+  ]
+}

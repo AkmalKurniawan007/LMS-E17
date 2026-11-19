@@ -1,0 +1,3096 @@
+{
+  "$schema": "https://example.invalid/schemas/security_fixture_plan.v1.json",
+  "manifest_metadata": {
+    "version": "1.0.0",
+    "name": "consolidated_security_fixture_plan",
+    "description": "Consolidated fictional security fixture data plan and machine-checked scenario specifications across reviewed migrations 000004-000012.",
+    "target_project_identifier": "e17course-staging",
+    "base_uuid_namespace": "70000000-0000-0000-0000-000000000000",
+    "fictional_email_domain": "@example.invalid",
+    "fictional_url_domain": "https://example.invalid",
+    "safety_declaration": "DESIGN ONLY. Contains zero executable SQL statements, DDL, or INSERT commands. All identifiers, emails, and URLs are fictional and deterministic. Intended strictly for local verification, schema validation, and planning.",
+    "outbound_trigger_effects_status": "BLOCKED_PENDING_REVIEW"
+  },
+  "scenario_isolation": {
+    "baseline": "canonical_manifest",
+    "per_scenario": "rollback_to_seeded_baseline",
+    "fixture_end": "rollback_without_commit"
+  },
+  "actors": [
+    {
+      "id": "70000000-0000-0000-0001-000000000001",
+      "key": "actor_admin",
+      "email": "fixture_admin@example.invalid",
+      "full_name": "Fixture Administrator",
+      "role": "admin",
+      "portfolio_status": true,
+      "notes": "Privileged platform administrative actor",
+      "username": "admin-fixture"
+    },
+    {
+      "id": "70000000-0000-0000-0001-000000000002",
+      "key": "actor_assigned_mentor",
+      "email": "fixture_mentor_assigned@example.invalid",
+      "full_name": "Fixture Mentor Assigned",
+      "role": "mentor",
+      "portfolio_status": true,
+      "notes": "Mentor assigned to Batch 101",
+      "username": "mentor-assigned"
+    },
+    {
+      "id": "70000000-0000-0000-0001-000000000003",
+      "key": "actor_unassigned_mentor",
+      "email": "fixture_mentor_unassigned@example.invalid",
+      "full_name": "Fixture Mentor Unassigned",
+      "role": "mentor",
+      "portfolio_status": true,
+      "notes": "Mentor with role 'mentor' but without any batch assignment",
+      "username": "mentor-unassigned"
+    },
+    {
+      "id": "70000000-0000-0000-0001-000000000004",
+      "key": "actor_student_a_active",
+      "email": "fixture_student_a@example.invalid",
+      "full_name": "Fixture Student A Active",
+      "role": "siswa",
+      "portfolio_status": true,
+      "notes": "Active student in Batch 101 with explicit expert tier and active portfolio consent",
+      "username": "student-a-active"
+    },
+    {
+      "id": "70000000-0000-0000-0001-000000000005",
+      "key": "actor_student_b_other_batch",
+      "email": "fixture_student_b@example.invalid",
+      "full_name": "Fixture Student B Other Batch",
+      "role": "siswa",
+      "portfolio_status": true,
+      "notes": "Active student in Batch 201 with explicit complete tier and withdrawn portfolio consent",
+      "username": "student-b-other"
+    },
+    {
+      "id": "70000000-0000-0000-0001-000000000006",
+      "key": "actor_student_inactive",
+      "email": "fixture_student_inactive@example.invalid",
+      "full_name": "Fixture Student Inactive",
+      "role": "siswa",
+      "portfolio_status": true,
+      "notes": "Student with historical inactive enrollment in Batch 101 and revoked certificate",
+      "username": "student-inactive"
+    },
+    {
+      "id": "70000000-0000-0000-0001-000000000007",
+      "key": "actor_buyer_role_null",
+      "email": "fixture_buyer_role_null@example.invalid",
+      "full_name": "Fixture Buyer Role NULL",
+      "role": null,
+      "portfolio_status": true,
+      "notes": "Registered user with NULL role, holds junior video access and confirmed order without LMS enrollment",
+      "username": "buyer-role-null"
+    },
+    {
+      "id": "70000000-0000-0000-0001-000000000008",
+      "key": "actor_student_suspended",
+      "email": "fixture_student_suspended@example.invalid",
+      "full_name": "Fixture Student Suspended",
+      "role": "siswa",
+      "portfolio_status": false,
+      "notes": "Active student in Batch 101 whose portfolio publication is suspended by admin moderation",
+      "username": "student-suspended"
+    },
+    {
+      "id": "70000000-0000-0000-0001-000000000009",
+      "key": "actor_student_legacy_null",
+      "email": "fixture_student_legacy@example.invalid",
+      "full_name": "Fixture Student Legacy NULL",
+      "role": "siswa",
+      "portfolio_status": null,
+      "notes": "Legacy student with NULL portfolio_status from pre-000012 baseline",
+      "username": "student-legacy-null"
+    }
+  ],
+  "lms_programs": [
+    {
+      "id": "70000000-0000-0000-0002-000000000001",
+      "name": "Fullstack Web Development",
+      "description": "LMS core track for fullstack web engineering",
+      "is_active": true
+    },
+    {
+      "id": "70000000-0000-0000-0002-000000000002",
+      "name": "Cloud Infrastructure & DevOps",
+      "description": "LMS core track for cloud architecture and DevOps",
+      "is_active": true
+    }
+  ],
+  "marketing_programs": [
+    {
+      "id": "70000000-0000-0000-0003-000000000001",
+      "slug": "fullstack-engineering",
+      "name": "Fullstack Engineering Masterclass",
+      "short_name": "FSE",
+      "description": "Commercial marketing program for fullstack engineering",
+      "is_active": true,
+      "lms_program_id": "70000000-0000-0000-0002-000000000001"
+    },
+    {
+      "id": "70000000-0000-0000-0003-000000000002",
+      "slug": "cloud-devops",
+      "name": "Cloud & DevOps Architecture",
+      "short_name": "CDE",
+      "description": "Commercial marketing program for cloud and DevOps",
+      "is_active": true,
+      "lms_program_id": "70000000-0000-0000-0002-000000000002"
+    }
+  ],
+  "lms_batches": [
+    {
+      "id": "70000000-0000-0000-0004-000000000011",
+      "program_id": "70000000-0000-0000-0002-000000000001",
+      "name": "Fullstack Batch 101",
+      "status": "sedang_berjalan",
+      "start_date": "2026-10-01",
+      "end_date": "2026-12-31",
+      "timezone": "WIB"
+    },
+    {
+      "id": "70000000-0000-0000-0004-000000000012",
+      "program_id": "70000000-0000-0000-0002-000000000002",
+      "name": "Cloud Batch 201",
+      "status": "sedang_berjalan",
+      "start_date": "2026-10-15",
+      "end_date": "2027-01-15",
+      "timezone": "WIB"
+    }
+  ],
+  "marketing_program_tiers": [
+    {
+      "id": "70000000-0000-0000-0005-000000000001",
+      "program_id": "70000000-0000-0000-0003-000000000001",
+      "tier_type": "junior",
+      "label": "Junior Video Access",
+      "price": 250000,
+      "is_active": true
+    },
+    {
+      "id": "70000000-0000-0000-0005-000000000002",
+      "program_id": "70000000-0000-0000-0003-000000000001",
+      "tier_type": "expert",
+      "label": "Expert Class Access",
+      "price": 750000,
+      "is_active": true
+    },
+    {
+      "id": "70000000-0000-0000-0005-000000000003",
+      "program_id": "70000000-0000-0000-0003-000000000001",
+      "tier_type": "complete",
+      "label": "Complete Bootcamp Intensive",
+      "price": 1500000,
+      "is_active": true
+    }
+  ],
+  "checkout_orders": [
+    {
+      "id": "70000000-0000-0000-0006-000000000001",
+      "user_id": "70000000-0000-0000-0001-000000000007",
+      "program_id": "70000000-0000-0000-0003-000000000001",
+      "program_name": "Fullstack Engineering Masterclass",
+      "tier_type": "junior",
+      "tier_label": "Junior Video Access",
+      "amount": 250000,
+      "payment_method": "transfer",
+      "status": "confirmed",
+      "access_granted": true,
+      "payment_proof_url": "https://example.invalid/proofs/proof-0001.jpg"
+    },
+    {
+      "id": "70000000-0000-0000-0006-000000000002",
+      "user_id": "70000000-0000-0000-0001-000000000004",
+      "program_id": "70000000-0000-0000-0003-000000000001",
+      "program_name": "Fullstack Engineering Masterclass",
+      "tier_type": "expert",
+      "tier_label": "Expert Class Access",
+      "amount": 750000,
+      "payment_method": "transfer",
+      "status": "confirmed",
+      "access_granted": true,
+      "payment_proof_url": "https://example.invalid/proofs/proof-0002.jpg"
+    },
+    {
+      "id": "70000000-0000-0000-0006-000000000003",
+      "user_id": "70000000-0000-0000-0001-000000000004",
+      "program_id": "70000000-0000-0000-0003-000000000001",
+      "program_name": "Fullstack Engineering Masterclass",
+      "tier_type": "expert",
+      "tier_label": "Expert Class Access",
+      "amount": 750000,
+      "payment_method": "transfer",
+      "status": "pending",
+      "access_granted": false,
+      "payment_proof_url": "https://example.invalid/proofs/proof-0003.jpg"
+    }
+  ],
+  "video_access_grants": [
+    {
+      "id": "70000000-0000-0000-0007-000000000001",
+      "user_id": "70000000-0000-0000-0001-000000000007",
+      "program_id": "70000000-0000-0000-0003-000000000001",
+      "tier": "junior",
+      "order_id": "70000000-0000-0000-0006-000000000001",
+      "granted_by": "70000000-0000-0000-0001-000000000001",
+      "is_active": true,
+      "notes": "Independent video access grant without LMS role escalation"
+    }
+  ],
+  "batch_mentors": [
+    {
+      "batch_id": "70000000-0000-0000-0004-000000000011",
+      "mentor_id": "70000000-0000-0000-0001-000000000002"
+    }
+  ],
+  "enrollments": [
+    {
+      "id": "70000000-0000-0000-0009-000000000001",
+      "user_id": "70000000-0000-0000-0001-000000000004",
+      "batch_id": "70000000-0000-0000-0004-000000000011",
+      "status": "aktif",
+      "tier": "expert",
+      "enrollment_source": "web_checkout",
+      "checkout_order_id": "70000000-0000-0000-0006-000000000002"
+    },
+    {
+      "id": "70000000-0000-0000-0009-000000000002",
+      "user_id": "70000000-0000-0000-0001-000000000005",
+      "batch_id": "70000000-0000-0000-0004-000000000012",
+      "status": "aktif",
+      "tier": "complete",
+      "enrollment_source": "manual_admin",
+      "checkout_order_id": null
+    },
+    {
+      "id": "70000000-0000-0000-0009-000000000003",
+      "user_id": "70000000-0000-0000-0001-000000000006",
+      "batch_id": "70000000-0000-0000-0004-000000000011",
+      "status": "nonaktif",
+      "tier": "bootcamp",
+      "enrollment_source": "manual_admin",
+      "checkout_order_id": null
+    },
+    {
+      "id": "70000000-0000-0000-0009-000000000004",
+      "user_id": "70000000-0000-0000-0001-000000000008",
+      "batch_id": "70000000-0000-0000-0004-000000000011",
+      "status": "aktif",
+      "tier": "bootcamp",
+      "enrollment_source": "manual_admin",
+      "checkout_order_id": null
+    }
+  ],
+  "chat_rooms": [
+    {
+      "id": "70000000-0000-0000-0010-000000000001",
+      "type": "direct",
+      "name": null,
+      "batch_id": null,
+      "created_at": "2026-10-10T10:00:00Z",
+      "notes": "Direct DM between active Student A and Assigned Mentor"
+    },
+    {
+      "id": "70000000-0000-0000-0010-000000000002",
+      "type": "direct",
+      "name": null,
+      "batch_id": null,
+      "created_at": "2026-10-10T10:30:00Z",
+      "notes": "Direct DM between Inactive Student and Assigned Mentor"
+    },
+    {
+      "id": "70000000-0000-0000-0010-000000000011",
+      "type": "group",
+      "name": "Diskusi Batch 101",
+      "batch_id": "70000000-0000-0000-0004-000000000011",
+      "created_at": "2026-10-01T08:00:00Z",
+      "notes": "Canonical group chat room for Batch 101"
+    }
+  ],
+  "chat_participants": [
+    {
+      "room_id": "70000000-0000-0000-0010-000000000001",
+      "user_id": "70000000-0000-0000-0001-000000000004",
+      "joined_at": "2026-10-10T10:00:00Z",
+      "last_read_at": "2026-10-10T10:05:00Z"
+    },
+    {
+      "room_id": "70000000-0000-0000-0010-000000000001",
+      "user_id": "70000000-0000-0000-0001-000000000002",
+      "joined_at": "2026-10-10T10:00:00Z",
+      "last_read_at": "2026-10-10T10:06:00Z"
+    },
+    {
+      "room_id": "70000000-0000-0000-0010-000000000002",
+      "user_id": "70000000-0000-0000-0001-000000000006",
+      "joined_at": "2026-10-10T10:30:00Z",
+      "last_read_at": "2026-10-10T10:35:00Z"
+    },
+    {
+      "room_id": "70000000-0000-0000-0010-000000000002",
+      "user_id": "70000000-0000-0000-0001-000000000002",
+      "joined_at": "2026-10-10T10:30:00Z",
+      "last_read_at": "2026-10-10T10:36:00Z"
+    },
+    {
+      "room_id": "70000000-0000-0000-0010-000000000011",
+      "user_id": "70000000-0000-0000-0001-000000000004",
+      "joined_at": "2026-10-01T08:00:00Z",
+      "last_read_at": "2026-10-01T08:10:00Z"
+    },
+    {
+      "room_id": "70000000-0000-0000-0010-000000000011",
+      "user_id": "70000000-0000-0000-0001-000000000006",
+      "joined_at": "2026-10-01T08:00:00Z",
+      "last_read_at": "2026-10-01T08:10:00Z"
+    },
+    {
+      "room_id": "70000000-0000-0000-0010-000000000011",
+      "user_id": "70000000-0000-0000-0001-000000000002",
+      "joined_at": "2026-10-01T08:00:00Z",
+      "last_read_at": "2026-10-01T08:15:00Z"
+    }
+  ],
+  "chat_messages": [
+    {
+      "id": "70000000-0000-0000-0012-000000000001",
+      "room_id": "70000000-0000-0000-0010-000000000001",
+      "sender_id": "70000000-0000-0000-0001-000000000004",
+      "content": "Halo mentor, mohon arahan modul 2.",
+      "created_at": "2026-10-10T10:01:00Z"
+    },
+    {
+      "id": "70000000-0000-0000-0012-000000000002",
+      "room_id": "70000000-0000-0000-0010-000000000002",
+      "sender_id": "70000000-0000-0000-0001-000000000006",
+      "content": "Pesan historis modul 1 saat pendaftaran masih aktif.",
+      "created_at": "2026-10-10T10:31:00Z"
+    },
+    {
+      "id": "70000000-0000-0000-0012-000000000011",
+      "room_id": "70000000-0000-0000-0010-000000000011",
+      "sender_id": "70000000-0000-0000-0001-000000000002",
+      "content": "Selamat datang di ruang diskusi Batch 101.",
+      "created_at": "2026-10-01T08:05:00Z"
+    }
+  ],
+  "certificates": [
+    {
+      "id": "70000000-0000-0000-0013-000000000001",
+      "enrollment_id": "70000000-0000-0000-0009-000000000001",
+      "certificate_number": "CERT-2026-FSE-0001",
+      "verification_code": "VCODE-FSE-70001",
+      "pdf_url": "https://example.invalid/certificates/cert-0001.pdf",
+      "issued_at": "2026-10-20T10:00:00Z",
+      "status": "valid",
+      "revoked_at": null,
+      "revoked_by": null,
+      "revoked_reason": null,
+      "manual_image_url": null
+    },
+    {
+      "id": "70000000-0000-0000-0013-000000000002",
+      "enrollment_id": "70000000-0000-0000-0009-000000000003",
+      "certificate_number": "CERT-2026-FSE-0002",
+      "verification_code": "VCODE-FSE-70002",
+      "pdf_url": "https://example.invalid/certificates/cert-0002.pdf",
+      "issued_at": "2026-09-15T08:30:00Z",
+      "status": "revoked",
+      "revoked_at": "2026-10-01T12:00:00Z",
+      "revoked_by": "70000000-0000-0000-0001-000000000001",
+      "revoked_reason": "Sertifikat dicabut karena status nonaktif dan pelanggaran kode etik akademik",
+      "manual_image_url": null
+    }
+  ],
+  "portfolio_publication_consents": [
+    {
+      "user_id": "70000000-0000-0000-0001-000000000004",
+      "owner_opt_in": true,
+      "consented_at": "2026-10-21T09:00:00Z",
+      "withdrawn_at": null,
+      "consent_version": "portfolio-public-v1",
+      "updated_at": "2026-10-21T09:00:00Z"
+    },
+    {
+      "user_id": "70000000-0000-0000-0001-000000000005",
+      "owner_opt_in": false,
+      "consented_at": "2026-10-18T14:00:00Z",
+      "withdrawn_at": "2026-10-22T11:00:00Z",
+      "consent_version": "portfolio-public-v1",
+      "updated_at": "2026-10-22T11:00:00Z"
+    },
+    {
+      "user_id": "70000000-0000-0000-0001-000000000008",
+      "owner_opt_in": true,
+      "consented_at": "2026-10-20T12:00:00Z",
+      "withdrawn_at": null,
+      "consent_version": "portfolio-public-v1",
+      "updated_at": "2026-10-20T12:00:00Z"
+    },
+    {
+      "user_id": "70000000-0000-0000-0001-000000000006",
+      "owner_opt_in": false,
+      "consented_at": null,
+      "withdrawn_at": "2026-10-22T11:00:00Z",
+      "consent_version": null,
+      "updated_at": "2026-10-22T11:00:00Z"
+    }
+  ],
+  "scenarios": [
+    {
+      "scenario_id": "SCEN-000004-01",
+      "migration_object": "000004",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_buyer_role_null",
+      "target_object": "public.checkout_orders",
+      "operation": "INSERT",
+      "parameters": {
+        "id": "70000000-0000-0000-0006-000000000099",
+        "user_id": "70000000-0000-0000-0001-000000000007",
+        "program_id": "70000000-0000-0000-0003-000000000001",
+        "program_name": "Fullstack Engineering Masterclass",
+        "tier_type": "junior",
+        "tier_label": "Junior Video Access",
+        "amount": 250000
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_42501",
+      "expected_authority_check": "REVOKE INSERT on public.checkout_orders from authenticated (000004:30-31)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "public.checkout_orders",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.checkout_orders",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000004"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Authenticated buyer attempts direct table INSERT to checkout_orders; fails closed with 42501",
+      "declared_symbols": [{"symbol": "70000000-0000-0000-0006-000000000099", "type": "order", "origin": "operation_insert"}]
+    },
+    {
+      "scenario_id": "SCEN-000004-02",
+      "migration_object": "000004",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_buyer_role_null",
+      "target_object": "public.checkout_orders",
+      "operation": "UPDATE",
+      "parameters": {
+        "target_order_id": "70000000-0000-0000-0006-000000000001",
+        "new_amount": 10000
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_42501",
+      "expected_authority_check": "REVOKE UPDATE on public.checkout_orders from authenticated (000004:30-31)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0006-000000000001",
+          "field": "amount",
+          "operator": "equals",
+          "expected_value": 250000
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0006-000000000001",
+          "field": "amount",
+          "operator": "equals",
+          "expected_value": 250000
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000004"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Authenticated buyer attempts direct table UPDATE to alter own order amount; fails closed with 42501",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000004-03",
+      "migration_object": "000004",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_buyer_role_null",
+      "target_object": "public.checkout_orders",
+      "operation": "SELECT",
+      "parameters": {
+        "filter": "all_visible_rows"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_own_only",
+      "expected_authority_check": "Policy orders_user_read_own USING (auth.uid() = user_id) (01_public_schema_baseline.sql:3845-3850)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "public.checkout_orders",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "query_result",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 1
+        },
+        {
+          "entity_ref": "query_result[0]",
+          "field": "id",
+          "operator": "equals",
+          "expected_value": "70000000-0000-0000-0006-000000000001"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000004"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Buyer queries checkout_orders with orders_user_read_own policy isolation; sees own order only",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000004-04",
+      "migration_object": "000004",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.confirm_checkout_order",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_order_id": "70000000-0000-0000-0006-000000000003",
+        "p_batch_id": "70000000-0000-0000-0004-000000000011",
+        "p_admin_notes": "Verifikasi pembayaran transfer valid",
+        "p_expires_at": "2027-10-23T10:00:00Z"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_with_receipt",
+      "expected_authority_check": "confirm_checkout_order admin check, row locking FOR UPDATE, and program mapping validation (01_public_schema_baseline.sql:274-335)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0006-000000000003",
+          "field": "status",
+          "operator": "equals",
+          "expected_value": "pending"
+        },
+        {
+          "entity_ref": "70000000-0000-0000-0006-000000000003",
+          "field": "access_granted",
+          "operator": "equals",
+          "expected_value": false
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "rpc_result",
+          "field": "returned_uuid",
+          "operator": "equals",
+          "expected_value": "70000000-0000-0000-0009-000000000001"
+        },
+        {
+          "entity_ref": "70000000-0000-0000-0006-000000000003",
+          "field": "status",
+          "operator": "equals",
+          "expected_value": "confirmed"
+        },
+        {
+          "entity_ref": "70000000-0000-0000-0006-000000000003",
+          "field": "access_granted",
+          "operator": "equals",
+          "expected_value": true
+        },
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "expert"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000004",
+        "000005",
+        "000006"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin invokes confirm_checkout_order on pending order with valid payment proof and matching batch; confirms order and reuses enrollment",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000005-01",
+      "migration_object": "000005",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_a_active",
+      "target_object": "public.enrollments",
+      "operation": "INSERT",
+      "parameters": {
+        "id": "70000000-0000-0000-0009-000000000099",
+        "user_id": "70000000-0000-0000-0001-000000000004",
+        "batch_id": "70000000-0000-0000-0004-000000000012",
+        "status": "aktif",
+        "tier": "expert",
+        "enrollment_source": "manual_admin"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_42501_via_trigger",
+      "expected_authority_check": "BEFORE trigger guard_enrollment_mutation_trg raises 42501 for non-admin (000005:45-55)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_student_a_active",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "siswa"
+        },
+        {
+          "entity_ref": "public.enrollments",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 4
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.enrollments",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 4
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Authenticated student attempts direct table INSERT to enrollments; rejected by trigger guard 42501",
+      "declared_symbols": [{"symbol": "70000000-0000-0000-0009-000000000099", "type": "enrollment", "origin": "operation_insert"}]
+    },
+    {
+      "scenario_id": "SCEN-000005-02",
+      "migration_object": "000005",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_assigned_mentor",
+      "target_object": "public.enrollments",
+      "operation": "UPDATE",
+      "parameters": {
+        "target_enrollment_id": "70000000-0000-0000-0009-000000000001",
+        "new_final_grade": 100
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_zero_rows_or_42501",
+      "expected_authority_check": "RLS policy enrollments_admin_update restricts mutations to app_is_admin (000005:32-35)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_assigned_mentor",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "mentor"
+        },
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "status",
+          "operator": "equals",
+          "expected_value": "aktif"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "status",
+          "operator": "equals",
+          "expected_value": "aktif"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Authenticated mentor attempts direct table UPDATE on enrollments; yields 0 rows under RLS",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000005-03",
+      "migration_object": "000005",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_assigned_mentor",
+      "target_object": "public.enrollments",
+      "operation": "DELETE",
+      "parameters": {
+        "target_enrollment_id": "70000000-0000-0000-0009-000000000001"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_zero_rows_or_42501",
+      "expected_authority_check": "RLS policy enrollments_admin_delete restricts DELETE to app_is_admin (000005:36-39)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "id",
+          "operator": "is_not_null",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "id",
+          "operator": "is_not_null",
+          "expected_value": true
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Authenticated mentor attempts direct table DELETE on enrollments; yields 0 rows under RLS",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000005-04",
+      "migration_object": "000005",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.enrollments",
+      "operation": "INSERT",
+      "parameters": {
+        "id": "70000000-0000-0000-0009-000000000005",
+        "user_id": "70000000-0000-0000-0001-000000000005",
+        "batch_id": "70000000-0000-0000-0004-000000000011",
+        "status": "aktif",
+        "tier": "expert",
+        "enrollment_source": "manual_admin"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed",
+      "expected_authority_check": "Policy enrollments_admin_insert and trigger guard allow admin (000005:27-31)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_admin",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "admin"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000005",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "expert"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin session performs explicit enrollment INSERT with valid tier; allowed",
+      "declared_symbols": [
+        {
+          "symbol": "70000000-0000-0000-0009-000000000005",
+          "type": "enrollment"
+        }
+      ]
+    },
+    {
+      "scenario_id": "SCEN-000005-05",
+      "migration_object": "000005",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.enrollments",
+      "operation": "UPDATE",
+      "parameters": {
+        "target_enrollment_id": "70000000-0000-0000-0009-000000000001",
+        "attendance_percentage": 95.5
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed",
+      "expected_authority_check": "Policy enrollments_admin_update allows admin mutations (000005:32-35)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_admin",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "admin"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "id",
+          "operator": "is_not_null",
+          "expected_value": true
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin session performs enrollment UPDATE to change attendance percentage; allowed",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000005-06",
+      "migration_object": "000005",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.enrollments",
+      "operation": "DELETE",
+      "parameters": {
+        "target_enrollment_id": "70000000-0000-0000-0009-000000000004"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed",
+      "expected_authority_check": "Policy enrollments_admin_delete allows admin delete (000005:36-39)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000004",
+          "field": "id",
+          "operator": "is_not_null",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000004",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 0
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin session deletes noncert-bearing enrollment row 70000000-0000-0000-0009-000000000004; allowed without FK error",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000006-01",
+      "migration_object": "000006",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.enrollments",
+      "operation": "INSERT",
+      "parameters": {
+        "id": "70000000-0000-0000-0009-000000000006",
+        "user_id": "70000000-0000-0000-0001-000000000004",
+        "batch_id": "70000000-0000-0000-0004-000000000012",
+        "status": "aktif",
+        "tier": "expert",
+        "enrollment_source": "manual_admin"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed",
+      "expected_authority_check": "Trigger guard_enrollment_tier_required_trg permits valid explicit tier (000006:48-59)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_admin",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "admin"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000006",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "expert"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin inserts enrollment with explicit valid tier ('expert'); allowed",
+      "declared_symbols": [
+        {
+          "symbol": "70000000-0000-0000-0009-000000000006",
+          "type": "enrollment"
+        }
+      ]
+    },
+    {
+      "scenario_id": "SCEN-000006-02",
+      "migration_object": "000006",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.enrollments",
+      "operation": "INSERT",
+      "parameters": {
+        "id": "70000000-0000-0000-0009-000000000007",
+        "user_id": "70000000-0000-0000-0001-000000000004",
+        "batch_id": "70000000-0000-0000-0004-000000000012",
+        "status": "aktif",
+        "tier": null,
+        "enrollment_source": "manual_admin"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_23514",
+      "expected_authority_check": "guard_enrollment_tier_required_trg TG_OP='INSERT' AND NEW.tier IS NULL raises 23514 (000006:54-56)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_admin",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "admin"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000007",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 0
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin attempts to insert enrollment with missing tier (NULL); rejected with 23514",
+      "declared_symbols": [
+        {
+          "symbol": "70000000-0000-0000-0009-000000000007",
+          "type": "enrollment"
+        }
+      ]
+    },
+    {
+      "scenario_id": "SCEN-000006-03",
+      "migration_object": "000006",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.enrollments",
+      "operation": "UPDATE",
+      "parameters": {
+        "target_enrollment_id": "70000000-0000-0000-0009-000000000001",
+        "new_tier": null
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_23514",
+      "expected_authority_check": "guard_enrollment_tier_required_trg OLD.tier IS NOT NULL AND NEW.tier IS NULL raises 23514 (000006:56-58)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "expert"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "expert"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin attempts to clear verified enrollment tier from 'expert' to NULL; rejected with 23514",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000006-04",
+      "migration_object": "000006",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_a_active",
+      "target_object": "public.set_enrollment_tier",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_enrollment_id": "70000000-0000-0000-0009-000000000001",
+        "p_tier": "bootcamp"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_42501",
+      "expected_authority_check": "RPC set_enrollment_tier verifies caller is admin and raises 42501 (000006:78-81)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_student_a_active",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "siswa"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "expert"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Non-admin student attempts to invoke set_enrollment_tier RPC; rejected with 42501",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000006-05",
+      "migration_object": "000006",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_buyer_role_null",
+      "target_object": "public.set_enrollment_tier",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_enrollment_id": "70000000-0000-0000-0009-000000000001",
+        "p_tier": "bootcamp"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_42501",
+      "expected_authority_check": "RPC set_enrollment_tier verifies caller is admin and raises 42501 (000006:78-81)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_buyer_role_null",
+          "field": "role",
+          "operator": "is_null",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "expert"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Buyer role NULL attempts to invoke set_enrollment_tier RPC; rejected with 42501",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000006-06",
+      "migration_object": "000006",
+      "layer": "sql_database",
+      "actor_context": "anonymous",
+      "actor_ref": null,
+      "target_object": "public.set_enrollment_tier",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_enrollment_id": "70000000-0000-0000-0009-000000000001",
+        "p_tier": "bootcamp"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_42501",
+      "expected_authority_check": "REVOKE EXECUTE on set_enrollment_tier from anon and auth.uid() check (000006:78,107)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "session",
+          "field": "auth_uid",
+          "operator": "is_null",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "expert"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "True anonymous unauthenticated caller attempts to invoke set_enrollment_tier RPC; rejected with 42501",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000006-07",
+      "setup_requirement": "legacy_pre_000006",
+      "migration_object": "000006",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.enrollments",
+      "operation": "UPDATE",
+      "parameters": {
+        "target_enrollment_id": "70000000-0000-0000-0009-000000000008",
+        "status": "lulus"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_null_preserved",
+      "expected_authority_check": "guard_enrollment_tier_required_trg preserves legacy NULL on unrelated updates (000006:59)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000008",
+          "field": "tier",
+          "operator": "is_null",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000008",
+          "field": "tier",
+          "operator": "is_null",
+          "expected_value": true
+        },
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000008",
+          "field": "status",
+          "operator": "equals",
+          "expected_value": "lulus"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006"
+      ],
+      "status": "BLOCKED_SETUP",
+      "blocked_reason": "Pre-000006 legacy NULL enrollment cannot be seeded under active 000006 guard without separate approved disposable setup procedure.",
+      "description": "Unrelated UPDATE on legacy NULL enrollment preserves NULL without tier promotion; BLOCKED_SETUP",
+      "declared_symbols": [
+        {
+          "symbol": "70000000-0000-0000-0009-000000000008",
+          "type": "enrollment"
+        }
+      ]
+    },
+    {
+      "scenario_id": "SCEN-000006-08",
+      "setup_requirement": "legacy_pre_000006",
+      "migration_object": "000006",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.set_enrollment_tier",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_enrollment_id": "70000000-0000-0000-0009-000000000008",
+        "p_tier": "bootcamp"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_audit_logged",
+      "expected_authority_check": "set_enrollment_tier updates tier and inserts audit_logs row (000006:85-103)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000008",
+          "field": "tier",
+          "operator": "is_null",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000008",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "bootcamp"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006"
+      ],
+      "status": "BLOCKED_SETUP",
+      "blocked_reason": "Depends on pre-000006 legacy NULL enrollment row that requires disposable pre-000006 setup.",
+      "description": "Admin calls set_enrollment_tier to promote legacy NULL enrollment to bootcamp with audit log; BLOCKED_SETUP",
+      "declared_symbols": [
+        {
+          "symbol": "70000000-0000-0000-0009-000000000008",
+          "type": "enrollment"
+        }
+      ]
+    },
+    {
+      "scenario_id": "SCEN-000006-09",
+      "setup_requirement": "audit_fault_injection",
+      "migration_object": "000006",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.set_enrollment_tier",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_enrollment_id": "70000000-0000-0000-0009-000000000001",
+        "p_tier": "bootcamp"
+      },
+      "setup_steps": [],
+      "expected_outcome": "rollback_on_fault",
+      "expected_authority_check": "Single transaction atomicity of tier update and audit insert (000006:73-105)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "expert"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "expert"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006"
+      ],
+      "status": "BLOCKED_SETUP",
+      "blocked_reason": "Requires fault injection harness for audit_logs insertion failure that is not executable in read-only planning.",
+      "description": "Tier assignment transaction rolls back entirely if audit_logs insertion fails; BLOCKED_SETUP",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000007-01",
+      "migration_object": "000007",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_assigned_mentor",
+      "target_object": "public.batch_mentors",
+      "operation": "INSERT",
+      "parameters": {
+        "batch_id": "70000000-0000-0000-0004-000000000012",
+        "mentor_id": "70000000-0000-0000-0001-000000000002"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_zero_rows_or_42501",
+      "expected_authority_check": "RLS policy batch_mentors_admin_insert and guard_batch_mentor_mutation_trg (000007:44-55)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "public.batch_mentors",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 1
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.batch_mentors",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 1
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000007"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Non-admin mentor attempts direct INSERT into batch_mentors; rejected with 0 rows or 42501",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000007-02",
+      "migration_object": "000007",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_assigned_mentor",
+      "target_object": "public.batch_mentors",
+      "operation": "DELETE",
+      "parameters": {
+        "batch_id": "70000000-0000-0000-0004-000000000011",
+        "mentor_id": "70000000-0000-0000-0001-000000000002"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_zero_rows_or_42501",
+      "expected_authority_check": "RLS policy batch_mentors_admin_delete (000007:52-55)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "public.batch_mentors",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 1
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.batch_mentors",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 1
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000007"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Non-admin mentor attempts direct DELETE on batch_mentors; rejected with 0 rows or 42501",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000007-03",
+      "migration_object": "000007",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.batch_mentors",
+      "operation": "INSERT",
+      "parameters": {
+        "batch_id": "70000000-0000-0000-0004-000000000012",
+        "mentor_id": "70000000-0000-0000-0001-000000000003"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed",
+      "expected_authority_check": "Policy batch_mentors_admin_insert allows admin (000007:44-47)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_admin",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "admin"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.batch_mentors",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 2
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000007"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin session assigns mentor to batch via batch_mentors INSERT; allowed",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000007-04",
+      "migration_object": "000007",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.batch_mentors",
+      "operation": "DELETE",
+      "parameters": {
+        "batch_id": "70000000-0000-0000-0004-000000000011",
+        "mentor_id": "70000000-0000-0000-0001-000000000002"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed",
+      "expected_authority_check": "Policy batch_mentors_admin_delete allows admin (000007:52-55)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "public.batch_mentors",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 1
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.batch_mentors",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 0
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000007"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin session unassigns mentor from batch via batch_mentors DELETE; allowed",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000008-01",
+      "migration_object": "000008",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_inactive",
+      "target_object": "public.enrollments",
+      "operation": "SELECT",
+      "parameters": {
+        "filter": "all_visible_rows"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_own_only",
+      "expected_authority_check": "Policy enrollments_scoped_select USING (auth.uid() IS NOT NULL AND user_id = auth.uid()) (000008:105-108)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000003",
+          "field": "status",
+          "operator": "equals",
+          "expected_value": "nonaktif"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "query_result",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 1
+        },
+        {
+          "entity_ref": "query_result[0]",
+          "field": "id",
+          "operator": "equals",
+          "expected_value": "70000000-0000-0000-0009-000000000003"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Owner queries enrollments; sees own row including historical inactive status",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000008-02",
+      "migration_object": "000008",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.enrollments",
+      "operation": "SELECT",
+      "parameters": {
+        "filter": "all_visible_rows"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_all",
+      "expected_authority_check": "Policy enrollments_scoped_select USING (public.app_is_admin()) (000008:105-108)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_admin",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "admin"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "query_result",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 4
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin queries enrollments; sees all batch enrollments across the system",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000008-03",
+      "migration_object": "000008",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_assigned_mentor",
+      "target_object": "public.enrollments",
+      "operation": "SELECT",
+      "parameters": {
+        "filter": "all_visible_rows"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_assigned_batch_only",
+      "expected_authority_check": "Policy enrollments_scoped_select USING (public.app_is_assigned_mentor(batch_id)) (000008:95-108)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_assigned_mentor",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "mentor"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "query_result",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Assigned mentor queries enrollments; reads enrollments for assigned batch 101 only (3 rows)",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000008-04",
+      "migration_object": "000008",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_unassigned_mentor",
+      "target_object": "public.enrollments",
+      "operation": "SELECT",
+      "parameters": {
+        "filter": "all_visible_rows"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_zero_rows",
+      "expected_authority_check": "app_is_assigned_mentor returns false for all batches (000008:95-108)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_unassigned_mentor",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "mentor"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "query_result",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 0
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Unassigned mentor queries enrollments; reads 0 rows",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000009-01",
+      "migration_object": "000009",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_a_active",
+      "target_object": "public.get_or_create_direct_chat_room",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_counterpart_id": "70000000-0000-0000-0001-000000000002"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_room_reuse",
+      "expected_authority_check": "RPC get_or_create_direct_chat_room returns existing room UUID (000009:445-505)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0010-000000000001",
+          "field": "type",
+          "operator": "equals",
+          "expected_value": "direct"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "result_room_uuid",
+          "field": "id",
+          "operator": "equals",
+          "expected_value": "70000000-0000-0000-0010-000000000001"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008",
+        "000009"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Active student invokes get_or_create_direct_chat_room with assigned mentor; returns existing room UUID (reuse)",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000009-02",
+      "migration_object": "000009",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_a_active",
+      "target_object": "public.get_or_create_direct_chat_room",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_counterpart_id": "70000000-0000-0000-0001-000000000008"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_new_room_dynamic",
+      "expected_authority_check": "RPC creates new room via gen_random_uuid() and inserts exact two participants (000009:510-525)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_student_suspended",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "siswa"
+        },
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000004",
+          "field": "status",
+          "operator": "equals",
+          "expected_value": "aktif"
+        }
+      ],
+      "poststate_assertions": [
+        {"entity_ref": "result_room_uuid", "field": "participant_count", "operator": "equals", "expected_value": 2},
+        {
+          "entity_ref": "result_room_uuid",
+          "field": "is_valid_uuid",
+          "operator": "equals",
+          "expected_value": true
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008",
+        "000009"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Active student invokes get_or_create_direct_chat_room with peer Suspended Student (same batch, active); creates new direct room dynamically",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000009-03",
+      "migration_object": "000009",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_a_active",
+      "target_object": "public.get_or_create_direct_chat_room",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_counterpart_id": "70000000-0000-0000-0001-000000000004"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_22023",
+      "expected_authority_check": "RPC check p_counterpart_id = v_caller_id raises 22023 (000009:428-430)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "session",
+          "field": "caller_uid",
+          "operator": "equals",
+          "expected_value": "70000000-0000-0000-0001-000000000004"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.chat_rooms",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008",
+        "000009"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Student attempts to create direct DM room with self as counterpart; rejected with 22023",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000009-04",
+      "migration_object": "000009",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_a_active",
+      "target_object": "public.get_or_create_direct_chat_room",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_counterpart_id": "70000000-0000-0000-0001-000000000005"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_42501",
+      "expected_authority_check": "RPC contact eligibility check evaluates false and raises 42501 (000009:490-492)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000001",
+          "field": "batch_id",
+          "operator": "equals",
+          "expected_value": "70000000-0000-0000-0004-000000000011"
+        },
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000002",
+          "field": "batch_id",
+          "operator": "equals",
+          "expected_value": "70000000-0000-0000-0004-000000000012"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.chat_rooms",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008",
+        "000009"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Student A attempts to create direct DM with unrelated Student B in different batch; rejected with 42501",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000009-05",
+      "migration_object": "000009",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_a_active",
+      "target_object": "public.chat_rooms",
+      "operation": "INSERT",
+      "parameters": {
+        "id": "70000000-0000-0000-0010-000000000099",
+        "type": "direct"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_42501",
+      "expected_authority_check": "REVOKE INSERT on public.chat_rooms from authenticated (000009:330-335)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "public.chat_rooms",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.chat_rooms",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008",
+        "000009"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Browser authenticated user attempts direct table INSERT to chat_rooms; rejected with 42501",
+      "declared_symbols": [{"symbol": "70000000-0000-0000-0010-000000000099", "type": "room", "origin": "operation_insert"}]
+    },
+    {
+      "scenario_id": "SCEN-000010-01",
+      "migration_object": "000010",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_inactive",
+      "target_object": "public.messages",
+      "operation": "SELECT",
+      "parameters": {
+        "room_id": "70000000-0000-0000-0010-000000000002"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_read_history",
+      "expected_authority_check": "app_can_access_chat_room(room_id, false) allows historical read for canonical tier enrollment (000010:535-560)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000003",
+          "field": "status",
+          "operator": "equals",
+          "expected_value": "nonaktif"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "query_result",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 1
+        },
+        {
+          "entity_ref": "query_result[0]",
+          "field": "id",
+          "operator": "equals",
+          "expected_value": "70000000-0000-0000-0012-000000000002"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008",
+        "000009",
+        "000010"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Inactive student reads historical messages in direct room 2; allowed",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000010-02",
+      "migration_object": "000010",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_inactive",
+      "target_object": "public.messages",
+      "operation": "INSERT",
+      "parameters": {
+        "room_id": "70000000-0000-0000-0010-000000000002",
+        "sender_id": "70000000-0000-0000-0001-000000000006",
+        "content": "Pesan baru ditolak karena pendaftaran tidak aktif"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_zero_rows_or_42501",
+      "expected_authority_check": "app_can_access_chat_room(room_id, true) requires active status ('aktif') for write (000010:505-534)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000003",
+          "field": "status",
+          "operator": "equals",
+          "expected_value": "nonaktif"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.messages",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008",
+        "000009",
+        "000010"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Inactive student attempts to send new message in direct room 2; rejected by RLS WITH CHECK",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000010-03A",
+      "migration_object": "000010",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_assigned_mentor",
+      "target_object": "public.messages",
+      "operation": "INSERT",
+      "parameters": {
+        "room_id": "70000000-0000-0000-0010-000000000001",
+        "sender_id": "70000000-0000-0000-0001-000000000002",
+        "content": "Pesan ditolak setelah penugasan batch dicabut"
+      },
+      "setup_steps": [
+        {
+          "step_number": 1,
+          "actor_ref": "actor_admin",
+          "operation": "DELETE",
+          "target_object": "public.batch_mentors",
+          "parameters": {
+            "batch_id": "70000000-0000-0000-0004-000000000011",
+            "mentor_id": "70000000-0000-0000-0001-000000000002"
+          },
+          "description": "Admin removes mentor assignment from Batch 101 while mentor remains in chat_participants"
+        }
+      ],
+      "expected_outcome": "denied_zero_rows_or_42501",
+      "expected_authority_check": "app_can_access_chat_room verifies CURRENT batch_mentors assignment under RLS WITH CHECK (000010:520-530)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_assigned_mentor",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "mentor"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.messages",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008",
+        "000009",
+        "000010"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Mentor retaining room membership but with batch assignment severed is denied message send; fails closed",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000010-03B",
+      "migration_object": "000010",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_assigned_mentor",
+      "target_object": "public.messages",
+      "operation": "INSERT",
+      "parameters": {
+        "room_id": "70000000-0000-0000-0010-000000000001",
+        "sender_id": "70000000-0000-0000-0001-000000000002",
+        "content": "Pesan ditolak setelah DB role diubah menjadi siswa"
+      },
+      "setup_steps": [
+        {
+          "step_number": 1,
+          "actor_ref": "actor_admin",
+          "operation": "UPDATE",
+          "target_object": "public.users",
+          "parameters": {
+            "target_user_id": "70000000-0000-0000-0001-000000000002",
+            "new_role": "siswa"
+          },
+          "description": "Admin updates mentor's users.role to 'siswa' while assignment and membership remain intact"
+        }
+      ],
+      "expected_outcome": "denied_zero_rows_or_42501",
+      "expected_authority_check": "app_can_access_chat_room verifies users.role='mentor' (000010:525-528)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0004-000000000011",
+          "field": "id",
+          "operator": "is_not_null",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.messages",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008",
+        "000009",
+        "000010"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Mentor retaining assignment and room membership but with users.role demoted to 'siswa' is denied message send; fails closed",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000010-04",
+      "setup_requirement": "malformed_room",
+      "migration_object": "000010",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_a_active",
+      "target_object": "public.messages",
+      "operation": "SELECT",
+      "parameters": {
+        "room_id": "70000000-0000-0000-0010-000000000099"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_zero_rows_or_42501",
+      "expected_authority_check": "app_can_access_chat_room verifies count(DISTINCT user_id) = 2 for direct rooms (000010:492-498)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "malformed_room",
+          "field": "participant_count",
+          "operator": "not_equals",
+          "expected_value": 2
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "query_result",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 0
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008",
+        "000009",
+        "000010"
+      ],
+      "status": "BLOCKED_SETUP",
+      "blocked_reason": "Requires disposable setup of direct room with != 2 participants via trusted service DML without weakening baseline chat constraints.",
+      "description": "Direct chat access fails closed if direct room has participant count != 2; BLOCKED_SETUP",
+      "declared_symbols": [{"symbol": "70000000-0000-0000-0010-000000000099", "type": "room", "origin": "blocked_setup"}]
+    },
+    {
+      "scenario_id": "SCEN-000010-05",
+      "setup_requirement": "cross_batch_membership",
+      "migration_object": "000010",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_b_other_batch",
+      "target_object": "public.messages",
+      "operation": "INSERT",
+      "parameters": {
+        "room_id": "70000000-0000-0000-0010-000000000011",
+        "sender_id": "70000000-0000-0000-0001-000000000005",
+        "content": "Pesan cross-batch ditolak"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_zero_rows_or_42501",
+      "expected_authority_check": "Group chat access requires active canonical enrollment in that specific batch_id (000010:600-615)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0009-000000000002",
+          "field": "batch_id",
+          "operator": "equals",
+          "expected_value": "70000000-0000-0000-0004-000000000012"
+        },
+        {
+          "entity_ref": "70000000-0000-0000-0010-000000000011",
+          "field": "batch_id",
+          "operator": "equals",
+          "expected_value": "70000000-0000-0000-0004-000000000011"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.messages",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 3
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000005",
+        "000006",
+        "000007",
+        "000008",
+        "000009",
+        "000010"
+      ],
+      "status": "BLOCKED_SETUP",
+      "blocked_reason": "Requires separately planned trusted participant insertion into Batch 101 group room to isolate batch enrollment boundary beyond participant membership check.",
+      "description": "Student from Batch 201 attempts to send message in Batch 101 group chat room; BLOCKED_SETUP",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000011-01",
+      "migration_object": "000011",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_a_active",
+      "target_object": "public.certificates",
+      "operation": "INSERT",
+      "parameters": {
+        "id": "70000000-0000-0000-0013-000000000099",
+        "enrollment_id": "70000000-0000-0000-0009-000000000004",
+        "certificate_number": "CERT-FORGED-001",
+        "verification_code": "VCODE-FORGED",
+        "pdf_url": "https://example.invalid/certificates/forged.pdf",
+        "issued_at": "2026-10-23T10:00:00Z"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_42501",
+      "expected_authority_check": "guard_certificate_mutation_trg BEFORE trigger raises 42501 (000011:235-245)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_student_a_active",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "siswa"
+        },
+        {
+          "entity_ref": "public.certificates",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 2
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "public.certificates",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 2
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000011"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Authenticated student attempts direct table INSERT to certificates; rejected with 42501",
+      "declared_symbols": [{"symbol": "70000000-0000-0000-0013-000000000099", "type": "certificate", "origin": "operation_insert"}]
+    },
+    {
+      "scenario_id": "SCEN-000011-02",
+      "migration_object": "000011",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.certificates",
+      "operation": "INSERT",
+      "parameters": {
+        "id": "70000000-0000-0000-0013-000000000003",
+        "enrollment_id": "70000000-0000-0000-0009-000000000002",
+        "certificate_number": "CERT-2026-CDE-0001",
+        "verification_code": "VCODE-CDE-70001",
+        "pdf_url": "https://example.invalid/certificates/cert-cde-0001.pdf",
+        "issued_at": "2026-10-23T10:00:00Z",
+        "status": "valid"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed",
+      "expected_authority_check": "Policy certificates_admin_insert and guard_certificate_mutation allow admin (000011:255-265)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_admin",
+          "field": "role",
+          "operator": "equals",
+          "expected_value": "admin"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0013-000000000003",
+          "field": "issued_at",
+          "operator": "equals",
+          "expected_value": "2026-10-23T10:00:00Z"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000011"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin session inserts certificate with valid issued_at timestamp; allowed",
+      "declared_symbols": [
+        {
+          "symbol": "70000000-0000-0000-0013-000000000003",
+          "type": "certificate"
+        }
+      ]
+    },
+    {
+      "scenario_id": "SCEN-000011-03",
+      "migration_object": "000011",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_buyer_role_null",
+      "target_object": "public.certificates",
+      "operation": "SELECT",
+      "parameters": {
+        "filter": "all_visible_rows"
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_raw_restricted",
+      "expected_authority_check": "Baseline LMS member policy restricts raw SELECT; public verification must use minimal server-only DTO (000011:130-140)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_buyer_role_null",
+          "field": "role",
+          "operator": "is_null",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "query_result",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 0
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000011"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Non-LMS buyer attempts direct table SELECT on certificates; returns 0 rows (raw SQL query without server-only DTO)",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000012-01",
+      "migration_object": "000012",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_buyer_role_null",
+      "target_object": "public.portfolio_publication_consents",
+      "operation": "SELECT",
+      "parameters": {
+        "filter": "own_row"
+      },
+      "setup_steps": [],
+      "expected_outcome": "opt_out_default_no_row",
+      "expected_authority_check": "Missing consent row represents explicit opt-out without auto-opt-in (000012:200-240)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000007",
+          "field": "consent_row_exists",
+          "operator": "equals",
+          "expected_value": false
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "query_result",
+          "field": "row_count",
+          "operator": "equals",
+          "expected_value": 0
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000012"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "New buyer has no consent row seeded; platform respects default privacy (opt-out)",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000012-02",
+      "migration_object": "000012",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_suspended",
+      "target_object": "public.set_my_portfolio_publication_opt_in",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_owner_opt_in": false
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_with_receipt",
+      "expected_authority_check": "RPC set_my_portfolio_publication_opt_in always permits withdrawal (false) even when suspended (000012:400-410)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_student_suspended",
+          "field": "portfolio_status",
+          "operator": "equals",
+          "expected_value": false
+        },
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000008",
+          "field": "owner_opt_in",
+          "operator": "equals",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000008",
+          "field": "owner_opt_in",
+          "operator": "equals",
+          "expected_value": false
+        },
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000008",
+          "field": "withdrawn_at",
+          "operator": "is_not_null",
+          "expected_value": true
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000012"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin-suspended student withdraws portfolio publication consent via self-RPC; allowed with receipt",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000012-03",
+      "migration_object": "000012",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_suspended",
+      "target_object": "public.set_my_portfolio_publication_opt_in",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_owner_opt_in": true
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_42501",
+      "expected_authority_check": "RPC check p_owner_opt_in IS TRUE AND v_portfolio_status IS NOT TRUE raises 42501 (000012:405-408)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_student_suspended",
+          "field": "portfolio_status",
+          "operator": "equals",
+          "expected_value": false
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000008",
+          "field": "owner_opt_in",
+          "operator": "equals",
+          "expected_value": true
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000012"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin-suspended student attempts to opt in to portfolio publication via self-RPC; rejected with 42501",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000012-04",
+      "migration_object": "000012",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_admin",
+      "target_object": "public.set_portfolio_publication_suspension",
+      "operation": "EXECUTE",
+      "parameters": {
+        "p_user_id": "70000000-0000-0000-0001-000000000005",
+        "p_suspended": false
+      },
+      "setup_steps": [
+        {
+          "step_number": 1,
+          "actor_ref": "actor_admin",
+          "operation": "EXECUTE",
+          "target_object": "public.set_portfolio_publication_suspension",
+          "parameters": {
+            "p_user_id": "70000000-0000-0000-0001-000000000005",
+            "p_suspended": true
+          },
+          "description": "Admin sets suspension to true on Student B (users.portfolio_status becomes false)"
+        }
+      ],
+      "expected_outcome": "allowed_with_receipt",
+      "expected_authority_check": "Admin RPC mutates users.portfolio_status ONLY; NEVER touches portfolio_publication_consents (000012:560-580)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000005",
+          "field": "owner_opt_in",
+          "operator": "equals",
+          "expected_value": false
+        },
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000005",
+          "field": "withdrawn_at",
+          "operator": "is_not_null",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0001-000000000005",
+          "field": "portfolio_status",
+          "operator": "equals",
+          "expected_value": true
+        },
+        {
+          "entity_ref": "rpc_result",
+          "field": "suspended",
+          "operator": "equals",
+          "expected_value": false
+        },
+        {
+          "entity_ref": "rpc_result",
+          "field": "changed",
+          "operator": "equals",
+          "expected_value": true
+        },
+        {"entity_ref": "consent:70000000-0000-0000-0001-000000000005", "field": "consent_version", "operator": "equals", "expected_value": "portfolio-public-v1"},
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000005",
+          "field": "owner_opt_in",
+          "operator": "equals",
+          "expected_value": false
+        },
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000005",
+          "field": "withdrawn_at",
+          "operator": "equals",
+          "expected_value": "2026-10-22T11:00:00Z"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000012"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Admin sets suspension to true then resumes to false; resume does NOT restore withdrawn or missing consent",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-000012-05",
+      "migration_object": "000012",
+      "layer": "sql_database",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_student_a_active",
+      "target_object": "public.users",
+      "operation": "UPDATE",
+      "parameters": {
+        "target_user_id": "70000000-0000-0000-0001-000000000004",
+        "portfolio_status": false
+      },
+      "setup_steps": [],
+      "expected_outcome": "denied_42501_via_trigger",
+      "expected_authority_check": "guard_users_portfolio_moderation_trg raises 42501 if non-admin modifies portfolio_status (000012:310-330)",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0001-000000000004",
+          "field": "portfolio_status",
+          "operator": "equals",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0001-000000000004",
+          "field": "portfolio_status",
+          "operator": "equals",
+          "expected_value": true
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000012"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Owner attempts direct UPDATE on self to alter users.portfolio_status from true to false; rejected with 42501",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-APP-CERT-01",
+      "migration_object": "000011",
+      "layer": "application_dal",
+      "actor_context": "anonymous",
+      "actor_ref": null,
+      "target_object": "src/lib/public-certificate.server.ts:getPublicCertificate",
+      "operation": "EXECUTE",
+      "parameters": {
+        "rawToken": "CERT-2026-FSE-0001"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_dto_six_fields",
+      "expected_authority_check": "Application DAL returns minimal 6 public fields; no student private fields, scores, or browser joins",
+      "prestate_assertions": [
+        {"entity_ref": "70000000-0000-0000-0013-000000000001", "field": "status", "operator": "equals", "expected_value": "valid"}
+      ],
+      "poststate_assertions": [
+        {"entity_ref": "certificate_lookup_result", "field": "state", "operator": "equals", "expected_value": "found"},
+        {
+          "entity_ref": "dto_result",
+          "field": "recipientName",
+          "operator": "equals",
+          "expected_value": "Fixture Student A Active"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "certificateNumber",
+          "operator": "equals",
+          "expected_value": "CERT-2026-FSE-0001"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "programName",
+          "operator": "equals",
+          "expected_value": "Fullstack Web Development"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "batchName",
+          "operator": "equals",
+          "expected_value": "Fullstack Batch 101"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "issuedAt",
+          "operator": "equals",
+          "expected_value": "2026-10-20T10:00:00Z"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "status",
+          "operator": "equals",
+          "expected_value": "valid"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "keyset",
+          "operator": "exact_keyset",
+          "expected_value": [
+            "batchName",
+            "certificateNumber",
+            "issuedAt",
+            "programName",
+            "recipientName",
+            "status"
+          ]
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "verification_code",
+          "operator": "omitted_key",
+          "expected_value": "verification_code"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "pdf_url",
+          "operator": "omitted_key",
+          "expected_value": "pdf_url"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "revoked_reason",
+          "operator": "omitted_key",
+          "expected_value": "revoked_reason"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000011"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Public certificate DTO lookup returns exactly 6 public fields without leaking private student identity or raw joins",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-APP-CERT-02",
+      "migration_object": "000011",
+      "layer": "application_dal",
+      "actor_context": "anonymous",
+      "actor_ref": null,
+      "target_object": "src/lib/public-certificate.server.ts:getPublicCertificate",
+      "operation": "EXECUTE",
+      "parameters": {
+        "rawToken": "CERT-2026-FSE-0002"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_dto_revoked_omission",
+      "expected_authority_check": "Revoked certificate DTO displays revoked status but strictly omits revoked_reason and revoked_by",
+      "prestate_assertions": [
+        {"entity_ref": "70000000-0000-0000-0013-000000000002", "field": "status", "operator": "equals", "expected_value": "revoked"}
+      ],
+      "poststate_assertions": [
+        {"entity_ref": "certificate_lookup_result", "field": "state", "operator": "equals", "expected_value": "found"},
+        {"entity_ref": "dto_result", "field": "keyset", "operator": "exact_keyset", "expected_value": ["recipientName", "certificateNumber", "programName", "batchName", "issuedAt", "status"]},
+        {
+          "entity_ref": "dto_result",
+          "field": "status",
+          "operator": "equals",
+          "expected_value": "revoked"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "revoked_reason",
+          "operator": "omitted_key",
+          "expected_value": "revoked_reason"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "revoked_by",
+          "operator": "omitted_key",
+          "expected_value": "revoked_by"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "pdf_url",
+          "operator": "omitted_key",
+          "expected_value": "pdf_url"
+        },
+        {
+          "entity_ref": "dto_result",
+          "field": "verification_code",
+          "operator": "omitted_key",
+          "expected_value": "verification_code"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000011"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Public certificate DTO lookup for revoked certificate displays revoked status while omitting audit reason and revoker",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-APP-PORT-01",
+      "migration_object": "000012",
+      "layer": "application_dal",
+      "actor_context": "anonymous",
+      "actor_ref": null,
+      "target_object": "src/lib/public-portfolio.server.ts:getPublicPortfolio",
+      "operation": "EXECUTE",
+      "parameters": {
+        "rawUsername": "student-a-active"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_dto_public_portfolio",
+      "expected_authority_check": "Portfolio DAL verifies owner_opt_in=true AND users.portfolio_status=true before returning 4 public profile fields",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0001-000000000004",
+          "field": "portfolio_status",
+          "operator": "equals",
+          "expected_value": true
+        },
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000004",
+          "field": "owner_opt_in",
+          "operator": "equals",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "portfolio_lookup_result",
+          "field": "state",
+          "operator": "equals",
+          "expected_value": "found"
+        },
+        {
+          "entity_ref": "portfolio_dto",
+          "field": "fullName",
+          "operator": "equals",
+          "expected_value": "Fixture Student A Active"
+        },
+        {
+          "entity_ref": "portfolio_dto",
+          "field": "keyset",
+          "operator": "exact_keyset",
+          "expected_value": [
+            "bio",
+            "certificates",
+            "fullName",
+            "tagline"
+          ]
+        },
+        {
+          "entity_ref": "portfolio_dto",
+          "field": "email",
+          "operator": "omitted_key",
+          "expected_value": "email"
+        },
+        {
+          "entity_ref": "portfolio_dto",
+          "field": "phone",
+          "operator": "omitted_key",
+          "expected_value": "phone"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000011",
+        "000012"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Public portfolio DTO lookup for opted-in and moderated Student A returns public DTO without contact leaks",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-APP-PORT-02",
+      "migration_object": "000012",
+      "layer": "application_dal",
+      "actor_context": "anonymous",
+      "actor_ref": null,
+      "target_object": "src/lib/public-portfolio.server.ts:getPublicPortfolio",
+      "operation": "EXECUTE",
+      "parameters": {
+        "rawUsername": "student-b-other"
+      },
+      "setup_steps": [],
+      "expected_outcome": "dto_not_found_withdrawn",
+      "expected_authority_check": "Portfolio DAL returns not_found if owner_opt_in is false regardless of portfolio_status",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0001-000000000005",
+          "field": "portfolio_status",
+          "operator": "equals",
+          "expected_value": true
+        },
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000005",
+          "field": "owner_opt_in",
+          "operator": "equals",
+          "expected_value": false
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "portfolio_lookup_result",
+          "field": "state",
+          "operator": "equals",
+          "expected_value": "not_found"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000012"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Public portfolio DTO lookup for Student B with withdrawn consent returns not found; zero data leaked",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-APP-PORT-03",
+      "migration_object": "000012",
+      "layer": "application_dal",
+      "actor_context": "anonymous",
+      "actor_ref": null,
+      "target_object": "src/lib/public-portfolio.server.ts:getPublicPortfolio",
+      "operation": "EXECUTE",
+      "parameters": {
+        "rawUsername": "student-suspended"
+      },
+      "setup_steps": [],
+      "expected_outcome": "dto_not_found_suspended",
+      "expected_authority_check": "Portfolio DAL returns not_found if users.portfolio_status is false regardless of owner_opt_in",
+      "prestate_assertions": [
+        {
+          "entity_ref": "70000000-0000-0000-0001-000000000008",
+          "field": "portfolio_status",
+          "operator": "equals",
+          "expected_value": false
+        },
+        {
+          "entity_ref": "consent:70000000-0000-0000-0001-000000000008",
+          "field": "owner_opt_in",
+          "operator": "equals",
+          "expected_value": true
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "portfolio_lookup_result",
+          "field": "state",
+          "operator": "equals",
+          "expected_value": "not_found"
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000012"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Public portfolio DTO lookup for Suspended Student returns not found; admin moderation gate blocks display",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-APP-GRANT-01",
+      "migration_object": "000004",
+      "layer": "application_dal",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_buyer_role_null",
+      "target_object": "src/lib/access-tier.server.ts:requireCapability",
+      "operation": "EXECUTE",
+      "parameters": {
+        "userId": "70000000-0000-0000-0001-000000000007",
+        "batchId": null,
+        "cap": "video_materi"
+      },
+      "setup_steps": [],
+      "expected_outcome": "allowed_independent_grant_no_lms",
+      "expected_authority_check": "Independent video grant grants video playback while role remains NULL and LMS batch enrollment remains zero",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_buyer_role_null",
+          "field": "role",
+          "operator": "is_null",
+          "expected_value": true
+        },
+        {
+          "entity_ref": "70000000-0000-0000-0007-000000000001",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "junior"
+        }
+      ],
+      "poststate_assertions": [
+        {
+          "entity_ref": "actor_buyer_role_null",
+          "field": "role",
+          "operator": "is_null",
+          "expected_value": true
+        },
+        {
+          "entity_ref": "actor_buyer_role_null",
+          "field": "lms_enrollment_count",
+          "operator": "equals",
+          "expected_value": 0
+        },
+        {
+          "entity_ref": "capability_result",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "junior"
+        },
+        {
+          "entity_ref": "capability_result",
+          "field": "enrollmentId",
+          "operator": "is_null",
+          "expected_value": true
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000004", "000005", "000006"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Independent video access grant for Buyer Role NULL confers video viewing rights without promoting user role or creating LMS enrollment",
+      "declared_symbols": []
+    },
+    {
+      "scenario_id": "SCEN-APP-GRANT-02",
+      "migration_object": "000004",
+      "layer": "application_dal",
+      "actor_context": "authenticated",
+      "actor_ref": "actor_buyer_role_null",
+      "target_object": "src/lib/access-tier.server.ts:requireCapability",
+      "operation": "EXECUTE",
+      "parameters": {
+        "userId": "70000000-0000-0000-0001-000000000007",
+        "batchId": null,
+        "cap": "live_session"
+      },
+      "setup_steps": [],
+      "expected_outcome": "app_error_forbidden_tier_access",
+      "expected_authority_check": "requireCapability checks hasCapability(junior, live_session) and throws FORBIDDEN_TIER_ACCESS",
+      "prestate_assertions": [
+        {
+          "entity_ref": "actor_buyer_role_null",
+          "field": "role",
+          "operator": "is_null",
+          "expected_value": true
+        },
+        {
+          "entity_ref": "70000000-0000-0000-0007-000000000001",
+          "field": "tier",
+          "operator": "equals",
+          "expected_value": "junior"
+        }
+      ],
+      "poststate_assertions": [
+        {"entity_ref": "operation_result", "field": "error", "operator": "equals", "expected_value": "FORBIDDEN_TIER_ACCESS"},
+        {
+          "entity_ref": "actor_buyer_role_null",
+          "field": "role",
+          "operator": "is_null",
+          "expected_value": true
+        }
+      ],
+      "migration_prerequisites": [
+        "baseline_000001_000003",
+        "000004", "000005", "000006"
+      ],
+      "status": "DESIGNED_NOT_EXECUTED",
+      "blocked_reason": null,
+      "description": "Buyer role NULL with independent junior video grant requests live_session capability; fails closed with FORBIDDEN_TIER_ACCESS without LMS promotion",
+      "declared_symbols": []
+    }
+  ],
+  "stop_and_recovery_matrix": [
+    {
+      "condition_id": "RECOV-01",
+      "condition_name": "precheck_metadata_fail",
+      "trigger_signal": "DO block raises EXCEPTION 55000 during prerequisite table, policy, column, trigger, or role check",
+      "immediate_action": "STOP immediately. Do NOT modify schema, relax guards, drop constraints, or force IF NOT EXISTS.",
+      "transaction_handling": "Roll back current open transaction on the same database connection.",
+      "recovery_procedure": "Inspect information_schema and pg_catalog using read-only queries to diagnose deviation. Verify whether earlier migration was omitted or staging drift occurred. Document findings."
+    },
+    {
+      "condition_id": "RECOV-02",
+      "condition_name": "deny_wrong_error",
+      "trigger_signal": "Negative authorization test returns unexpected SQLSTATE or unexpected row count (e.g. 23505 instead of 42501, or 1 row updated instead of 0)",
+      "immediate_action": "STOP immediately. Do NOT assume fail-closed security.",
+      "transaction_handling": "Execute ROLLBACK on the same connection.",
+      "recovery_procedure": "Verify whether session-local actor context or simulated claims were contaminated; clean and re-establish actor context only in a separately approved harness. Inspect trigger execution hierarchy."
+    },
+    {
+      "condition_id": "RECOV-03",
+      "condition_name": "nowait_lock_failure",
+      "trigger_signal": "PostgreSQL raises SQLSTATE 55P03 (lock_not_available) during LOCK TABLE ... NOWAIT",
+      "immediate_action": "STOP immediately. Do NOT enter uncontrolled retry loop or remove NOWAIT clause.",
+      "transaction_handling": "Active transaction is aborted (25P02); engine abort is NOT proof of completed rollback. Connection must issue explicit ROLLBACK.",
+      "recovery_procedure": "Acknowledge explicit ROLLBACK. Perform privileged state check. Inspect pg_stat_activity for concurrent locking transactions. Reschedule execution for a quiet maintenance window with all application traffic drained."
+    },
+    {
+      "condition_id": "RECOV-04",
+      "condition_name": "aborted_open_transaction",
+      "trigger_signal": "A statement inside BEGIN block encounters an error, putting transaction into 25P02 (current transaction is aborted, commands ignored until end of transaction block)",
+      "immediate_action": "Do NOT issue COMMIT. Do NOT issue further DML commands in aborted transaction.",
+      "transaction_handling": "Execute explicit ROLLBACK on the exact same connection.",
+      "recovery_procedure": "Acknowledge explicit rollback from server and execute privileged postchecks before proceeding. Ensure session parameters are clean before any subsequent operation."
+    },
+    {
+      "condition_id": "RECOV-05",
+      "condition_name": "timeout_connection_lost",
+      "trigger_signal": "Network connection dropped, client timeout, or server disconnect during migration or fixture execution",
+      "immediate_action": "Classify state strictly as UNKNOWN or UNCERTAIN. Do NOT assume old connection or transaction was cleanly terminated.",
+      "transaction_handling": "Client connection lost; backend transaction and locks may linger until PostgreSQL terminates backend.",
+      "recovery_procedure": "Open fresh authenticated connection strictly for read-only inspection under separate approved scope. Query catalog to verify whether migration committed or aborted. Document findings without assuming auto-cleanup."
+    },
+    {
+      "condition_id": "RECOV-06",
+      "condition_name": "confirmed_rollback_evidence",
+      "trigger_signal": "Verification after planned fixture ROLLBACK to ensure zero persistent state changes",
+      "immediate_action": "Execute read-only verification query at privileged scope.",
+      "transaction_handling": "Standalone read-only inspection.",
+      "recovery_procedure": "Verify all touched tables (auth.users, public.users, public.programs, public.marketing_programs, public.batches, public.marketing_program_tiers, public.checkout_orders, public.video_access, public.batch_mentors, public.enrollments, public.chat_rooms, public.chat_participants, public.messages, public.certificates, public.portfolio_publication_consents, public.audit_logs, public.marketing_leads) match pre-fixture row counts and cryptographic digests. Ensure zero rows with test namespace '70000000-%' persist, and verify trigger side-effects (marketing_leads, audit_logs) are clean. Note outbound email/webhook effects remain unknown/blocked pending live inspection."
+    },
+    {
+      "condition_id": "RECOV-07",
+      "condition_name": "committed_migration_persisted",
+      "trigger_signal": "A migration in sequence (e.g. 000004 or 000005) was successfully committed, but a subsequent migration (e.g. 000006) fails precheck",
+      "immediate_action": "STOP immediately. Do NOT run uncertified down-migrations or delete database rows.",
+      "transaction_handling": "Failed migration transaction is aborted and requires explicit ROLLBACK on the same connection; already-committed prior migrations remain committed.",
+      "recovery_procedure": "Acknowledge independent migration atomicity (each migration is a separate BEGIN...COMMIT). Maintain committed migration state; catalog absence or connection loss is not proof of abort. Analyze prerequisite gap for subsequent migration with coordinator."
+    },
+    {
+      "condition_id": "RECOV-08",
+      "condition_name": "no_restoring_permissive_app_grants",
+      "trigger_signal": "Attempt or temptation to restore old broad authenticated permissions or disable triggers to 'fix' a failing test",
+      "immediate_action": "PROHIBITED ACTION. Never grant table privileges back to anon/authenticated, never disable triggers, and never set session_replication_role = 'replica'.",
+      "transaction_handling": "Reject action immediately.",
+      "recovery_procedure": "Fix application code to use authorized Server Actions, RPCs, or explicit tier payloads. Keep database security perimeter fail-closed."
+    }
+  ],
+  "staging_table_inventory": [
+    "auth.users",
+    "public.users",
+    "public.programs",
+    "public.marketing_programs",
+    "public.batches",
+    "public.marketing_program_tiers",
+    "public.checkout_orders",
+    "public.video_access",
+    "public.batch_mentors",
+    "public.enrollments",
+    "public.chat_rooms",
+    "public.chat_participants",
+    "public.messages",
+    "public.certificates",
+    "public.portfolio_publication_consents",
+    "public.audit_logs",
+    "public.marketing_leads"
+  ]
+}

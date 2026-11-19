@@ -1,0 +1,1643 @@
+{
+  "sistem rekomendasi kursus content based filtering": [
+    {
+      "issue": "1",
+      "abstract": "<jats:p>Lembaga Kursus dan Pelatihan (LKP) merupakan pendidikan non-formal yang menyediakan berbagai pelatihan khusus untuk mendidik keterampilan pelajar. Namun, terdapat hal yang sering menjadi kendala bagi calon pelajar yaitu bingung melakukan dalam melakukan pemilihan kursus sesuai dengan preferensinya. Oleh karena itu, tujuan dari penelitian ini adalah merancang sebuah aplikasi kursus online dengan sistem rekomendasi metode Content-based Filtering. Selain itu, penelitian ini juga menerapkan algoritma cosine similarity untuk menentukan kursus yang serupa dengan riwayat kursus yang pernah diakses oleh pengguna. Dataset yang digunakan untuk menjalankan algoritma sistem rekomendasi diambil dari situs Kaggle berjudul “Udemy Course” dengan jumlah data sebanyak 3,682 records. Hasil akhir dari penelitian ini adalah sebuah aplikasi kursus online yang dapat memberikan rekomendasi kursus berdasarkan nilai kesamaan yang paling tinggi dari algoritma cosine similarity.</jats:p>",
+      "DOI": "10.36341/rabit.v7i1.2181",
+      "page": "23-36",
+      "title": [
+        "RANCANG BANGUN APLIKASI KURSUS ONLINE BERBASIS WEB DENGAN SISTEM REKOMENDASI METODE CONTENT-BASED FILTERING"
+      ],
+      "volume": "7",
+      "author": [
+        {
+          "ORCID": "https://orcid.org/0000-0001-6798-9691",
+          "authenticated-orcid": false,
+          "given": "Yefta",
+          "family": "Christian",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Kelvin",
+          "family": "Kelvin",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Rabit : Jurnal Teknologi dan Sistem Informasi Univrab"
+      ],
+      "link": [
+        {
+          "URL": "http://jurnal.univrab.ac.id/index.php/rabit/article/download/2181/1116",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "http://jurnal.univrab.ac.id/index.php/rabit/article/download/2181/1116",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.36341/rabit.v7i1.2181",
+      "published": {
+        "date-parts": [
+          [
+            2022,
+            1,
+            10
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "01",
+      "abstract": "<jats:p>Kucing adalah hewan peliharaan yang populer karena tingkah laku dan bentuk fisiknya yang menggemaskan. Kucing dipelihara dengan membutuhkan perhatian khusus, termasuk dalam hal pemberian makanan. Pemberian makanan yang sesuai dengan kebutuhan kucing penting untuk pertumbuhan optimal dan pencegahan dari masalah kesehatan. Sistem rekomendasi makanan kucing adalah solusi yang tepat bagi pemilik kucing untuk memilih makanan yang sesuai dengan kebutuhan hewan peliharaan mereka. Sistem rekomendasi merupakan sistem yang dirancang untuk membantu pengguna mendapatkan rekomendasi item yang relevan dan bermanfaat. Content based filtering merupakan sistem rekomendasi yang memberikan saran berdasarkan preferensi pengguna terhadap beberapa item, antara lain usia, varian, merk, rasa, ukuran, dan harga. Data yang digunakan yaitu data produk makanan kucing dengan merk whiskas, cat choize, Me-O, dan royal canin yang ada di Pet Shop Colomadu. Nilai rekomendasi dihitung berdasarkan nilai cosine similarity antara dua item. Dilakukan dua pengujian sistem, yaitu pengujian fungsionalitas (blackbox) dan pengujian validitas. Pengujian fungsionalitas dilakukan dengan memastikan fungsi sistem berjalan dengan baik dan pengujian validas dilakukan dengan cara membandingkan antara hasil rekomendasi yang dihitung secara manual dengan rekomendasi yang dihasilkan sistem. Hasil pengujian fungsionalitas menunjukkan sistem dapat berfungsi dengan baik. Hasil pengujian validitas menunjukkan sistem valid dan dapat digunakan dengan tepat. Hal tersebut dapat disimpulkan bahwa sistem rekomendasi makanan kucing dengan menggunakan metode content-based filtering dapat digunakan untuk merekomendasikan makanan kucing yang tepat.</jats:p>",
+      "DOI": "10.53863/kst.v7i01.1471",
+      "page": "46-61",
+      "title": [
+        "Sistem Rekomendasi Makanan Kucing Menggunakan Metode Content-Based Filtering"
+      ],
+      "volume": "7",
+      "author": [
+        {
+          "given": "Brigitta Melati",
+          "family": "Kumarahadi",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Yovita Kinanti",
+          "family": "Kumarahadi",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Dziky",
+          "family": "Ridhwanullah",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "JURNAL KRIDATAMA SAINS DAN TEKNOLOGI"
+      ],
+      "link": [
+        {
+          "URL": "https://jurnal.umnu.ac.id/index.php/kst/article/download/1471/680",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://jurnal.umnu.ac.id/index.php/kst/article/download/1471/680",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.53863/kst.v7i01.1471",
+      "published": {
+        "date-parts": [
+          [
+            2025,
+            2,
+            2
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "2",
+      "DOI": "10.31000/jika.v9i2.13247",
+      "page": "143",
+      "title": [
+        "SISTEM REKOMENDASI BERITA DENGAN METODE CONTENT-BASED FILTERING"
+      ],
+      "volume": "9",
+      "author": [
+        {
+          "given": "Anando Muhammad Rahul",
+          "family": "Haz",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Arif Nur",
+          "family": "Rohman",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "JIKA (Jurnal Informatika)"
+      ],
+      "link": [
+        {
+          "URL": "https://jurnal.umt.ac.id/index.php/jika/article/viewFile/13247/6172",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://jurnal.umt.ac.id/index.php/jika/article/viewFile/13247/6172",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.31000/jika.v9i2.13247",
+      "published": {
+        "date-parts": [
+          [
+            2025,
+            5,
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "2",
+      "abstract": "<jats:p>Membaca buku adalah cara untuk memperoleh ilmu dan pemahaman yang luas. Meskipun informasi tentang buku kini telah banyak tersedia di internet, namun tidak dapat dipungkiri bahwa budaya membaca masyarakat Indonesia masih cukup rendah. Untuk mendorong minat membaca masyarakat Indonesia, maka diperlukan penyediaan bahan bacaan yang beragam dan mudah diakses oleh masyarakat. Dengan adanya teknologi internet yang ada pada saat ini, masyarakat dapat dengan mudah mengakses ke berbagai layanan penyedia buku seperti Penerbit Haru, Gramedia, Togamas, dll. Penerbit Haru adalah salah satu e-commerce yang menyediakan berbagai genre buku seperti novel, komik, hingga buku non-fiksi. Namun, sistem penjualan buku di website Penerbit Haru masih berdasarkan abjad, sehingga pelanggan sering kali mengalami kesulitan untuk menemukan buku yang sesuai dengan kebutuhan. Tujuan dari penelitian ini adalah untuk membuat Sistem Rekomendasi menggunakan metode Content-Based Filtering. Penelitian ini menggunakan Prototype sebagai metode pengembangan sistem, yang mencakup pengumpulan kebutuhan dan analisis sistem, desain cepat, dan membangun prototype. Pemodelan content-based filtering untuk sistem rekomendasi pemilihan buku ini menggunakan 25 data sampel dengan 8 pilihan atribut pencarian yaitu, judul buku, tahun terbit, genre, sinopsis, penulis, terjemahan, review, dan harga. Data buku yang digunakan diambil dari website Penerbit Haru dan untuk data review diambil dari website goodreads. Sistem ini akan memberikan rekomendasi buku berdasarkan preferensi pelanggan dengan menghitung nilai similarity dan atribut setiap buku. Penelitian ini menunjukkan bahwa sistem ini dapat memberikan rekomendasi buku dengan tingkat nilai similarity sebesar 0,6.</jats:p>",
+      "DOI": "10.37373/infotech.v5i2.1302",
+      "page": "218-227",
+      "title": [
+        "Sistem rekomendasi buku menggunakan metode content-based filtering"
+      ],
+      "volume": "5",
+      "author": [
+        {
+          "family": "Asa Dilla Safitri",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "family": "Vihi Atina",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "family": "Anisatul Farida",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "INFOTECH : Jurnal Informatika &amp; Teknologi"
+      ],
+      "link": [
+        {
+          "URL": "https://jurnal.sttmcileungsi.ac.id/index.php/infotech/article/download/1302/660",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://jurnal.sttmcileungsi.ac.id/index.php/infotech/article/download/1302/660",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.37373/infotech.v5i2.1302",
+      "published": {
+        "date-parts": [
+          [
+            2024,
+            12,
+            31
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "2",
+      "abstract": "<jats:p>Industri hiburan, khususnya film, telah mengalami transformasi besar dengan berkembangnya teknologi dan internet. Namun, banyaknya pilihan film sering kali membuat pengguna kesulitan menemukan film yang sesuai dengan preferensi mereka. Permasalahan utama dalam pemilihan film adalah kurangnya sistem rekomendasi yang dapat memberikan rekomendasi yang akurat berdasarkan preferensi individu. Pengguna sering kali dihadapkan pada daftar panjang film tanpa panduan yang jelas, sehingga membutuhkan waktu lama untuk menemukan film yang sesuai dengan minat mereka. Penelitian ini bertujuan untuk mengembangkan sistem rekomendasi film menggunakan metode Content-Based Filtering (CBF). Dengan sistem ini, pengguna akan mendapatkan rekomendasi film berdasarkan kesamaan atribut dengan film yang pernah mereka tonton sebelumnya, seperti genre, sinopsis, dan sutradara. Metode yang digunakan dalam penelitian ini mencakup teknik Natural Language Processing (NLP), di antaranya TF-IDF untuk ekstraksi fitur teks dan Cosine Similarity untuk menghitung kesamaan antarfilm. Dataset yang digunakan diperoleh dari The Movie Database (TMDb) yang berisi informasi film dalam berbagai genre. Hasil penelitian menunjukkan bahwa sistem ini memiliki nilai precision sebesar 0,85, recall sebesar 0,78, dan F1-Score sebesar 0,81, yang membuktikan keefektifan metode yang diterapkan. Selain itu, sistem berhasil menampilkan rekomendasi film dengan tingkat kesamaan tertinggi dalam bentuk visualisasi yang memperjelas hubungan antarfilm, sehingga pengguna dapat dengan mudah memahami hasil rekomendasi. Dengan demikian, sistem ini diharapkan dapat membantu pengguna dalam menemukan film yang sesuai dengan preferensi mereka secara lebih efisien dan akurat.</jats:p>",
+      "DOI": "10.36040/jati.v9i2.13251",
+      "page": "2918-2922",
+      "title": [
+        "SISTEM REKOMENDASI FILM MENGGUNAKAN METODE CONTENT-BASED FILTERING"
+      ],
+      "volume": "9",
+      "author": [
+        {
+          "given": "Desvio",
+          "family": "Velamentosa",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Eri",
+          "family": "Zuliarso",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "JATI (Jurnal Mahasiswa Teknik Informatika)"
+      ],
+      "link": [
+        {
+          "URL": "https://ejournal.itn.ac.id/index.php/jati/article/download/13251/7349",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://ejournal.itn.ac.id/index.php/jati/article/download/13251/7349",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.36040/jati.v9i2.13251",
+      "published": {
+        "date-parts": [
+          [
+            2025,
+            3,
+            31
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "2",
+      "abstract": "<jats:p>There are changes taking place in Indonesia's educational system, particularly in universities. The learning approach used in the transformation program is student-centered. A firm foundation in literacy is required for the application of this learning. A library is one of the amenities that students require. The library is an ideal resource for pupils to enhance their critical thinking skills. It's not always simple to find books in the library, though. Students could find it challenging to locate the books they seek because there are so many collections already in existence. One method for doing book searches is through the use of a recommendation system. Using content based filtering is one recommendation system algorithm. This study suggests a content based filtering algorithm-based book recommendation system to facilitate students' search for informatics book titles. TF-IDF and Cosine Similarity are used in a similarity search to find phrases and assign weights to them. The content-based filtering algorithm's research findings might suggest books depending on user-specified parameters. 90% accuracy is the average for this method.Keywords: recommendation system, content based filtering, TF-IDF, Cosime Similarity</jats:p>",
+      "DOI": "10.30646/sinus.v22i2.840",
+      "page": "57",
+      "title": [
+        "Content-Based Filtering pada Sistem Rekomendasi Buku Informatika"
+      ],
+      "volume": "22",
+      "author": [
+        {
+          "given": "Dziky",
+          "family": "Ridhwanullah",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Yovita Kinanti",
+          "family": "Kumarahadi",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Bayu Dwi",
+          "family": "Raharja",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Jurnal Ilmiah SINUS"
+      ],
+      "link": [
+        {
+          "URL": "https://p3m.sinus.ac.id/jurnal/index.php/e-jurnal_SINUS/article/viewFile/840/pdf",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://p3m.sinus.ac.id/jurnal/index.php/e-jurnal_SINUS/article/viewFile/840/pdf",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.30646/sinus.v22i2.840",
+      "published": {
+        "date-parts": [
+          [
+            2024,
+            7,
+            27
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "1",
+      "abstract": "<jats:p>Perkembangan industri film digital menyebabkan peningkatan jumlah konten yang signifikan, sehingga pengguna sering mengalami kesulitan dalam menemukan film yang sesuai dengan preferensi mereka. Kondisi ini mendorong perlunya sistem rekomendasi yang mampu membantu pengguna dalam menyaring dan memilih film secara efektif dan personal. Penelitian ini menerapkan metode Content-Based Filtering berbasis algoritma Naive Bayes untuk menghasilkan rekomendasi film berdasarkan karakteristik konten dan histori preferensi pengguna. Dataset yang digunakan adalah MovieLens yang diperoleh dari platform Kaggle. Tahapan penelitian meliputi preprocessing data, pembentukan profil pengguna, implementasi model Content-Based Filtering dengan Naive Bayes, serta evaluasi kinerja sistem menggunakan metrik Mean Absolute Error (MAE), Precision@5, Recall@5, dan Mean Average Precision (MAP). Pengujian dilakukan secara berulang sebanyak sepuluh kali dengan pembagian data latih dan data uji yang berbeda untuk memastikan reliabilitas dan stabilitas hasil evaluasi.\nHasil pengujian menunjukkan bahwa algoritma Naive Bayes mampu memodelkan hubungan antara atribut konten film dan preferensi pengguna secara efektif. Evaluasi menghasilkan nilai rata-rata MAE sebesar 0,368, Precision@5 sebesar 0,82, Recall@5 sebesar 0,11, dan MAP sebesar 0,42. Nilai Precision@5 dan MAP yang relatif tinggi menunjukkan bahwa rekomendasi film yang dihasilkan sangat relevan dan tersusun dengan baik pada peringkat teratas, sedangkan nilai MAE yang rendah menandakan tingkat akurasi prediksi rating yang memadai. Hasil ini menunjukkan bahwa pendekatan Content-Based Filtering berbasis Naive Bayes mampu menghasilkan rekomendasi film yang relevan, personal, dan stabil, terutama dalam kondisi keterbatasan data atau item film baru.\n </jats:p>",
+      "DOI": "10.36341/rabit.v11i1.7534",
+      "page": "1809-1817",
+      "title": [
+        "SISTEM REKOMENDASI FILM BERBASIS CONTENT-BASED FILTERING MENGGUNAKAN NAIVE BAYES"
+      ],
+      "volume": "11",
+      "author": [
+        {
+          "given": "Rahmad",
+          "family": "Wardhani",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "family": "Arif Nur Rohman",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Rabit : Jurnal Teknologi dan Sistem Informasi Univrab"
+      ],
+      "link": [
+        {
+          "URL": "https://jurnal.univrab.ac.id/index.php/rabit/article/download/7534/3019",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://jurnal.univrab.ac.id/index.php/rabit/article/download/7534/3019",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.36341/rabit.v11i1.7534",
+      "published": {
+        "date-parts": [
+          [
+            2026,
+            1,
+            30
+          ]
+        ]
+      }
+    }
+  ],
+  "learning resource recommendation cold start content based": [
+    {
+      "DOI": "10.1109/access.2023.3343522",
+      "page": "145781-145791",
+      "title": [
+        "Improving Cold Start Stereotype-Based Recommendation Using Deep Learning"
+      ],
+      "volume": "11",
+      "author": [
+        {
+          "ORCID": "https://orcid.org/0009-0008-1062-9001",
+          "authenticated-orcid": false,
+          "given": "Nourah A.",
+          "family": "Al-Rossais",
+          "sequence": "first",
+          "affiliation": [
+            {
+              "name": "Information Technology (IT) Department, College of Computer and Information Sciences, King Saud University, Riyadh, Saudi Arabia"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "IEEE Access"
+      ],
+      "link": [
+        {
+          "URL": "http://xplorestaging.ieee.org/ielx7/6287639/10005208/10360833.pdf?arnumber=10360833",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.1109/access.2023.3343522",
+      "published": {
+        "date-parts": [
+          [
+            2023
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "1",
+      "DOI": "10.1007/s10844-024-00872-x",
+      "page": "183-204",
+      "title": [
+        "Enhancing user experience: a content-based recommendation approach for addressing cold start in music recommendation"
+      ],
+      "volume": "63",
+      "author": [
+        {
+          "given": "Manisha",
+          "family": "Jangid",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Rakesh",
+          "family": "Kumar",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Journal of Intelligent Information Systems"
+      ],
+      "link": [
+        {
+          "URL": "https://link.springer.com/content/pdf/10.1007/s10844-024-00872-x.pdf",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://link.springer.com/article/10.1007/s10844-024-00872-x/fulltext.html",
+          "content-type": "text/html",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://link.springer.com/content/pdf/10.1007/s10844-024-00872-x.pdf",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.1007/s10844-024-00872-x",
+      "published": {
+        "date-parts": [
+          [
+            2024,
+            9,
+            13
+          ]
+        ]
+      }
+    },
+    {
+      "DOI": "10.1109/access.2025.3564454",
+      "page": "93964-93976",
+      "title": [
+        "IMETA-GNN: Meta Learning-Based Cold Start Optimization for Recommendation System"
+      ],
+      "volume": "13",
+      "author": [
+        {
+          "given": "Nida",
+          "family": "Siddique",
+          "sequence": "first",
+          "affiliation": [
+            {
+              "name": "Department of Computer Science, University of Engineering and Technology, Lahore, Pakistan"
+            }
+          ],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0002-7270-7238",
+          "authenticated-orcid": false,
+          "given": "Amna",
+          "family": "Zafar",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Department of Computer Science, University of Engineering and Technology, Lahore, Pakistan"
+            }
+          ],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0002-5348-9132",
+          "authenticated-orcid": false,
+          "given": "Beenish",
+          "family": "Ayesha Akram",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Department of Computer Science, University of Engineering and Technology, Lahore, Pakistan"
+            }
+          ],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0001-9605-2531",
+          "authenticated-orcid": false,
+          "given": "Muhammad",
+          "family": "Waseem",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Department of Computer Science, University of Engineering and Technology, Lahore, Pakistan"
+            }
+          ],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0002-8464-2275",
+          "authenticated-orcid": false,
+          "given": "Sajid",
+          "family": "Iqbal",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Department of Information Systems, College of Computer Science and Information Technology, King Faisal University, Alahsa, Saudi Arabia"
+            }
+          ],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Ahmad A.",
+          "family": "Al-Yahya",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Department of Information Systems, College of Computer Science and Information Technology, King Faisal University, Alahsa, Saudi Arabia"
+            }
+          ],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0002-9487-4344",
+          "authenticated-orcid": false,
+          "given": "Muhammad",
+          "family": "Nabeel Asghar",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Department of Information Systems, College of Computer Science and Information Technology, King Faisal University, Alahsa, Saudi Arabia"
+            }
+          ],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Abdullah",
+          "family": "Abdulrrehman Alaulamie",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Department of Information Systems, College of Computer Science and Information Technology, King Faisal University, Alahsa, Saudi Arabia"
+            }
+          ],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "IEEE Access"
+      ],
+      "link": [
+        {
+          "URL": "http://xplorestaging.ieee.org/ielx8/6287639/10820123/10977006.pdf?arnumber=10977006",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.1109/access.2025.3564454",
+      "published": {
+        "date-parts": [
+          [
+            2025
+          ]
+        ]
+      }
+    },
+    {
+      "DOI": "10.1016/j.eswa.2024.126204",
+      "page": "126204",
+      "title": [
+        "Multi-supervisor association network cold start recommendation based on meta-learning"
+      ],
+      "volume": "267",
+      "author": [
+        {
+          "ORCID": "https://orcid.org/0000-0002-8619-0356",
+          "authenticated-orcid": false,
+          "given": "Xiaoyang",
+          "family": "Liu",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0001-9136-5416",
+          "authenticated-orcid": false,
+          "given": "Ziyang",
+          "family": "Zhang",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0009-0006-5147-9279",
+          "authenticated-orcid": false,
+          "given": "Xiaoqin",
+          "family": "Zhang",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0001-7421-216X",
+          "authenticated-orcid": false,
+          "given": "Pasquale De",
+          "family": "Meo",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0001-9124-4921",
+          "authenticated-orcid": false,
+          "given": "Hocine",
+          "family": "Cherifi",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Expert Systems with Applications"
+      ],
+      "link": [
+        {
+          "URL": "https://api.elsevier.com/content/article/PII:S0957417424030719?httpAccept=text/xml",
+          "content-type": "text/xml",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://api.elsevier.com/content/article/PII:S0957417424030719?httpAccept=text/plain",
+          "content-type": "text/plain",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        }
+      ],
+      "URL": "https://doi.org/10.1016/j.eswa.2024.126204",
+      "published": {
+        "date-parts": [
+          [
+            2025,
+            4
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "17",
+      "abstract": "<jats:p>The cold-start problem in sequence recommendations presents a critical and challenging issue for portable sensing devices. Existing content-aware approaches often struggle to effectively distinguish the relative importance of content features and typically lack generalizability when processing new data. To address these limitations, we propose a content-aware few-shot meta-learning (CFSM) model to enhance the accuracy of cold-start sequence recommendations. Our model incorporates a double-tower network (DT-Net) that learns user and item representations through a meta-encoder and a mutual attention encoder, effectively mitigating the impact of noisy data on auxiliary information. By framing the cold-start problem as few-shot meta-learning, we employ a model-agnostic meta-optimization strategy to train the model across a variety of tasks during the meta-learning phase. Extensive experiments conducted on three real-world datasets—ShortVideos, MovieLens, and Book-Crossing—demonstrate the superiority of our model in cold-start recommendation scenarios. Compared to MetaCs-DNN, the second-best approach, CFSM, achieves improvements of 1.55%, 1.34%, and 2.42% under the AUC metric on the three datasets, respectively.</jats:p>",
+      "DOI": "10.3390/s24175510",
+      "page": "5510",
+      "title": [
+        "Content-Aware Few-Shot Meta-Learning for Cold-Start Recommendation on Portable Sensing Devices"
+      ],
+      "volume": "24",
+      "author": [
+        {
+          "given": "Xiaomin",
+          "family": "Lv",
+          "sequence": "first",
+          "affiliation": [
+            {
+              "name": "School of Information Technology, The Zhejiang Shuren University, Hangzhou 310015, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Kai",
+          "family": "Fang",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "School of Mathematics and Computer Science, The Zhejiang A&F University, Hangzhou 311300, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0002-0520-7807",
+          "authenticated-orcid": false,
+          "given": "Tongcun",
+          "family": "Liu",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "School of Mathematics and Computer Science, The Zhejiang A&F University, Hangzhou 311300, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Sensors"
+      ],
+      "link": [
+        {
+          "URL": "https://www.mdpi.com/1424-8220/24/17/5510/pdf",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.3390/s24175510",
+      "published": {
+        "date-parts": [
+          [
+            2024,
+            8,
+            26
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "5",
+      "DOI": "10.1007/s10618-022-00859-8",
+      "page": "1971-2005",
+      "title": [
+        "Neural content-aware collaborative filtering for cold-start music recommendation"
+      ],
+      "volume": "36",
+      "author": [
+        {
+          "ORCID": "https://orcid.org/0000-0002-8561-0961",
+          "authenticated-orcid": false,
+          "given": "Paul",
+          "family": "Magron",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Cédric",
+          "family": "Févotte",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Data Mining and Knowledge Discovery"
+      ],
+      "link": [
+        {
+          "URL": "https://link.springer.com/content/pdf/10.1007/s10618-022-00859-8.pdf",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://link.springer.com/article/10.1007/s10618-022-00859-8/fulltext.html",
+          "content-type": "text/html",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://link.springer.com/content/pdf/10.1007/s10618-022-00859-8.pdf",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.1007/s10618-022-00859-8",
+      "published": {
+        "date-parts": [
+          [
+            2022,
+            8,
+            13
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "3",
+      "DOI": "10.1007/s10844-024-00913-5",
+      "page": "723-744",
+      "title": [
+        "Meta learning-based relevant user identification and aggregation for cold-start recommendation"
+      ],
+      "volume": "63",
+      "author": [
+        {
+          "given": "Qian",
+          "family": "Xing",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Yaling",
+          "family": "Xun",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Haifeng",
+          "family": "Yang",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Yanfeng",
+          "family": "Li",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Xing",
+          "family": "Wang",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Journal of Intelligent Information Systems"
+      ],
+      "link": [
+        {
+          "URL": "https://link.springer.com/content/pdf/10.1007/s10844-024-00913-5.pdf",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://link.springer.com/article/10.1007/s10844-024-00913-5/fulltext.html",
+          "content-type": "text/html",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://link.springer.com/content/pdf/10.1007/s10844-024-00913-5.pdf",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.1007/s10844-024-00913-5",
+      "published": {
+        "date-parts": [
+          [
+            2024,
+            12,
+            21
+          ]
+        ]
+      }
+    }
+  ],
+  "learning management system payment gateway": {
+    "error": "HTTP Error 429: Too Many Requests"
+  },
+  "course timetabling constraint programming genetic algorithm": [
+    {
+      "issue": "4",
+      "DOI": "10.7232/jkiie.2025.51.4.299",
+      "page": "299-313",
+      "title": [
+        "A Constraint Programming-based Approach for Personalized Course Timetabling Optimization"
+      ],
+      "volume": "51",
+      "author": [
+        {
+          "given": "Wonjun",
+          "family": "Choi",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Seung Hyeon",
+          "family": "Roh",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Harin",
+          "family": "Park",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Dong Yun",
+          "family": "Park",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Kwangyeol",
+          "family": "Ryu",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Dowon",
+          "family": "Kim",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Journal of the Korean Institute of Industrial Engineers"
+      ],
+      "URL": "https://doi.org/10.7232/jkiie.2025.51.4.299",
+      "published": {
+        "date-parts": [
+          [
+            2025,
+            8,
+            15
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "5",
+      "abstract": "<jats:p>Course timetabling at universities presents a complex problem due to the limited timeframe to create schedules that avoid conflicts between activities. This issue becomes more challenging as the number of activities increases while the available rooms remain constant. Numerous studies have attempted to automate the scheduling process, but their success is often limited to specific cases, meaning their effectiveness may not be applicable in different institutions. One method that has shown potential in solving timetable problems is the genetic algorithm, either as a standalone approach or combined with other techniques. Despite criticisms regarding computational time complexity, genetic algorithms serve as practical global optimization tools, making them suitable for timetabling when computational time constraints are manageable. A hybrid Genetic Algorithm combined with Fuzzy Partitioning is essential for determining the crossover point, one of the key operators in genetic algorithms. In this study, we use a hybrid genetic algorithm with fuzzy crossover to address the course timetabling problem at Pancasila University, focusing on two departments, Informatics and Electro, which share classrooms on the same floor. In this study, we use data from 31 courses; our experiment achieved convergence at generation 78, with a fitness function score of zero, indicating the complete elimination of scheduling conflicts. For further improvement, adjustments could be made to the fitness function to penalize inefficient room usage, reducing the total number of generations to decrease execution time without compromising solution quality, and reducing the mutation rate to enhance solution stability.</jats:p>",
+      "DOI": "10.62527/joiv.9.5.3196",
+      "page": "2133",
+      "title": [
+        "Course Timetabling using Genetic Algorithm and Fuzzy Cross-Over"
+      ],
+      "volume": "9",
+      "author": [
+        {
+          "ORCID": "https://orcid.org/0000-0003-3389-6379",
+          "authenticated-orcid": false,
+          "given": "Febri",
+          "family": "Maspiyanti",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "ORCID": "https://orcid.org/0000-0002-4559-1700",
+          "authenticated-orcid": false,
+          "given": "Jullend",
+          "family": "Gatc",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Sri Rezeki Candra",
+          "family": "Nursari",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Amir",
+          "family": "Murtako",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "JOIV : International Journal on Informatics Visualization"
+      ],
+      "link": [
+        {
+          "URL": "http://joiv.org/index.php/joiv/article/viewFile/3196/1465",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "http://joiv.org/index.php/joiv/article/viewFile/3196/1465",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.62527/joiv.9.5.3196",
+      "published": {
+        "date-parts": [
+          [
+            2025,
+            9,
+            30
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "3",
+      "abstract": "<jats:p>This paper presents the optimization problem of generating a Personal University Course Timetabling (PUCT) for students from a Published Course Catalog (PCC) and an evolutionary approach to solve it. A PPC is a result of a manual or automatic process of a university course timetabling system to assign classes to times and spaces, considering constraints and preferences. However, independently of how the PPC was created, each university student faces particular constraints to select its timetable's courses. Due to the complexity of generating the timetable manually, several students were currently not considered a better option. In this paper, we present a method based on a genetic algorithm that considers the constraints and preferences presented by students at the Autonomous University of the State of Mexico for generating a PUCT. According to experimentation with a ground truth dataset, the proposed method not only shows better quantitative results than manual generation of the timetable but also shows good qualitative results based on the evaluation of the students.</jats:p>",
+      "DOI": "10.61467/2007.1558.2021.v12i3.237",
+      "page": "32-49",
+      "title": [
+        "Personal Course Timetabling for University Students based on Genetic Algorithm"
+      ],
+      "volume": "12",
+      "author": [
+        {
+          "given": "Brenda Sunuami",
+          "family": "González López",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "René Arnulfo",
+          "family": "García Hernández",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Yulia",
+          "family": "Ledeneva",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "International Journal of Combinatorial Optimization Problems and Informatics"
+      ],
+      "link": [
+        {
+          "URL": "https://ijcopi.org/ojs/article/download/237/159",
+          "content-type": "application/pdf",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://ijcopi.org/ojs/article/download/237/159",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.61467/2007.1558.2021.v12i3.237",
+      "published": {
+        "date-parts": [
+          [
+            2021,
+            9,
+            11
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "4",
+      "abstract": "<jats:p>The giving out of the course timetable is a problem found at ever increasing complexity with the growth of universities.\nThis problem demands the prompt allocation of courses along with instructors, rooms and times while satisfying a\nnumber of academic and logistical criteria. In this paper we propose a systematic approach using CSP which helps\nsolve the problem efficiently. Our measures consist of hard constraints such as no instructor or student conflict, room\nconstraints, facility restrictions, and other requirements for courses with soft constraints like preferred slots, balance\ncourse distribution, etc. A system prototype was built in Python and tested with real world data from a mid-tier\nuniversity. Results when compared with traditional manual scheduling and other relative methods like simple\nalgorithm showed that use of CSP design framework enhances timetable user satisfaction alongside feasibility. A bar\ngraph and a performance table enhance the fact positive improvements were made in conflict resolution alongside\nimprovement of scheduling efficiency. The study proves that model designs are highly scalable, adaptable and\ntransparent proving great value to academic institutions esp. in terms of university timetabling. With the use of\nmachine learning focused on constraint prediction and optimization, future work has the potential to broaden system\nboundaries further.</jats:p>",
+      "DOI": "10.71086/iajse/v10i4/iajse1032",
+      "page": "5-8",
+      "title": [
+        "Optimizing University Course Timetabling Using Constraint Satisfaction Models"
+      ],
+      "volume": "10",
+      "author": [
+        {
+          "given": "Nikhil R.",
+          "family": "Joshi",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        },
+        {
+          "given": "Tanya V.",
+          "family": "Agarwal",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "International Academic Journal of Science and Engineering"
+      ],
+      "URL": "https://doi.org/10.71086/iajse/v10i4/iajse1032",
+      "published": {
+        "date-parts": [
+          [
+            2023,
+            12,
+            29
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "2",
+      "abstract": "<jats:p>In recent years, with the growing expansion of the recruitment scale and the further reform in teaching, how to use the limited teacher resources and the limited classroom resources to schedule a reasonable university course timetable has gotten great interest. In this paper, the authors firstly hashed over the university course timetabling problem, and then they presented the related mathematical model and constructed the relevant solution framework. Subsequently, in view of characteristics of the university course timetabling problem, they introduced genetic algorithm to solve the university course timetabling problem and proposed many improvement strategies which include the three-dimensional coding strategy, the fitness function design strategy, the initial population generation strategy, the population dominance strategy, the adaptive crossover probability strategy, and the adaptive mutation probability strategy to optimize genetic algorithm. Simulation results show that the proposed genetic algorithm can solve the university course timetabling problem effectively.</jats:p>",
+      "DOI": "10.4018/ijghpc.2021040104",
+      "page": "56-69",
+      "title": [
+        "Genetic Algorithm With Three-Dimensional Population Dominance Strategy for University Course Timetabling Problem"
+      ],
+      "volume": "13",
+      "author": [
+        {
+          "ORCID": "https://orcid.org/0000-0002-4029-2621",
+          "authenticated-orcid": true,
+          "given": "Zhifeng",
+          "family": "Zhang",
+          "sequence": "first",
+          "affiliation": [
+            {
+              "name": "Software Engineering College, Zhengzhou University of Light Industry, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Junxia",
+          "family": "Ma",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Software Engineering College, Zhengzhou University of Light Industry, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Xiao",
+          "family": "Cui",
+          "sequence": "additional",
+          "affiliation": [
+            {
+              "name": "Software Engineering College, Zhengzhou University of Light Industry, China"
+            }
+          ],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "International Journal of Grid and High Performance Computing"
+      ],
+      "link": [
+        {
+          "URL": "https://www.igi-global.com/viewtitle.aspx?TitleId=273654",
+          "content-type": "unspecified",
+          "content-version": "vor",
+          "intended-application": "similarity-checking"
+        }
+      ],
+      "URL": "https://doi.org/10.4018/ijghpc.2021040104",
+      "published": {
+        "date-parts": [
+          [
+            2021,
+            4
+          ]
+        ]
+      }
+    },
+    {
+      "issue": "1",
+      "DOI": "10.4316/jacsm.202101001",
+      "page": "9-14",
+      "title": [
+        "A New Genetic Approach for Course Timetabling Problem"
+      ],
+      "volume": "15",
+      "author": [
+        {
+          "given": "Ionuț",
+          "family": "BALAN",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "role": "author",
+              "vocabulary": "crossref"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Journal of Applied Computer Science &amp; Mathematics"
+      ],
+      "URL": "https://doi.org/10.4316/jacsm.202101001",
+      "published": {
+        "date-parts": [
+          [
+            2021
+          ]
+        ]
+      }
+    },
+    {
+      "DOI": "10.1016/j.procs.2024.03.177",
+      "page": "1714-1721",
+      "title": [
+        "Development of a Web-based Course Timetabling System based on an Enhanced Genetic Algorithm"
+      ],
+      "volume": "234",
+      "author": [
+        {
+          "given": "Dexter",
+          "family": "Romaguera",
+          "sequence": "first",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Jenie",
+          "family": "Plender-Nabas",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Junrie",
+          "family": "Matias",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        },
+        {
+          "given": "Lea",
+          "family": "Austero",
+          "sequence": "additional",
+          "affiliation": [],
+          "role": [
+            {
+              "vocabulary": "crossref",
+              "role": "author"
+            }
+          ]
+        }
+      ],
+      "container-title": [
+        "Procedia Computer Science"
+      ],
+      "link": [
+        {
+          "URL": "https://api.elsevier.com/content/article/PII:S1877050924005362?httpAccept=text/xml",
+          "content-type": "text/xml",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        },
+        {
+          "URL": "https://api.elsevier.com/content/article/PII:S1877050924005362?httpAccept=text/plain",
+          "content-type": "text/plain",
+          "content-version": "vor",
+          "intended-application": "text-mining"
+        }
+      ],
+      "URL": "https://doi.org/10.1016/j.procs.2024.03.177",
+      "published": {
+        "date-parts": [
+          [
+            2024
+          ]
+        ]
+      }
+    }
+  ],
+  "learning management system rancang bangun bootcamp": {
+    "error": "HTTP Error 429: Too Many Requests"
+  }
+}

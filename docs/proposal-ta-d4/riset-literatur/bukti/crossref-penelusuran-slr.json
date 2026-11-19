@@ -1,0 +1,570 @@
+{
+  "status": "ok",
+  "message-type": "work-list",
+  "message-version": "1.0.0",
+  "message": {
+    "facets": {},
+    "total-results": 2175534,
+    "items": [
+      {
+        "DOI": "10.1109/tlt.2023.3313391",
+        "page": "485-497",
+        "title": [
+          "Video-Based Learning Recommender Systems: A Systematic Literature Review"
+        ],
+        "volume": "17",
+        "author": [
+          {
+            "ORCID": "https://orcid.org/0000-0002-5878-726X",
+            "authenticated-orcid": false,
+            "given": "Houssam El",
+            "family": "Aouifi",
+            "sequence": "first",
+            "affiliation": [
+              {
+                "name": "IRF-SIC Laboratory, Faculty of Science, Ibn Zohr University, Agadir, Morocco"
+              }
+            ],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "ORCID": "https://orcid.org/0000-0002-0327-8249",
+            "authenticated-orcid": false,
+            "given": "Mohamed El",
+            "family": "Hajji",
+            "sequence": "additional",
+            "affiliation": [
+              {
+                "name": "IRF-SIC Laboratory, Faculty of Science, Ibn Zohr University, Agadir, Morocco"
+              }
+            ],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "ORCID": "https://orcid.org/0000-0002-4934-2322",
+            "authenticated-orcid": false,
+            "given": "Youssef",
+            "family": "Es-Saady",
+            "sequence": "additional",
+            "affiliation": [
+              {
+                "name": "IRF-SIC Laboratory, Faculty of Science, Ibn Zohr University, Agadir, Morocco"
+              }
+            ],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "ORCID": "https://orcid.org/0000-0002-2756-1399",
+            "authenticated-orcid": false,
+            "given": "Hassan",
+            "family": "Douzi",
+            "sequence": "additional",
+            "affiliation": [
+              {
+                "name": "IRF-SIC Laboratory, Faculty of Science, Ibn Zohr University, Agadir, Morocco"
+              }
+            ],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          }
+        ],
+        "container-title": [
+          "IEEE Transactions on Learning Technologies"
+        ],
+        "link": [
+          {
+            "URL": "http://xplorestaging.ieee.org/ielx7/4620076/10376229/10246445.pdf?arnumber=10246445",
+            "content-type": "unspecified",
+            "content-version": "vor",
+            "intended-application": "similarity-checking"
+          }
+        ],
+        "URL": "https://doi.org/10.1109/tlt.2023.3313391",
+        "published": {
+          "date-parts": [
+            [
+              2024
+            ]
+          ]
+        }
+      },
+      {
+        "issue": "4",
+        "DOI": "10.1109/tse.2026.3657900",
+        "page": "1234-1264",
+        "title": [
+          "Agentic Recommender Systems: A Systematic Literature Review"
+        ],
+        "volume": "52",
+        "author": [
+          {
+            "ORCID": "https://orcid.org/0000-0002-8091-5977",
+            "authenticated-orcid": false,
+            "given": "Ivens",
+            "family": "da Silva Portugal",
+            "sequence": "first",
+            "affiliation": [
+              {
+                "name": "School of Computer Science, University of Waterloo, Waterloo, ON, Canada"
+              }
+            ],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "ORCID": "https://orcid.org/0000-0003-0720-1107",
+            "authenticated-orcid": false,
+            "given": "Paulo",
+            "family": "Alencar",
+            "sequence": "additional",
+            "affiliation": [
+              {
+                "name": "School of Computer Science, University of Waterloo, Waterloo, ON, Canada"
+              }
+            ],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "ORCID": "https://orcid.org/0000-0002-5373-8522",
+            "authenticated-orcid": false,
+            "given": "Donald",
+            "family": "Cowan",
+            "sequence": "additional",
+            "affiliation": [
+              {
+                "name": "School of Computer Science, University of Waterloo, Waterloo, ON, Canada"
+              }
+            ],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          }
+        ],
+        "container-title": [
+          "IEEE Transactions on Software Engineering"
+        ],
+        "link": [
+          {
+            "URL": "http://xplorestaging.ieee.org/ielx8/32/11488173/11363682.pdf?arnumber=11363682",
+            "content-type": "unspecified",
+            "content-version": "vor",
+            "intended-application": "similarity-checking"
+          }
+        ],
+        "URL": "https://doi.org/10.1109/tse.2026.3657900",
+        "published": {
+          "date-parts": [
+            [
+              2026,
+              4
+            ]
+          ]
+        }
+      },
+      {
+        "issue": "1",
+        "DOI": "10.1007/s42979-023-02537-y",
+        "title": [
+          "A Systematic Literature Review of Food Recommender Systems"
+        ],
+        "volume": "5",
+        "author": [
+          {
+            "ORCID": "https://orcid.org/0000-0001-7903-3988",
+            "authenticated-orcid": false,
+            "given": "Pratibha",
+            "family": "Mahajan",
+            "sequence": "first",
+            "affiliation": [],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "given": "Pankaj Deep",
+            "family": "Kaur",
+            "sequence": "additional",
+            "affiliation": [],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          }
+        ],
+        "container-title": [
+          "SN Computer Science"
+        ],
+        "link": [
+          {
+            "URL": "https://link.springer.com/content/pdf/10.1007/s42979-023-02537-y.pdf",
+            "content-type": "application/pdf",
+            "content-version": "vor",
+            "intended-application": "text-mining"
+          },
+          {
+            "URL": "https://link.springer.com/article/10.1007/s42979-023-02537-y/fulltext.html",
+            "content-type": "text/html",
+            "content-version": "vor",
+            "intended-application": "text-mining"
+          },
+          {
+            "URL": "https://link.springer.com/content/pdf/10.1007/s42979-023-02537-y.pdf",
+            "content-type": "application/pdf",
+            "content-version": "vor",
+            "intended-application": "similarity-checking"
+          }
+        ],
+        "URL": "https://doi.org/10.1007/s42979-023-02537-y",
+        "published": {
+          "date-parts": [
+            [
+              2024,
+              1,
+              10
+            ]
+          ]
+        }
+      },
+      {
+        "issue": "18",
+        "abstract": "<jats:p>background: In recent years, recommender systems (RS) have grown in popularity among learning and education stakeholders, while open educational resources (OER) have begun to be deployed to improve the education field. The selection of OERs should not be haphazard; rather, it should be based on the learning objectives and (RS) commonly utilized to overcome the abundance of OER. Objective: The aim of this paper is to examine the current advances in OER recommenders and the different commonly used recommendation approaches and technical features, to position our future research alongside the existing. Method: A systematic literature review with a deductive approach using the grounded theory technique, combining quantitative and qualitative analysis by adopting open coding (inductive and deductive) for content analysis. Databases: we employed Google Scholar as a search engine to crawl data. Results: The findings are presented according to the (Bernard, H. Russell .2000) process. We present the results of the analysis using quotes from interviews that illuminate the theory (exemplars). Conclusion: The review reveals an emerging interest in the area; nevertheless, hybrid interactive systems; chatbot-based, dedicated to course creators are lacking. Further and future research is needed</jats:p>",
+        "DOI": "10.3991/ijim.v16i18.32197",
+        "page": "44-77",
+        "title": [
+          "Systematic Literature Review on Open Educational Resources Recommender Systems"
+        ],
+        "volume": "16",
+        "author": [
+          {
+            "given": "Rima",
+            "family": "Sandoussi",
+            "sequence": "first",
+            "affiliation": [],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "given": "Meriem",
+            "family": "Hnida",
+            "sequence": "additional",
+            "affiliation": [],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "given": "Najima",
+            "family": "Daoudi",
+            "sequence": "additional",
+            "affiliation": [],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "given": "Rachida",
+            "family": "Ajhoun",
+            "sequence": "additional",
+            "affiliation": [],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          }
+        ],
+        "container-title": [
+          "International Journal of Interactive Mobile Technologies (iJIM)"
+        ],
+        "link": [
+          {
+            "URL": "https://online-journals.org/index.php/i-jim/article/download/32197/12023",
+            "content-type": "application/pdf",
+            "content-version": "vor",
+            "intended-application": "text-mining"
+          },
+          {
+            "URL": "https://online-journals.org/index.php/i-jim/article/download/32197/12023",
+            "content-type": "unspecified",
+            "content-version": "vor",
+            "intended-application": "similarity-checking"
+          }
+        ],
+        "URL": "https://doi.org/10.3991/ijim.v16i18.32197",
+        "published": {
+          "date-parts": [
+            [
+              2022,
+              10,
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "issue": "1",
+        "abstract": "<jats:p>As technology develops, consumer behavior and how people search for what they want are constantly evolving. Online shopping has fundamentally changed the e-commerce industry. Although there are more products available than ever before, only a small portion of them are noticed; as a result, a few items gain disproportionate attention. Recommender systems can help to increase the visibility of lesser-known products. Major technology businesses have adopted these technologies as essential offerings, resulting in better user experiences and more sales. As a result, recommender systems have achieved considerable economic, social, and global advancements. Companies are improving their algorithms with hybrid techniques that combine more recommendation methodologies as these systems are a major research focus. This review provides a thorough examination of several hybrid models by combining ideas from the current research and emphasizing their practical uses, strengths, and limits. The review identifies special problems and opportunities for designing and implementing hybrid recommender systems by focusing on the unique aspects of big data, notably volume, velocity, and variety. Adhering to the Cochrane Handbook and the principles developed by Kitchenham and Charters guarantees that the assessment process is transparent and high in quality. The current aim is to conduct a systematic review of several recent developments in the area of hybrid recommender systems. The study covers the state of the art of the relevant research over the last four years regarding four knowledge bases (ACM, Google Scholar, Scopus, and Springer), as well as all Web of Science articles regardless of their date of publication. This study employs ASReview, an open-source application that uses active learning to help academics filter literature efficiently. This study aims to assess the progress achieved in the field of hybrid recommender systems to identify frequently used recommender approaches, explore the technical context, highlight gaps in the existing research, and position our future research in relation to the current studies.</jats:p>",
+        "DOI": "10.3390/jimaging11010012",
+        "page": "12",
+        "title": [
+          "Hybrid Quality-Based Recommender Systems: A Systematic Literature Review"
+        ],
+        "volume": "11",
+        "author": [
+          {
+            "ORCID": "https://orcid.org/0000-0003-4317-568X",
+            "authenticated-orcid": false,
+            "given": "Bihi",
+            "family": "Sabiri",
+            "sequence": "first",
+            "affiliation": [
+              {
+                "name": "IMS Team, ADMIR Laboratory, Rabat IT Center, ENSIAS, Mohammed V University in Rabat, Rabat 10130, Morocco"
+              }
+            ],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "ORCID": "https://orcid.org/0009-0007-3316-8044",
+            "authenticated-orcid": false,
+            "given": "Amal",
+            "family": "Khtira",
+            "sequence": "additional",
+            "affiliation": [
+              {
+                "name": "LASTIMI Laboratory, EST Salé, Mohammed V University in Rabat, Salé 11060, Morocco"
+              }
+            ],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "ORCID": "https://orcid.org/0000-0001-8502-4623",
+            "authenticated-orcid": false,
+            "given": "Bouchra",
+            "family": "El Asri",
+            "sequence": "additional",
+            "affiliation": [
+              {
+                "name": "IMS Team, ADMIR Laboratory, Rabat IT Center, ENSIAS, Mohammed V University in Rabat, Rabat 10130, Morocco"
+              }
+            ],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "ORCID": "https://orcid.org/0000-0002-0147-8466",
+            "authenticated-orcid": false,
+            "given": "Maryem",
+            "family": "Rhanoui",
+            "sequence": "additional",
+            "affiliation": [
+              {
+                "name": "Laboratory Health Systemic Process (P2S), UR4129, University Claude Bernard Lyon 1, University of Lyon, 69008 Lyon, France"
+              },
+              {
+                "name": "Meridian Team, LYRICA Laboratory, School of Information Sciences, Rabat 10100, Morocco"
+              }
+            ],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          }
+        ],
+        "container-title": [
+          "Journal of Imaging"
+        ],
+        "link": [
+          {
+            "URL": "https://www.mdpi.com/2313-433X/11/1/12/pdf",
+            "content-type": "unspecified",
+            "content-version": "vor",
+            "intended-application": "similarity-checking"
+          }
+        ],
+        "URL": "https://doi.org/10.3390/jimaging11010012",
+        "published": {
+          "date-parts": [
+            [
+              2025,
+              1,
+              7
+            ]
+          ]
+        }
+      },
+      {
+        "issue": "6",
+        "abstract": "<jats:p>In recent years, MOOCs (Massive Open Online Courses) have become popular and the online learning resources are increasing, they are an offered courses by schools and universities, which are accessible to everyone and free of charge on the internet, they offer the possibility to teach a very group of students, in the same course, at the same time, even if they are not in the same location. There are many MOOCs platforms with different characteristics, they contain a huge amount of data, so the learner does not know which course to take and can choose irrelevant MOOCs. Therefore, he will waste the time and also the motivation. Recommender systems give a solution to this problem, they suggest learning resources to learners according to their interests and needs, so learner will be satisfied because he finds an appropriate course. In this paper, we give a systematic literature review of MOOCs recommender systems, based on published papers in the past ten years, between 2012 and 2022. We have selected 123 papers from five databases, IEEE Xplore, Springer Link, Science Direct, Google Scholar and ACM Library. We have divided the data analysis in two parts, the quantitative analysis, and the qualitative analysis. In the quantitative analysis, we have studied first the evolution of papers by year and the distribution of papers on databases by type. Then, in the qualitative analysis, we have based principally on the distribution of papers by the existed areas in MOOCs. We have found that there are six main fields, course recommendation, peer recommender, MOOC provider, video recommendation, learning activities and OER, paid activities recommender system and other papers in various types. A high number of articles have been published in the field of courses, which confirms that this domain is very important and crucial for learners.</jats:p>",
+        "DOI": "10.18280/isi.270605",
+        "page": "895-902",
+        "title": [
+          "A Systematic Literature Review on Recommender Systems for MOOCs"
+        ],
+        "volume": "27",
+        "author": [
+          {
+            "given": "Kawtar",
+            "family": "Najmani",
+            "sequence": "first",
+            "affiliation": [],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "given": "El Habib",
+            "family": "Benlahmar",
+            "sequence": "additional",
+            "affiliation": [],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "given": "Nawal",
+            "family": "Sael",
+            "sequence": "additional",
+            "affiliation": [],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          },
+          {
+            "given": "Ahmed",
+            "family": "Zellou",
+            "sequence": "additional",
+            "affiliation": [],
+            "role": [
+              {
+                "vocabulary": "crossref",
+                "role": "author"
+              }
+            ]
+          }
+        ],
+        "container-title": [
+          "Ingénierie des systèmes d information"
+        ],
+        "link": [
+          {
+            "URL": "https://www.iieta.org/journals/isi/paper/10.18280/isi.270605",
+            "content-type": "unspecified",
+            "content-version": "vor",
+            "intended-application": "similarity-checking"
+          }
+        ],
+        "URL": "https://doi.org/10.18280/isi.270605",
+        "published": {
+          "date-parts": [
+            [
+              2022,
+              12,
+              31
+            ]
+          ]
+        }
+      },
+      {
+        "issue": "2",
+        "abstract": "<jats:p>Deep Learning (DL) offers a promising solution for cloud service recommender systems (CSRS) by addressing data sparsity issues and helping users overcome cold-start problems while managing dynamic preferences. The study follows the PRISMA 2020 guidelines in conducting a systematic literature review (SLR) of DL-based CSRS advancements from 2019 to 2025. The research started with 412 electronic records from Scopus, ScienceDirect, Springer, Wiley, and other sources before completing thorough screenings that narrowed the search to 23 appropriate studies. The integration of hybrid neural networks, along with attention mechanisms and knowledge graph integration, demonstrates improved accuracy for implementing the multi-criteria recommendations based on the quality-of-service prediction, the resource allocation, and the personalised service selection. Real-time scalability limitations and constraints regarding explainability remain despite current developments. Future research should examine federated learning systems and edge-cloud integration elements with ethical AI frameworks in place. The review delivers a structured overview that guides researchers and practitioners who want to enhance cloud service recommendations by employing modern methodologies.</jats:p>",
+        "DOI": "10.37134/jictie.vol12.2.10.2025",
+        "page": "149-162",
+        "title": [
+          "A Systematic Literature Review on Deep Learning Approaches for Cloud Service Recommender Systems"
+        ],
+        "volume": "12",
+        "container-title": [
+          "Journal of ICT in Education"
+        ],
+        "URL": "https://doi.org/10.37134/jictie.vol12.2.10.2025",
+        "published": {
+          "date-parts": [
+            [
+              2025,
+              10,
+              25
+            ]
+          ]
+        }
+      }
+    ],
+    "items-per-page": 7,
+    "query": {
+      "start-index": 0,
+      "search-terms": null
+    }
+  }
+}

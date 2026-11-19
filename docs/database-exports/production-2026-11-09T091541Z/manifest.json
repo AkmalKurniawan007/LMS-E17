@@ -1,0 +1,85 @@
+{
+  "manifest_version": "1.0.0",
+  "export_type": "production_catalog_reference",
+  "generated_at_utc": "2026-11-09T09:33:08.993Z",
+  "status": "complete",
+  "is_complete": true,
+  "omitted_definitions_count": 0,
+  "omitted_definitions": [],
+  "metadata": {
+    "captured_at_utc": "2026-11-09T09:18:50.173562",
+    "server_version": "17.6",
+    "transaction_read_only": "on",
+    "catalog_reader": "supabase_read_only_user",
+    "scope": "public schema and storage policies; catalog metadata only; not pg_dump"
+  },
+  "counts": {
+    "tables": 46,
+    "columns": 387,
+    "constraints": 142,
+    "indexes": 92,
+    "routines": 14,
+    "triggers": 5,
+    "views": 1,
+    "enums": 9,
+    "domains": 0,
+    "sequences": 0,
+    "policies_total": 183,
+    "policies_public": 155,
+    "policies_storage": 28,
+    "storage_rls": 10,
+    "grants": 1573,
+    "default_privileges": 96,
+    "extensions": 5,
+    "external_dependencies": 1
+  },
+  "collector_verification": {
+    "tables": {
+      "stated": 46,
+      "rendered": 46,
+      "matched": true
+    },
+    "columns": {
+      "stated": 387,
+      "rendered": 387,
+      "matched": true
+    },
+    "routines": {
+      "stated": 14,
+      "rendered": 14,
+      "matched": true
+    },
+    "public_policies": {
+      "stated": 155,
+      "rendered": 155,
+      "matched": true
+    },
+    "storage_policies": {
+      "stated": 28,
+      "rendered": 28,
+      "matched": true
+    }
+  },
+  "files": {
+    "capture.json": {
+      "sha256": "8d44cbc34341802645283611519e3f566490b8c95f969e8668a5f5e95c525a8d",
+      "size_bytes": 582988
+    },
+    "schema-reference.sql": {
+      "sha256": "3cfcbd6dc245a45d23a4f550fb1ac2f52644264ab025b2c66799b7f0f070db81",
+      "size_bytes": 327480
+    },
+    "INVENTORY.md": {
+      "sha256": "f131fdd17301de315d185fa4ce0fe077fecb0a6674b73b7ae6739cd332a19cfb",
+      "size_bytes": 24559
+    },
+    "renderer.cjs": {
+      "sha256": "e4b5e29bec4e3579aa131ead5a49a737b91a5f78e2e9609c34252a46e1715599",
+      "size_bytes": 36212
+    },
+    "renderer.test.cjs": {
+      "sha256": "d836681f0a1827b14ed743e99f00a8803359a96cac5fc2ec53e416052b24744c",
+      "size_bytes": 18101
+    }
+  }
+}

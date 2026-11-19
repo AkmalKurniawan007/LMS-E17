@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2500" height="1900" viewBox="0 0 2500 1900">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .border { stroke: #1e293b; stroke-width: 4; fill: none; }
+      .header-bg { fill: #0f172a; }
+      .title-text { font-family: 'Times New Roman', serif; fill: #ffffff; font-size: 26px; font-weight: bold; text-anchor: middle; }
+      .subtitle-text { font-family: 'Times New Roman', serif; fill: #cbd5e1; font-size: 17px; text-anchor: middle; }
+      .col-bg { fill: #f1f5f9; stroke: #475569; stroke-width: 2; rx: 8px; }
+      .col-header { fill: #1e293b; rx: 6px; }
+      .col-title { font-family: 'Times New Roman', serif; fill: #ffffff; font-size: 16px; font-weight: bold; text-anchor: middle; }
+      .card-bg { fill: #ffffff; stroke: #64748b; stroke-width: 2; rx: 6px; }
+      .card-header { fill: #334155; rx: 4px; }
+      .card-title { font-family: 'Times New Roman', serif; fill: #ffffff; font-size: 14px; font-weight: bold; }
+      .route-bg { fill: #e2e8f0; rx: 3px; }
+      .route-text { font-family: 'Times New Roman', serif; fill: #1e293b; font-size: 12px; font-weight: bold; }
+      .desc-text { font-family: 'Times New Roman', serif; fill: #334155; font-size: 13px; }
+      .arrow { stroke: #334155; stroke-width: 2.5; marker-end: url(#arrowhead); }
+      .arrow-cross { stroke: #b91c1c; stroke-width: 2.5; stroke-dasharray: 6,4; marker-end: url(#arrowhead-red); }
+      .legend-bg { fill: #e2e8f0; stroke: #94a3b8; stroke-width: 1; rx: 6px; }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#334155" />
+    </marker>
+    <marker id="arrowhead-red" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#b91c1c" />
+    </marker>
+  </defs>
+
+  <rect width="2500" height="1900" class="bg" />
+  <rect x="6" y="6" width="2488" height="1888" class="border" />
+
+  <!-- Header -->
+  <rect x="10" y="10" width="2480" height="75" class="header-bg" rx="4" />
+  <text x="1250" y="40" class="title-text">DIAGRAM ALUR KERJA (FLOWCHART) SISTEM LMS E17 COURSE</text>
+  <text x="1250" y="68" class="subtitle-text">Panduan Alur Langkah Demi Langkah: Pembeli Video Mandiri, Siswa Kelas LMS, Mentor &amp; Administrator</text>
+
+  <!-- 4 Columns -->
+  <!-- Col 1: Buyer -->
+  <g transform="translate(25, 100)">
+    <rect width="580" height="1710" class="col-bg" />
+    <rect width="580" height="40" class="col-header" />
+    <text x="290" y="26" class="col-title">1. PEMBELI VIDEO MANDIRI (SELF-PACED)</text>
+  </g>
+
+  <!-- Col 2: Student -->
+  <g transform="translate(631, 100)">
+    <rect width="580" height="1710" class="col-bg" />
+    <rect width="580" height="40" class="col-header" />
+    <text x="290" y="26" class="col-title">2. SISWA KELAS MENTORING &amp; BOOTCAMP</text>
+  </g>
+
+  <!-- Col 3: Mentor -->
+  <g transform="translate(1237, 100)">
+    <rect width="580" height="1710" class="col-bg" />
+    <rect width="580" height="40" class="col-header" />
+    <text x="290" y="26" class="col-title">3. MENTOR / INSTRUKTUR PEMBELAJARAN</text>
+  </g>
+
+  <!-- Col 4: Admin -->
+  <g transform="translate(1843, 100)">
+    <rect width="580" height="1710" class="col-bg" />
+    <rect width="580" height="40" class="col-header" />
+    <text x="290" y="26" class="col-title">4. ADMINISTRATOR SISTEM &amp; OPERASIONAL</text>
+  </g>
+</svg>

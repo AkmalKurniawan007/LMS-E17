@@ -1,0 +1,238 @@
+[
+  {
+    "id": "R01",
+    "title": "RANCANG BANGUN APLIKASI KURSUS ONLINE BERBASIS WEB DENGAN SISTEM REKOMENDASI METODE CONTENT-BASED FILTERING",
+    "authors": [
+      "Yefta Christian",
+      "Kelvin (dicatat Kelvin Kelvin pada Crossref)"
+    ],
+    "year": 2022,
+    "doi": "10.36341/rabit.v7i1.2181",
+    "sourceURL": "https://doi.org/10.36341/rabit.v7i1.2181",
+    "evidencelevel": "metadata_abstract_only",
+    "accessdate": "2026-11-06",
+    "locators": {
+      "container": "Rabit : Jurnal Teknologi dan Sistem Informasi Univrab",
+      "volume": "7",
+      "issue": "1",
+      "pages": "23-36",
+      "crossref_file": "crossref-penelusuran-1.json",
+      "crossref_query": "sistem rekomendasi kursus content based filtering",
+      "crossref_index": 0,
+      "abstract_source": "Crossref API JSON envelope dengan XML abstract tags"
+    },
+    "license": "Unknown (peladen Univrab merespons HTTP 403; lisensi naskah utuh tidak terverifikasi)",
+    "status": "publisher_blocked_http_403",
+    "errorURLs": [
+      "https://jurnal.univrab.ac.id/index.php/rabit/article/download/2181/1116",
+      "https://doi.org/10.36341/rabit.v7i1.2181"
+    ],
+    "relevance": "Komparator purwarupa LMS kursus web lokal berbasis Content-Based Filtering dan Cosine Similarity. Menggunakan dataset publik Kaggle Udemy Course (3.682 baris data), bukan riwayat lokal."
+  },
+  {
+    "id": "R02",
+    "title": "Prerequisites-based course recommendation: recommending learning objects using concept prerequisites and metadata matching",
+    "authors": [
+      "Abdessamad Chanaa",
+      "Nour-eddine El Faddouli"
+    ],
+    "year": 2024,
+    "doi": "10.1186/s40561-024-00301-0",
+    "sourceURL": "https://link.springer.com/content/pdf/10.1186/s40561-024-00301-0.pdf",
+    "evidencelevel": "full_pdf_verified",
+    "accessdate": "2026-11-06",
+    "locators": {
+      "container": "Smart Learning Environments (Springer)",
+      "volume": "11",
+      "article_no": "16",
+      "pdf_pages_total": 24,
+      "corpus_description": "Halaman 14 (4.900 pasang prasyarat konsep ilmu komputer, 4.503 MOOCs Class Central)",
+      "prerequisite_matching_method": "Halaman 12",
+      "results_table": "Table 4 Halaman 18 (NDCG@10 = 0.8648 vs baseline content-based 0.615)",
+      "discussion": "Halaman 20 (NDCG@10 = 0.8648)",
+      "conclusion_discrepancy": "Halaman 22 (tertulis 0.8684; diduga salah ketik / inkonsistensi yang belum dikonfirmasi ke penulis)"
+    },
+    "license": "CC BY 4.0 (Creative Commons Attribution 4.0 International)",
+    "status": "downloaded_full_pdf",
+    "errorURLs": [],
+    "relevance": "Rujukan utama kandidat rekomendasi berbasis pemetaan prasyarat materi dan item cold-start. Membuktikan bahwa pemetaan prasyarat konsep telah dipublikasikan di jurnal Springer bereputasi."
+  },
+  {
+    "id": "R03",
+    "title": "Course Timetabling using Genetic Algorithm and Fuzzy Cross-Over",
+    "authors": [
+      "Febri Maspiyanti",
+      "Jullend Gatc",
+      "Sri Rezeki Candra Nursari",
+      "Amir Murtako"
+    ],
+    "year": 2025,
+    "doi": "10.62527/joiv.9.5.3196",
+    "sourceURL": "https://doi.org/10.62527/joiv.9.5.3196",
+    "evidencelevel": "metadata_abstract_only",
+    "accessdate": "2026-11-06",
+    "locators": {
+      "container": "JOIV : International Journal on Informatics Visualization",
+      "volume": "9",
+      "issue": "5",
+      "pages": "2133",
+      "crossref_file": "crossref-penelusuran-1.json",
+      "crossref_query": "course timetabling constraint programming genetic algorithm",
+      "crossref_index": 1,
+      "abstract_source": "Crossref API JSON envelope dengan XML abstract tags"
+    },
+    "license": "Unknown (peladen JOIV merespons HTTP 403; lisensi naskah utuh tidak terverifikasi)",
+    "status": "publisher_blocked_http_403",
+    "errorURLs": [
+      "https://joiv.org/index.php/joiv/article/viewFile/3196/1465",
+      "https://doi.org/10.62527/joiv.9.5.3196"
+    ],
+    "relevance": "Komparator penjadwalan kuliah berbasis Algoritma Genetika hibrida dengan Fuzzy Crossover (31 mata kuliah, konvergensi generasi 78, fitness 0)."
+  },
+  {
+    "id": "R04",
+    "title": "Integrated Payment System to Improve Financial Management Using Payment Gateway",
+    "authors": [
+      "Muhamad Rico Aditya Prayoga",
+      "Suhirman"
+    ],
+    "year": 2024,
+    "doi": "10.35314/yjtjrn52",
+    "sourceURL": "https://jurnal.polbeng.ac.id/index.php/ISI/article/view/144",
+    "evidencelevel": "publisher_landing_html_verified",
+    "accessdate": "2026-11-06",
+    "locators": {
+      "container": "INOVTEK Polbeng - Seri Informatika",
+      "volume": "9",
+      "issue": "2",
+      "pages": "727-739",
+      "crossref_file": "crossref-penelusuran-2.json",
+      "crossref_query": "learning management system payment gateway",
+      "crossref_index": 1,
+      "landing_html": "status-landing.json (HTTP 200 OK pada landing)",
+      "pdf_link_failure": "status-unduhan.json (HTTP 404 pada tautan unduhan PDF /download/144/29)"
+    },
+    "license": "Unknown (naskah PDF tidak dapat diakses; laman landing OJS mengindikasikan CC BY-NC-SA 4.0)",
+    "status": "landing_verified_pdf_download_http_404",
+    "errorURLs": [
+      "https://jurnal.polbeng.ac.id/index.php/ISI/article/download/144/29"
+    ],
+    "relevance": "Rujukan studi rekayasa sistem pembayaran web (Laravel, MySQL, Flutter) dengan integrasi payment gateway untuk validasi transaksi waktu nyata."
+  },
+  {
+    "id": "R05",
+    "title": "Scalable Learning Management System with Secure Video Streaming and Payment Gateway.",
+    "authors": [
+      "Aayush More",
+      "Aryan Rokade",
+      "Janardan Shinde",
+      "Riddhesh Khanvilkar"
+    ],
+    "year": 2026,
+    "doi": "10.55041/isjem07933",
+    "sourceURL": "https://doi.org/10.55041/isjem07933",
+    "evidencelevel": "metadata_abstract_only",
+    "accessdate": "2026-11-06",
+    "locators": {
+      "container": "International Scientific Journal of Engineering and Management (ISJEM)",
+      "volume": "05",
+      "issue": "06",
+      "pages": "1-9",
+      "crossref_file": "crossref-penelusuran-2.json",
+      "crossref_query": "learning management system payment gateway",
+      "crossref_index": 0,
+      "abstract_source": "Crossref API JSON envelope dengan XML abstract tags"
+    },
+    "license": "Unknown (peladen ISJEM merespons HTTP 403; lisensi naskah utuh tidak terverifikasi)",
+    "status": "publisher_blocked_http_403",
+    "errorURLs": [
+      "https://doi.org/10.55041/isjem07933"
+    ],
+    "relevance": "Kandidat komparasi arsitektural tumpukan teknologi modern (Next.js, Clerk, Stripe, MySQL, Mux video streaming). Status indeksasi dan telaah sejawat belum diverifikasi kritis."
+  },
+  {
+    "id": "R06",
+    "title": "Development of a Web-based Course Timetabling System based on an Enhanced Genetic Algorithm",
+    "authors": [
+      "Dexter Romaguera",
+      "Jenie Plender-Nabas",
+      "Junrie Matias",
+      "Lea Austero"
+    ],
+    "year": 2024,
+    "doi": "10.1016/j.procs.2024.03.177",
+    "sourceURL": "https://doi.org/10.1016/j.procs.2024.03.177",
+    "evidencelevel": "metadata_only_minimal_landing",
+    "accessdate": "2026-11-06",
+    "locators": {
+      "container": "Procedia Computer Science (Elsevier)",
+      "volume": "234",
+      "pages": "1714-1721",
+      "crossref_file": "crossref-penelusuran-1.json",
+      "crossref_query": "course timetabling constraint programming genetic algorithm",
+      "crossref_index": 6,
+      "landing_html": "status-landing.json (Elsevier LinkingHub 2.708 bytes; naskah utuh belum diakses)"
+    },
+    "license": "Unknown (akses naskah penuh Elsevier belum didapatkan)",
+    "status": "landing_minimal_no_fulltext",
+    "errorURLs": [],
+    "relevance": "Kandidat rujukan penjadwalan kuliah web berbasis Algoritma Genetika pada media Elsevier Procedia. Teks naskah lengkap belum diakses sehingga temuan numerik tidak diinferensikan."
+  },
+  {
+    "id": "R07",
+    "title": "Systematic Literature Review on Open Educational Resources Recommender Systems",
+    "authors": [
+      "Rima Sandoussi",
+      "Meriem Hnida",
+      "Najima Daoudi",
+      "Rachida Ajhoun"
+    ],
+    "year": 2022,
+    "doi": "10.3991/ijim.v16i18.32197",
+    "sourceURL": "https://doi.org/10.3991/ijim.v16i18.32197",
+    "evidencelevel": "publisher_landing_html_verified",
+    "accessdate": "2026-11-06",
+    "locators": {
+      "container": "International Journal of Interactive Mobile Technologies (iJIM)",
+      "volume": "16",
+      "issue": "18",
+      "pages": "44-77",
+      "crossref_file": "crossref-penelusuran-slr.json",
+      "crossref_index": 3,
+      "landing_text": "R07-landing-teks.txt (3.258 bytes)"
+    },
+    "license": "CC BY 4.0 (Creative Commons Attribution 4.0 International terverifikasi pada landing OJS iJIM)",
+    "status": "landing_verified_no_full_pdf",
+    "errorURLs": [],
+    "relevance": "Kandidat pelengkap tinjauan sistematis sistem rekomendasi sumber belajar terbuka (OER). Menggarisbawahi perlunya integrasi jalur belajar yang berpusat pada perancang kursus."
+  },
+  {
+    "id": "R08",
+    "title": "A Systematic Literature Review on Recommender Systems for MOOCs",
+    "authors": [
+      "Kawtar Najmani",
+      "El Habib Benlahmar",
+      "Nawal Sael",
+      "Ahmed Zellou"
+    ],
+    "year": 2022,
+    "doi": "10.18280/isi.270605",
+    "sourceURL": "https://www.iieta.org/journals/isi/paper/10.18280/isi.270605",
+    "evidencelevel": "publisher_full_html_verified",
+    "accessdate": "2026-11-06",
+    "locators": {
+      "container": "Ingénierie des systèmes d information (IIETA)",
+      "volume": "27",
+      "issue": "6",
+      "pages": "895-902",
+      "crossref_file": "crossref-penelusuran-slr.json",
+      "crossref_index": 5,
+      "html_full_text": "R08-landing-teks.txt (42.158 bytes)",
+      "study_corpus": "123 artikel periode 2012–2022 dari 5 pangkalan data"
+    },
+    "license": "CC BY 4.0 (Creative Commons Attribution 4.0 International)",
+    "status": "downloaded_full_html_text",
+    "errorURLs": [],
+    "relevance": "Rujukan ulasan sistematis (SLR) terhadap 123 artikel MOOCs. Menunjukkan bahwa riset rekomendasi kursus berbasis CBF dan hibrida telah banyak dipublikasikan, sehingga inovasi harus diselaraskan dengan kebutuhan operasional sistem."
+  }
+]

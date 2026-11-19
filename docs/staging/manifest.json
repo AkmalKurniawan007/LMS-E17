@@ -1,0 +1,50 @@
+{
+  "source_inputs": {
+    "dump": {
+      "filename": "e17course-production-public-schema.sql",
+      "sha256": "8372d8ff72d0c23ccabf94eb239a0c64c86548dfa5913b56e15aaf0008cdcb3b",
+      "size_bytes": 149557,
+      "counts": {
+        "enums": 9,
+        "tables": 46,
+        "views": 1,
+        "functions": 14,
+        "policies": 155,
+        "triggers": 5
+      }
+    },
+    "preflight": {
+      "filename": "marketing_security_preflight.csv.csv",
+      "sha256": "9c3c7916931078ef80629c2fb74547941febedc2e0e039dd5f6ed0c9acf0d07c",
+      "auth_triggers_count": 2
+    },
+    "snippet_policies": {
+      "filename": "Supabase Snippet Untitled query.csv",
+      "sha256": "db6b6a813a43ce042127b11be23c702baa83fd2bd15933c1fb75457b4fd82270",
+      "storage_policies_count": 28
+    }
+  },
+  "generated_artifacts": {
+    "01_public_schema_baseline.sql": {
+      "sha256": "3ccacb381cc0f5545893c41a73f3e4780cb47c761fae39b957bdc55c74c7b5c3",
+      "size_bytes": 153470,
+      "target": "fresh e17course-staging",
+      "precheck": "fail-closed if public relations > 0 or 14 app functions present"
+    },
+    "02_auth_storage_baseline.sql": {
+      "sha256": "b03a3e1c01695c1f2cce433ecabf85093f532500c676794f029cc91a32d893dd",
+      "size_bytes": 10022,
+      "target": "fresh e17course-staging",
+      "precheck": "fail-closed if public.users missing, auth.users > 0, public.users > 0, or any storage.objects policies exist"
+    },
+    "03_verify_baseline.sql": {
+      "sha256": "f6bb999a972c479b500fd392f2db33a9ab542b5f4dcdf3e1a6277f3adffc80e1",
+      "size_bytes": 6513,
+      "type": "read-only single result-set verification"
+    },
+    "README.md": {
+      "sha256": "76c5e39ee40aab2d42bb21ec2412d3fd85601c1a4723e71a1dd34aa98b6c4aaa",
+      "size_bytes": 5848
+    }
+  }
+}

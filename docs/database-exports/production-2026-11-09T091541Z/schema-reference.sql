@@ -1,0 +1,5298 @@
+-- REFERENCE ONLY: PRODUCTION CATALOG SCHEMA EXPORT (NON-EXECUTABLE)
+-- \quit (inert SQL comment guard: entire file is comments, not executable)
+-- ============================================================================
+-- WARNING: THIS FILE IS NOT EXECUTABLE.
+-- DO NOT RUN THIS FILE AGAINST ANY DATABASE ENGINE.
+-- IT IS NOT A PG_DUMP, NOT A MIGRATION, AND NOT A RESTORE SCRIPT.
+-- NO RESTORE VALIDATION HAS BEEN PERFORMED OR CLAIMED.
+--
+-- ALL DEFINITIONS ARE RENDERED AS INERT SQL COMMENTS (PREFIXED WITH '--')
+-- TO PREVENT ACCIDENTAL APPLICATION OR EXECUTION BY ANY CLIENT.
+-- MACHINE-READABLE AUTHORITATIVE EXPORT IS STORED IN capture.json.
+--
+-- Captured At (UTC):  2026-11-09T09:18:50.173562
+-- Server Version:     17.6
+-- Catalog Reader:     supabase_read_only_user
+-- Scope:              public schema and storage policies; catalog metadata only; not pg_dump
+-- Transaction RO:     on
+-- ============================================================================
+--
+-- ----------------------------------------------------------------------------
+-- 1. SCHEMA
+-- ----------------------------------------------------------------------------
+-- Schema Name: "public"
+-- Owner:       "pg_database_owner"
+-- ACL:         {pg_database_owner=UC/pg_database_owner,=U/pg_database_owner,postgres=U/pg_database_owner,anon=U/pg_database_owner,authenticated=U/pg_database_owner,service_role=U/pg_database_owner}
+--
+-- ----------------------------------------------------------------------------
+-- 2. EXTENSIONS (5)
+-- ----------------------------------------------------------------------------
+-- Extension: "pg_stat_statements" (Version: 1.11, Schema: "extensions")
+-- Extension: "pgcrypto" (Version: 1.3, Schema: "extensions")
+-- Extension: "plpgsql" (Version: 1.0, Schema: "pg_catalog")
+-- Extension: "supabase_vault" (Version: 0.3.1, Schema: "vault")
+-- Extension: "uuid-ossp" (Version: 1.1, Schema: "extensions")
+--
+-- ----------------------------------------------------------------------------
+-- 3. ENUMS (9)
+-- ----------------------------------------------------------------------------
+-- Enum: "public"."attendance_source"
+--   Labels: [ 'qr', 'manual', 'qr_scan', 'manual_override', 'roll_call_online' ]
+-- Enum: "public"."certificate_status"
+--   Labels: [ 'valid', 'revoked' ]
+-- Enum: "public"."chat_room_type"
+--   Labels: [ 'direct', 'group' ]
+-- Enum: "public"."enrollment_status"
+--   Labels: [ 'aktif', 'lulus', 'tidak lulus', 'mengundurkan diri', 'tidak_lulus', 'mengundurkan_diri', 'nonaktif' ]
+-- Enum: "public"."material_type"
+--   Labels: [ 'video', 'pdf', 'link', 'slide', 'image', 'video_embed', 'zip', 'youtube' ]
+-- Enum: "public"."question_type"
+--   Labels: [ 'multiple_choice', 'true_false', 'short_answer' ]
+-- Enum: "public"."session_format"
+--   Labels: [ 'online', 'offline' ]
+-- Enum: "public"."user_role"
+--   Labels: [ 'admin', 'mentor', 'siswa' ]
+-- Enum: "public"."weight_request_status"
+--   Labels: [ 'pending', 'approved', 'rejected' ]
+--
+-- ----------------------------------------------------------------------------
+-- 4. DOMAINS (0)
+-- ----------------------------------------------------------------------------
+-- (none)
+--
+-- ----------------------------------------------------------------------------
+-- 5. SEQUENCES (0)
+-- ----------------------------------------------------------------------------
+-- (none - no sequence state captured)
+--
+-- ----------------------------------------------------------------------------
+-- 6. TABLES (46)
+-- ----------------------------------------------------------------------------
+-- Table: "public"."_bak_users_policies_20260930" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (9):
+--     - "dibackup_pada" timestamp with time zone NULL
+--     - "schemaname" name NULL
+--     - "tablename" name NULL
+--     - "policyname" name NULL
+--     - "permissive" text NULL
+--     - "roles" name[] NULL
+--     - "cmd" text NULL
+--     - "qual" text NULL COLLATE pg_catalog."C"
+--     - "with_check" text NULL COLLATE pg_catalog."C"
+--   Constraints (0):
+--
+-- Table: "public"."attendance_tokens" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (5):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "session_id" uuid NULL
+--     - "token" character varying NOT NULL
+--     - "expires_at" timestamp with time zone NOT NULL
+--     - "created_by" uuid NULL
+--   Constraints (4):
+--     - [f] "attendance_tokens_created_by_fkey": FOREIGN KEY (created_by) REFERENCES users(id) (validated: true)
+--     - [p] "attendance_tokens_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "attendance_tokens_session_id_fkey": FOREIGN KEY (session_id) REFERENCES sessions(id) (validated: true)
+--     - [u] "attendance_tokens_token_key": UNIQUE (token) (validated: true)
+--
+-- Table: "public"."attendances" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (6):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "session_id" uuid NULL
+--     - "user_id" uuid NULL
+--     - "source" attendance_source NOT NULL
+--     - "recorded_by" uuid NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (5):
+--     - [p] "attendances_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "attendances_recorded_by_fkey": FOREIGN KEY (recorded_by) REFERENCES users(id) (validated: true)
+--     - [f] "attendances_session_id_fkey": FOREIGN KEY (session_id) REFERENCES sessions(id) (validated: true)
+--     - [u] "attendances_session_user_unique": UNIQUE (session_id, user_id) (validated: true)
+--     - [f] "attendances_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."audit_logs" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (8):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "user_id" uuid NULL
+--     - "action_type" character varying NOT NULL
+--     - "entity_type" character varying NOT NULL
+--     - "entity_id" uuid NOT NULL
+--     - "old_values" jsonb NULL
+--     - "new_values" jsonb NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (2):
+--     - [p] "audit_logs_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "audit_logs_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."batch_mentors" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (2):
+--     - "batch_id" uuid NOT NULL
+--     - "mentor_id" uuid NOT NULL
+--   Constraints (3):
+--     - [f] "batch_mentors_batch_id_fkey": FOREIGN KEY (batch_id) REFERENCES batches(id) (validated: true)
+--     - [f] "batch_mentors_mentor_id_fkey": FOREIGN KEY (mentor_id) REFERENCES users(id) (validated: true)
+--     - [p] "batch_mentors_pkey": PRIMARY KEY (batch_id, mentor_id) (validated: true)
+--
+-- Table: "public"."batch_weight_requests" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (10):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "batch_id" uuid NOT NULL
+--     - "requested_by" uuid NOT NULL
+--     - "proposed_quiz_weight" numeric NOT NULL
+--     - "proposed_task_weight" numeric NOT NULL
+--     - "status" weight_request_status NULL DEFAULT 'pending'::weight_request_status
+--     - "reason" text NULL
+--     - "resolved_by" uuid NULL
+--     - "resolved_at" timestamp with time zone NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (4):
+--     - [p] "batch_weight_requests_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "bwr_batch_id_fkey": FOREIGN KEY (batch_id) REFERENCES batches(id) (validated: true)
+--     - [f] "bwr_requested_by_fkey": FOREIGN KEY (requested_by) REFERENCES users(id) (validated: true)
+--     - [f] "bwr_resolved_by_fkey": FOREIGN KEY (resolved_by) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."batches" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (11):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "program_id" uuid NULL
+--     - "name" character varying NOT NULL
+--     - "start_date" date NULL
+--     - "end_date" date NULL
+--     - "timezone" character varying NULL DEFAULT 'WIB'::character varying
+--     - "quiz_weight" numeric NULL DEFAULT 50.00
+--     - "task_weight" numeric NULL DEFAULT 50.00
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--     - "status" character varying NOT NULL DEFAULT 'akan_datang'::character varying
+--     - "certificate_template_url" text NULL
+--   Constraints (2):
+--     - [p] "batches_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "batches_program_id_fkey": FOREIGN KEY (program_id) REFERENCES programs(id) (validated: true)
+--
+-- Table: "public"."broadcasts" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (6):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "subject" text NOT NULL
+--     - "message" text NOT NULL
+--     - "target" text NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--     - "created_by" uuid NULL
+--   Constraints (2):
+--     - [f] "broadcasts_created_by_fkey": FOREIGN KEY (created_by) REFERENCES users(id) (validated: true)
+--     - [p] "broadcasts_pkey": PRIMARY KEY (id) (validated: true)
+--
+-- Table: "public"."bulk_import_jobs" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (6):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "batch_id" uuid NULL
+--     - "created_by" uuid NULL
+--     - "status" character varying NOT NULL
+--     - "log_details" jsonb NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (3):
+--     - [f] "bulk_import_jobs_batch_id_fkey": FOREIGN KEY (batch_id) REFERENCES batches(id) (validated: true)
+--     - [f] "bulk_import_jobs_created_by_fkey": FOREIGN KEY (created_by) REFERENCES users(id) (validated: true)
+--     - [p] "bulk_import_jobs_pkey": PRIMARY KEY (id) (validated: true)
+--
+-- Table: "public"."certificates" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (11):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "enrollment_id" uuid NULL
+--     - "certificate_number" character varying NOT NULL
+--     - "verification_code" character varying NOT NULL
+--     - "pdf_url" text NOT NULL
+--     - "issued_at" timestamp with time zone NULL DEFAULT now()
+--     - "status" character varying NOT NULL DEFAULT 'valid'::character varying
+--     - "revoked_reason" text NULL
+--     - "revoked_by" uuid NULL
+--     - "revoked_at" timestamp with time zone NULL
+--     - "manual_image_url" text NULL
+--   Constraints (6):
+--     - [u] "certificates_certificate_number_key": UNIQUE (certificate_number) (validated: true)
+--     - [f] "certificates_enrollment_id_fkey": FOREIGN KEY (enrollment_id) REFERENCES enrollments(id) (validated: true)
+--     - [u] "certificates_enrollment_id_key": UNIQUE (enrollment_id) (validated: true)
+--     - [p] "certificates_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "certificates_revoked_by_fkey": FOREIGN KEY (revoked_by) REFERENCES users(id) (validated: true)
+--     - [u] "certificates_verification_code_key": UNIQUE (verification_code) (validated: true)
+--
+-- Table: "public"."chat_participants" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (4):
+--     - "room_id" uuid NOT NULL
+--     - "user_id" uuid NOT NULL
+--     - "joined_at" timestamp with time zone NULL DEFAULT now()
+--     - "last_read_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (3):
+--     - [p] "chat_participants_pkey": PRIMARY KEY (room_id, user_id) (validated: true)
+--     - [f] "chat_participants_room_id_fkey": FOREIGN KEY (room_id) REFERENCES chat_rooms(id) ON DELETE CASCADE (validated: true)
+--     - [f] "chat_participants_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE (validated: true)
+--
+-- Table: "public"."chat_rooms" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (5):
+--     - "id" uuid NOT NULL DEFAULT gen_random_uuid()
+--     - "type" chat_room_type NOT NULL
+--     - "name" text NULL
+--     - "batch_id" uuid NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (2):
+--     - [f] "chat_rooms_batch_id_fkey": FOREIGN KEY (batch_id) REFERENCES batches(id) ON DELETE CASCADE (validated: true)
+--     - [p] "chat_rooms_pkey": PRIMARY KEY (id) (validated: true)
+--
+-- Table: "public"."checkout_orders" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (20):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "user_id" uuid NULL
+--     - "program_id" text NOT NULL
+--     - "program_name" text NOT NULL
+--     - "tier_type" text NOT NULL
+--     - "tier_label" text NOT NULL
+--     - "amount" numeric NOT NULL
+--     - "payment_method" text NOT NULL DEFAULT 'transfer'::text
+--     - "status" text NOT NULL DEFAULT 'pending'::text
+--     - "notes" text NULL
+--     - "admin_notes" text NULL
+--     - "confirmed_by" uuid NULL
+--     - "confirmed_at" timestamp with time zone NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--     - "updated_at" timestamp with time zone NULL DEFAULT now()
+--     - "lead_id" uuid NULL
+--     - "payment_proof_url" text NULL
+--     - "rejected_reason" text NULL
+--     - "access_granted" boolean NULL DEFAULT false
+--     - "access_granted_at" timestamp with time zone NULL
+--   Constraints (4):
+--     - [f] "checkout_orders_confirmed_by_fkey": FOREIGN KEY (confirmed_by) REFERENCES users(id) (validated: true)
+--     - [f] "checkout_orders_lead_id_fkey": FOREIGN KEY (lead_id) REFERENCES marketing_leads(id) ON DELETE SET NULL (validated: true)
+--     - [p] "checkout_orders_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "checkout_orders_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."enrollments" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (10):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "user_id" uuid NULL
+--     - "batch_id" uuid NULL
+--     - "status" enrollment_status NULL DEFAULT 'aktif'::enrollment_status
+--     - "status_reason" text NULL
+--     - "final_grade" numeric NULL
+--     - "attendance_percentage" numeric NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--     - "enrollment_source" text NOT NULL DEFAULT 'manual_admin'::text
+--     - "checkout_order_id" uuid NULL
+--   Constraints (6):
+--     - [f] "enrollments_batch_id_fkey": FOREIGN KEY (batch_id) REFERENCES batches(id) (validated: true)
+--     - [f] "enrollments_checkout_order_id_fkey": FOREIGN KEY (checkout_order_id) REFERENCES checkout_orders(id) ON DELETE SET NULL (validated: true)
+--     - [c] "enrollments_enrollment_source_check": CHECK (enrollment_source = ANY (ARRAY['manual_admin'::text, 'web_checkout'::text, 'bulk_import'::text, 'marketing'::text])) (validated: true)
+--     - [p] "enrollments_pkey": PRIMARY KEY (id) (validated: true)
+--     - [u] "enrollments_user_batch_unique": UNIQUE (user_id, batch_id) (validated: true)
+--     - [f] "enrollments_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."global_settings" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (3):
+--     - "id" integer NOT NULL
+--     - "data" jsonb NOT NULL DEFAULT '{}'::jsonb
+--     - "updated_at" timestamp with time zone NULL DEFAULT timezone('utc'::text, now())
+--   Constraints (2):
+--     - [c] "global_settings_id_check": CHECK (id = 1) (validated: true)
+--     - [p] "global_settings_pkey": PRIMARY KEY (id) (validated: true)
+--
+-- Table: "public"."helpdesk_messages" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (6):
+--     - "id" uuid NOT NULL DEFAULT gen_random_uuid()
+--     - "ticket_id" uuid NOT NULL
+--     - "sender_id" uuid NULL
+--     - "message" text NOT NULL
+--     - "is_admin" boolean NOT NULL DEFAULT false
+--     - "created_at" timestamp with time zone NOT NULL DEFAULT timezone('utc'::text, now())
+--   Constraints (3):
+--     - [p] "helpdesk_messages_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "helpdesk_messages_sender_id_fkey": FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE (validated: true)
+--     - [f] "helpdesk_messages_ticket_id_fkey": FOREIGN KEY (ticket_id) REFERENCES helpdesk_tickets(id) ON DELETE CASCADE (validated: true)
+--
+-- Table: "public"."helpdesk_tickets" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (6):
+--     - "id" uuid NOT NULL DEFAULT gen_random_uuid()
+--     - "subject" text NOT NULL
+--     - "user_id" uuid NOT NULL
+--     - "status" text NOT NULL DEFAULT 'Open'::text
+--     - "created_at" timestamp with time zone NOT NULL DEFAULT timezone('utc'::text, now())
+--     - "updated_at" timestamp with time zone NOT NULL DEFAULT timezone('utc'::text, now())
+--   Constraints (3):
+--     - [p] "helpdesk_tickets_pkey": PRIMARY KEY (id) (validated: true)
+--     - [c] "helpdesk_tickets_status_check": CHECK (status = ANY (ARRAY['Open'::text, 'In Progress'::text, 'Resolved'::text])) (validated: true)
+--     - [f] "helpdesk_tickets_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE (validated: true)
+--
+-- Table: "public"."in_app_notifications" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (7):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "user_id" uuid NULL
+--     - "title" character varying NOT NULL
+--     - "message" text NOT NULL
+--     - "action_url" text NULL
+--     - "is_read" boolean NULL DEFAULT false
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (2):
+--     - [p] "in_app_notifications_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "in_app_notifications_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."manual_grades" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (8):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "enrollment_id" uuid NULL
+--     - "task_submission_id" uuid NULL
+--     - "component_name" character varying NOT NULL
+--     - "score" numeric NOT NULL
+--     - "weight_percentage" numeric NULL DEFAULT 100.00
+--     - "graded_by" uuid NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (4):
+--     - [f] "manual_grades_enrollment_id_fkey": FOREIGN KEY (enrollment_id) REFERENCES enrollments(id) (validated: true)
+--     - [f] "manual_grades_graded_by_fkey": FOREIGN KEY (graded_by) REFERENCES users(id) (validated: true)
+--     - [p] "manual_grades_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "mg_task_submission_fkey": FOREIGN KEY (task_submission_id) REFERENCES task_submissions(id) (validated: true)
+--
+-- Table: "public"."marketing_content" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (6):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "section_key" text NOT NULL
+--     - "label" text NOT NULL
+--     - "data" jsonb NOT NULL DEFAULT '{}'::jsonb
+--     - "updated_at" timestamp with time zone NULL DEFAULT now()
+--     - "updated_by" uuid NULL
+--   Constraints (3):
+--     - [p] "marketing_content_pkey": PRIMARY KEY (id) (validated: true)
+--     - [u] "marketing_content_section_key_key": UNIQUE (section_key) (validated: true)
+--     - [f] "marketing_content_updated_by_fkey": FOREIGN KEY (updated_by) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."marketing_leads" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (13):
+--     - "id" uuid NOT NULL DEFAULT gen_random_uuid()
+--     - "full_name" text NOT NULL
+--     - "email" text NOT NULL
+--     - "phone" text NULL
+--     - "program_interest" text NULL
+--     - "source" text NOT NULL DEFAULT 'web_register'::text
+--     - "status" text NOT NULL DEFAULT 'new'::text
+--     - "notes" text NULL
+--     - "converted_user_id" uuid NULL
+--     - "converted_at" timestamp with time zone NULL
+--     - "last_activity" timestamp with time zone NULL DEFAULT now()
+--     - "created_at" timestamp with time zone NOT NULL DEFAULT now()
+--     - "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+--   Constraints (5):
+--     - [f] "marketing_leads_converted_user_fkey": FOREIGN KEY (converted_user_id) REFERENCES users(id) ON DELETE SET NULL (validated: true)
+--     - [u] "marketing_leads_email_key": UNIQUE (email) (validated: true)
+--     - [p] "marketing_leads_pkey": PRIMARY KEY (id) (validated: true)
+--     - [c] "marketing_leads_source_check": CHECK (source = ANY (ARRAY['web_register'::text, 'web_checkout_guest'::text, 'whatsapp_form'::text, 'imported'::text])) (validated: true)
+--     - [c] "marketing_leads_status_check": CHECK (status = ANY (ARRAY['new'::text, 'contacted'::text, 'interested'::text, 'converted'::text, 'lost'::text])) (validated: true)
+--
+-- Table: "public"."marketing_page_views" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (5):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "path" text NOT NULL
+--     - "user_id" uuid NULL
+--     - "session_id" text NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (1):
+--     - [p] "marketing_page_views_pkey": PRIMARY KEY (id) (validated: true)
+--
+-- Table: "public"."marketing_program_curriculum" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (12):
+--     - "id" uuid NOT NULL DEFAULT gen_random_uuid()
+--     - "program_id" uuid NOT NULL
+--     - "title" text NOT NULL
+--     - "description" text NULL
+--     - "duration" text NULL
+--     - "sort_order" integer NOT NULL DEFAULT 0
+--     - "created_at" timestamp with time zone NOT NULL DEFAULT now()
+--     - "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+--     - "video_url" text NULL
+--     - "preview_video_url" text NULL
+--     - "access_tiers" text[] NULL DEFAULT '{junior,expert,bootcamp}'::text[]
+--     - "program_session_id" uuid NULL
+--   Constraints (3):
+--     - [p] "marketing_program_curriculum_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "marketing_program_curriculum_program_id_fkey": FOREIGN KEY (program_id) REFERENCES marketing_programs(id) ON DELETE CASCADE (validated: true)
+--     - [f] "marketing_program_curriculum_program_session_id_fkey": FOREIGN KEY (program_session_id) REFERENCES program_sessions(id) ON DELETE SET NULL (validated: true)
+--
+-- Table: "public"."marketing_program_tiers" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (13):
+--     - "id" uuid NOT NULL DEFAULT gen_random_uuid()
+--     - "program_id" uuid NOT NULL
+--     - "tier_type" text NOT NULL
+--     - "label" text NOT NULL
+--     - "price" integer NOT NULL DEFAULT 0
+--     - "original_price" integer NOT NULL DEFAULT 0
+--     - "is_popular" boolean NOT NULL DEFAULT false
+--     - "is_active" boolean NOT NULL DEFAULT true
+--     - "sort_order" integer NOT NULL DEFAULT 0
+--     - "features" text[] NOT NULL DEFAULT '{}'::text[]
+--     - "excludes" text[] NOT NULL DEFAULT '{}'::text[]
+--     - "created_at" timestamp with time zone NOT NULL DEFAULT now()
+--     - "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+--   Constraints (4):
+--     - [p] "marketing_program_tiers_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "marketing_program_tiers_program_id_fkey": FOREIGN KEY (program_id) REFERENCES marketing_programs(id) ON DELETE CASCADE (validated: true)
+--     - [u] "marketing_program_tiers_program_id_tier_type_key": UNIQUE (program_id, tier_type) (validated: true)
+--     - [c] "marketing_program_tiers_tier_type_check": CHECK (tier_type = ANY (ARRAY['junior'::text, 'expert'::text, 'complete'::text])) (validated: true)
+--
+-- Table: "public"."marketing_programs" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (17):
+--     - "id" uuid NOT NULL DEFAULT gen_random_uuid()
+--     - "slug" text NOT NULL
+--     - "name" text NOT NULL
+--     - "short_name" text NOT NULL
+--     - "description" text NULL
+--     - "sessions_count" integer NOT NULL DEFAULT 0
+--     - "modules_count" integer NOT NULL DEFAULT 0
+--     - "rating" numeric(3,1) NOT NULL DEFAULT 5.0
+--     - "students_count" integer NOT NULL DEFAULT 0
+--     - "thumbnail_text" text NULL
+--     - "is_active" boolean NOT NULL DEFAULT true
+--     - "sort_order" integer NOT NULL DEFAULT 0
+--     - "created_at" timestamp with time zone NOT NULL DEFAULT now()
+--     - "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+--     - "updated_by" uuid NULL
+--     - "is_flagship" boolean NOT NULL DEFAULT false
+--     - "lms_program_id" uuid NULL
+--   Constraints (4):
+--     - [f] "marketing_programs_lms_program_id_fkey": FOREIGN KEY (lms_program_id) REFERENCES programs(id) (validated: true)
+--     - [p] "marketing_programs_pkey": PRIMARY KEY (id) (validated: true)
+--     - [u] "marketing_programs_slug_key": UNIQUE (slug) (validated: true)
+--     - [f] "marketing_programs_updated_by_fkey": FOREIGN KEY (updated_by) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."material_progress" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (5):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "user_id" uuid NULL
+--     - "material_id" uuid NULL
+--     - "is_completed" boolean NULL DEFAULT true
+--     - "completed_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (4):
+--     - [f] "material_progress_material_id_fkey": FOREIGN KEY (material_id) REFERENCES materials(id) (validated: true)
+--     - [p] "material_progress_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "material_progress_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) (validated: true)
+--     - [u] "material_progress_user_material_unique": UNIQUE (user_id, material_id) (validated: true)
+--
+-- Table: "public"."materials" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (7):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "session_id" uuid NULL
+--     - "title" character varying NOT NULL
+--     - "type" material_type NOT NULL
+--     - "content_url" text NOT NULL
+--     - "order_number" integer NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (2):
+--     - [p] "materials_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "materials_session_id_fkey": FOREIGN KEY (session_id) REFERENCES sessions(id) (validated: true)
+--
+-- Table: "public"."messages" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (5):
+--     - "id" uuid NOT NULL DEFAULT gen_random_uuid()
+--     - "room_id" uuid NULL
+--     - "sender_id" uuid NULL
+--     - "content" text NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (3):
+--     - [p] "messages_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "messages_room_id_fkey": FOREIGN KEY (room_id) REFERENCES chat_rooms(id) ON DELETE CASCADE (validated: true)
+--     - [f] "messages_sender_id_fkey": FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE (validated: true)
+--
+-- Table: "public"."payment_accounts" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (11):
+--     - "id" uuid NOT NULL DEFAULT gen_random_uuid()
+--     - "method_type" text NOT NULL
+--     - "provider_name" text NOT NULL
+--     - "account_number" text NOT NULL
+--     - "account_holder" text NOT NULL
+--     - "instructions" text NULL
+--     - "is_active" boolean NOT NULL DEFAULT true
+--     - "sort_order" integer NOT NULL DEFAULT 0
+--     - "created_at" timestamp with time zone NOT NULL DEFAULT timezone('utc'::text, now())
+--     - "updated_at" timestamp with time zone NOT NULL DEFAULT timezone('utc'::text, now())
+--     - "created_by" uuid NULL
+--   Constraints (3):
+--     - [f] "payment_accounts_created_by_fkey": FOREIGN KEY (created_by) REFERENCES auth.users(id) (validated: true)
+--     - [c] "payment_accounts_method_type_check": CHECK (method_type = ANY (ARRAY['bank_transfer'::text, 'ewallet'::text])) (validated: true)
+--     - [p] "payment_accounts_pkey": PRIMARY KEY (id) (validated: true)
+--
+-- Table: "public"."portfolio_projects" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (14):
+--     - "id" uuid NOT NULL DEFAULT gen_random_uuid()
+--     - "user_id" uuid NOT NULL
+--     - "title" text NOT NULL
+--     - "description" text NULL
+--     - "image_url" text NULL
+--     - "project_url" text NULL
+--     - "status" text NULL DEFAULT 'draft'::text
+--     - "batch_id" uuid NULL
+--     - "feedback" text NULL
+--     - "validated_by" uuid NULL
+--     - "validated_at" timestamp with time zone NULL
+--     - "is_showcase" boolean NULL DEFAULT false
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--     - "updated_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (4):
+--     - [f] "portfolio_projects_batch_id_fkey": FOREIGN KEY (batch_id) REFERENCES batches(id) (validated: true)
+--     - [p] "portfolio_projects_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "portfolio_projects_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) (validated: true)
+--     - [f] "portfolio_projects_validated_by_fkey": FOREIGN KEY (validated_by) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."portfolios" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (6):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "user_id" uuid NULL
+--     - "portfolio_slug" character varying NOT NULL
+--     - "is_public" boolean NULL DEFAULT true
+--     - "display_preferences" jsonb NULL DEFAULT '{"show_grades": true, "show_attendance": true, "show_failed_batches": false}'::jsonb
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (4):
+--     - [p] "portfolios_pkey": PRIMARY KEY (id) (validated: true)
+--     - [u] "portfolios_portfolio_slug_key": UNIQUE (portfolio_slug) (validated: true)
+--     - [f] "portfolios_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) (validated: true)
+--     - [u] "portfolios_user_id_key": UNIQUE (user_id) (validated: true)
+--
+-- Table: "public"."program_materials" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (7):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "program_session_id" uuid NOT NULL
+--     - "title" character varying NOT NULL
+--     - "type" material_type NOT NULL
+--     - "content_url" text NOT NULL
+--     - "order_number" integer NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (2):
+--     - [p] "program_materials_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "program_materials_session_id_fkey": FOREIGN KEY (program_session_id) REFERENCES program_sessions(id) (validated: true)
+--
+-- Table: "public"."program_quiz_questions" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (7):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "program_quiz_id" uuid NOT NULL
+--     - "question_text" text NOT NULL
+--     - "type" character varying NOT NULL
+--     - "options" jsonb NULL
+--     - "correct_answer" text NOT NULL
+--     - "order_number" integer NOT NULL
+--   Constraints (2):
+--     - [p] "program_quiz_questions_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "program_quiz_questions_quiz_id_fkey": FOREIGN KEY (program_quiz_id) REFERENCES program_quizzes(id) (validated: true)
+--
+-- Table: "public"."program_quizzes" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (7):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "program_session_id" uuid NOT NULL
+--     - "title" character varying NOT NULL
+--     - "passing_grade" numeric NULL DEFAULT 70.00
+--     - "max_retries" integer NULL DEFAULT 3
+--     - "order_number" integer NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (2):
+--     - [p] "program_quizzes_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "program_quizzes_session_id_fkey": FOREIGN KEY (program_session_id) REFERENCES program_sessions(id) (validated: true)
+--
+-- Table: "public"."program_sessions" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (11):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "program_id" uuid NOT NULL
+--     - "order_number" integer NOT NULL
+--     - "title" character varying NOT NULL
+--     - "description" text NULL
+--     - "format" session_format NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--     - "order_index" integer NULL DEFAULT 0
+--     - "video_url" text NULL
+--     - "preview_video_url" text NULL
+--     - "duration" text NULL
+--   Constraints (3):
+--     - [c] "program_sessions_order_number_check": CHECK (order_number >= 1 AND order_number <= 10) (validated: true)
+--     - [p] "program_sessions_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "program_sessions_program_id_fkey": FOREIGN KEY (program_id) REFERENCES programs(id) (validated: true)
+--
+-- Table: "public"."program_tasks" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (6):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "program_session_id" uuid NOT NULL
+--     - "title" character varying NOT NULL
+--     - "description" text NULL
+--     - "order_number" integer NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (2):
+--     - [p] "program_tasks_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "program_tasks_session_fkey": FOREIGN KEY (program_session_id) REFERENCES program_sessions(id) (validated: true)
+--
+-- Table: "public"."programs" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (5):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "name" character varying NOT NULL
+--     - "description" text NULL
+--     - "is_active" boolean NULL DEFAULT true
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (1):
+--     - [p] "programs_pkey": PRIMARY KEY (id) (validated: true)
+--
+-- Table: "public"."quiz_attempts" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (7):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "quiz_id" uuid NULL
+--     - "user_id" uuid NULL
+--     - "score" numeric NOT NULL
+--     - "is_passed" boolean NOT NULL
+--     - "attempt_number" integer NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (3):
+--     - [p] "quiz_attempts_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "quiz_attempts_quiz_id_fkey": FOREIGN KEY (quiz_id) REFERENCES quizzes(id) (validated: true)
+--     - [f] "quiz_attempts_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."quiz_questions" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (7):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "quiz_id" uuid NULL
+--     - "question_text" text NOT NULL
+--     - "type" character varying NOT NULL
+--     - "options" jsonb NULL
+--     - "correct_answer" text NOT NULL
+--     - "order_number" integer NOT NULL
+--   Constraints (2):
+--     - [p] "quiz_questions_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "quiz_questions_quiz_id_fkey": FOREIGN KEY (quiz_id) REFERENCES quizzes(id) (validated: true)
+--
+-- Table: "public"."quizzes" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (8):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "session_id" uuid NULL
+--     - "title" character varying NOT NULL
+--     - "passing_grade" numeric NULL DEFAULT 70.00
+--     - "max_retries" integer NULL DEFAULT 3
+--     - "order_number" integer NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--     - "deadline" timestamp with time zone NULL
+--   Constraints (2):
+--     - [p] "quizzes_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "quizzes_session_id_fkey": FOREIGN KEY (session_id) REFERENCES sessions(id) (validated: true)
+--
+-- Table: "public"."session_unlocks" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (7):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "mentor_id" uuid NOT NULL
+--     - "student_id" uuid NOT NULL
+--     - "session_id" uuid NULL
+--     - "quiz_id" uuid NULL
+--     - "reason" text NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--   Constraints (5):
+--     - [f] "session_unlocks_mentor_fkey": FOREIGN KEY (mentor_id) REFERENCES users(id) (validated: true)
+--     - [p] "session_unlocks_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "session_unlocks_quiz_fkey": FOREIGN KEY (quiz_id) REFERENCES quizzes(id) (validated: true)
+--     - [f] "session_unlocks_session_fkey": FOREIGN KEY (session_id) REFERENCES sessions(id) (validated: true)
+--     - [f] "session_unlocks_student_fkey": FOREIGN KEY (student_id) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."sessions" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (17):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "batch_id" uuid NULL
+--     - "order_number" integer NOT NULL
+--     - "title" character varying NOT NULL
+--     - "description" text NULL
+--     - "format" session_format NOT NULL
+--     - "scheduled_at" timestamp with time zone NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--     - "session_type" character varying(50) NULL DEFAULT 'offline'::character varying
+--     - "meeting_link" text NULL
+--     - "meeting_link_status" character varying(50) NULL DEFAULT 'pending'::character varying
+--     - "meeting_link_provider" character varying(50) NULL DEFAULT 'admin'::character varying
+--     - "status" text NULL DEFAULT 'not_started'::text
+--     - "start_time" time without time zone NULL
+--     - "end_time" time without time zone NULL
+--     - "started_at" timestamp with time zone NULL
+--     - "ended_at" timestamp with time zone NULL
+--   Constraints (3):
+--     - [f] "sessions_batch_id_fkey": FOREIGN KEY (batch_id) REFERENCES batches(id) (validated: true)
+--     - [c] "sessions_order_number_check": CHECK (order_number >= 1 AND order_number <= 10) (validated: true)
+--     - [p] "sessions_pkey": PRIMARY KEY (id) (validated: true)
+--
+-- Table: "public"."task_submissions" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (9):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "task_id" uuid NOT NULL
+--     - "user_id" uuid NOT NULL
+--     - "file_url" text NOT NULL
+--     - "submitted_at" timestamp with time zone NULL DEFAULT now()
+--     - "submission_type" character varying NOT NULL DEFAULT 'file_upload'::character varying
+--     - "feedback" text NULL
+--     - "feedback_by" uuid NULL
+--     - "feedback_at" timestamp with time zone NULL
+--   Constraints (5):
+--     - [f] "task_submissions_feedback_by_fkey": FOREIGN KEY (feedback_by) REFERENCES users(id) (validated: true)
+--     - [p] "task_submissions_pkey": PRIMARY KEY (id) (validated: true)
+--     - [u] "task_submissions_task_id_user_id_key": UNIQUE (task_id, user_id) (validated: true)
+--     - [f] "ts_task_id_fkey": FOREIGN KEY (task_id) REFERENCES tasks(id) (validated: true)
+--     - [f] "ts_user_id_fkey": FOREIGN KEY (user_id) REFERENCES users(id) (validated: true)
+--
+-- Table: "public"."tasks" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (8):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "session_id" uuid NOT NULL
+--     - "title" character varying NOT NULL
+--     - "description" text NULL
+--     - "deadline" timestamp with time zone NOT NULL
+--     - "order_number" integer NOT NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--     - "is_final_project" boolean NULL DEFAULT false
+--   Constraints (2):
+--     - [p] "tasks_pkey": PRIMARY KEY (id) (validated: true)
+--     - [f] "tasks_session_id_fkey": FOREIGN KEY (session_id) REFERENCES sessions(id) (validated: true)
+--
+-- Table: "public"."users" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (14):
+--     - "id" uuid NOT NULL
+--     - "email" character varying NOT NULL
+--     - "full_name" character varying NOT NULL
+--     - "role" user_role NULL DEFAULT 'siswa'::user_role
+--     - "avatar_url" text NULL
+--     - "created_at" timestamp with time zone NULL DEFAULT now()
+--     - "username" text NULL
+--     - "tagline" text NULL
+--     - "bio" text NULL
+--     - "portfolio_status" boolean NULL DEFAULT true
+--     - "phone" text NULL
+--     - "domicile" text NULL
+--     - "birth_date" date NULL
+--     - "institution" text NULL
+--   Constraints (3):
+--     - [u] "users_email_key": UNIQUE (email) (validated: true)
+--     - [p] "users_pkey": PRIMARY KEY (id) (validated: true)
+--     - [u] "users_username_key": UNIQUE (username) (validated: true)
+--
+-- Table: "public"."video_access" (Kind: r, Owner: "postgres")
+--   Row Level Security: rls=true, force_rls=false
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (10):
+--     - "id" uuid NOT NULL DEFAULT extensions.uuid_generate_v4()
+--     - "user_id" uuid NOT NULL
+--     - "program_id" text NOT NULL
+--     - "tier" character varying NOT NULL
+--     - "order_id" uuid NULL
+--     - "granted_by" uuid NULL
+--     - "granted_at" timestamp with time zone NULL DEFAULT now()
+--     - "is_active" boolean NULL DEFAULT true
+--     - "notes" text NULL
+--     - "expires_at" timestamp with time zone NULL
+--   Constraints (5):
+--     - [f] "va_granter_fkey": FOREIGN KEY (granted_by) REFERENCES users(id) ON DELETE SET NULL (validated: true)
+--     - [f] "va_order_fkey": FOREIGN KEY (order_id) REFERENCES checkout_orders(id) ON DELETE SET NULL (validated: true)
+--     - [f] "va_user_fkey": FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE (validated: true)
+--     - [p] "video_access_pkey": PRIMARY KEY (id) (validated: true)
+--     - [u] "video_access_user_program_key": UNIQUE (user_id, program_id) (validated: true)
+--
+--
+-- ----------------------------------------------------------------------------
+-- 7. VIEWS (1)
+-- ----------------------------------------------------------------------------
+-- View: "public"."marketing_leads_crm" (Kind: v, Owner: "postgres")
+--   Options: none
+--   ACL:     {postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}
+--   Columns (19):
+--     - "id" uuid
+--     - "full_name" text
+--     - "email" text
+--     - "phone" text
+--     - "program_interest" text
+--     - "source" text
+--     - "status" text
+--     - "notes" text
+--     - "converted_user_id" uuid
+--     - "converted_at" timestamp with time zone
+--     - "last_activity" timestamp with time zone
+--     - "created_at" timestamp with time zone
+--     - "updated_at" timestamp with time zone
+--     - "latest_order_id" uuid
+--     - "latest_order_tier" text
+--     - "latest_order_amount" numeric
+--     - "latest_order_status" text
+--     - "order_created_at" timestamp with time zone
+--     - "converted_user_name" character varying
+--   Definition:
+--      SELECT ml.id,
+--         ml.full_name,
+--         ml.email,
+--         ml.phone,
+--         ml.program_interest,
+--         ml.source,
+--         ml.status,
+--         ml.notes,
+--         ml.converted_user_id,
+--         ml.converted_at,
+--         ml.last_activity,
+--         ml.created_at,
+--         ml.updated_at,
+--         ord.latest_order_id,
+--         ord.latest_order_tier,
+--         ord.latest_order_amount,
+--         ord.latest_order_status,
+--         ord.order_created_at,
+--         u.full_name AS converted_user_name
+--        FROM marketing_leads ml
+--          LEFT JOIN users u ON u.id = ml.converted_user_id
+--          LEFT JOIN LATERAL ( SELECT co.id AS latest_order_id,
+--                 co.tier_type AS latest_order_tier,
+--                 co.amount AS latest_order_amount,
+--                 co.status AS latest_order_status,
+--                 co.created_at AS order_created_at
+--                FROM checkout_orders co
+--               WHERE co.lead_id = ml.id OR ml.converted_user_id IS NOT NULL AND co.user_id = ml.converted_user_id
+--               ORDER BY co.created_at DESC
+--              LIMIT 1) ord ON true;
+--
+--
+-- ----------------------------------------------------------------------------
+-- 8. ROUTINES (14)
+-- ----------------------------------------------------------------------------
+-- Routine: public.app_is_admin() (Owner: "postgres")
+--   ACL: {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.app_is_admin()
+--      RETURNS boolean
+--      LANGUAGE sql
+--      STABLE SECURITY DEFINER
+--      SET search_path TO ''
+--     AS $function$
+--       select coalesce((select u.role = 'admin' from public.users u where u.id = auth.uid()), false)
+--     $function$
+--     
+--
+-- Routine: public.app_is_lms_member() (Owner: "postgres")
+--   ACL: {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.app_is_lms_member()
+--      RETURNS boolean
+--      LANGUAGE sql
+--      STABLE SECURITY DEFINER
+--      SET search_path TO 'public'
+--     AS $function$
+--       select app_my_role() in ('admin','mentor','siswa')
+--     $function$
+--     
+--
+-- Routine: public.app_my_role() (Owner: "postgres")
+--   ACL: {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.app_my_role()
+--      RETURNS user_role
+--      LANGUAGE sql
+--      STABLE SECURITY DEFINER
+--      SET search_path TO ''
+--     AS $function$
+--       select u.role from public.users u where u.id = auth.uid()
+--     $function$
+--     
+--
+-- Routine: public.confirm_checkout_order(p_order_id uuid, p_batch_id uuid, p_admin_notes text, p_expires_at timestamp with time zone) (Owner: "postgres")
+--   ACL: {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.confirm_checkout_order(p_order_id uuid, p_batch_id uuid DEFAULT NULL::uuid, p_admin_notes text DEFAULT NULL::text, p_expires_at timestamp with time zone DEFAULT NULL::timestamp with time zone)
+--      RETURNS uuid
+--      LANGUAGE plpgsql
+--      SECURITY DEFINER
+--      SET search_path TO 'public'
+--     AS $function$
+--     DECLARE
+--       v_order public.checkout_orders;
+--       v_lms uuid;
+--       v_enroll uuid := NULL;
+--       v_old_tier text;
+--       v_old_rank int;
+--       v_new_rank int;
+--       v_video_tier text;
+--     BEGIN
+--       -- 1. Validasi akses admin
+--       IF NOT public.app_is_admin() THEN 
+--         RAISE EXCEPTION 'Akses ditolak: hanya admin'; 
+--       END IF;
+--     
+--       -- 2. Ambil data order dan kunci baris untuk transaksi aman (FOR UPDATE)
+--       SELECT * INTO v_order 
+--       FROM public.checkout_orders 
+--       WHERE id = p_order_id 
+--       FOR UPDATE;
+--     
+--       IF NOT FOUND THEN 
+--         RAISE EXCEPTION 'Pesanan tidak ditemukan'; 
+--       END IF;
+--       IF v_order.status <> 'pending' THEN 
+--         RAISE EXCEPTION 'Pesanan sudah diproses'; 
+--       END IF;
+--       IF v_order.user_id IS NULL THEN 
+--         RAISE EXCEPTION 'Pesanan tidak memiliki user'; 
+--       END IF;
+--       IF v_order.payment_proof_url IS NULL THEN 
+--         RAISE EXCEPTION 'Bukti bayar belum diunggah'; 
+--       END IF;
+--     
+--       -- 3. Validasi tier_type pesanan
+--       IF v_order.tier_type IS NULL OR v_order.tier_type NOT IN ('junior', 'expert', 'complete', 'bootcamp') THEN
+--         RAISE EXCEPTION 'Tipe tier tidak valid'; 
+--       END IF;
+--     
+--       -- 4. Penanganan Alur Mentoring / Bootcamp vs Junior (Self Paced)
+--       IF v_order.tier_type IN ('expert', 'complete', 'bootcamp') THEN
+--         -- Wajib menyertakan batch_id untuk paket live mentoring
+--         IF p_batch_id IS NULL THEN
+--           RAISE EXCEPTION 'Batch kelas harus dipilih untuk paket %', v_order.tier_type;
+--         END IF;
+--     
+--         -- Validasi pemetaan program marketing ke LMS
+--         SELECT lms_program_id INTO v_lms 
+--         FROM public.marketing_programs
+--         WHERE id::text = v_order.program_id;
+--     
+--         IF v_lms IS NULL THEN 
+--           RAISE EXCEPTION 'Paket belum dipetakan ke program LMS'; 
+--         END IF;
+--     
+--         IF NOT EXISTS (SELECT 1 FROM public.batches WHERE id = p_batch_id AND program_id = v_lms) THEN
+--           RAISE EXCEPTION 'Batch tidak sesuai dengan program yang dibeli';
+--         END IF;
+--     
+--         -- Update role user menjadi 'siswa' jika sebelumnya belum memiliki role
+--         UPDATE public.users 
+--         SET role = 'siswa'
+--         WHERE id = v_order.user_id AND role IS NULL;
+--     
+--         -- Cek apakah user sudah terdaftar di batch ini sebelumnya
+--         SELECT id, tier INTO v_enroll, v_old_tier 
+--         FROM public.enrollments
+--         WHERE user_id = v_order.user_id AND batch_id = p_batch_id;
+--     
+--         IF v_enroll IS NULL THEN
+--           -- Belum terdaftar: Buat enrollment baru
+--           INSERT INTO public.enrollments (
+--             user_id, batch_id, status, enrollment_source, checkout_order_id, tier
+--           ) VALUES (
+--             v_order.user_id, p_batch_id, 'aktif', 'marketing', p_order_id, v_order.tier_type
+--           )
+--           RETURNING id INTO v_enroll;
+--         ELSE
+--           -- Sudah terdaftar: Cek upgrade tier berdasarkan rank
+--           v_new_rank := CASE v_order.tier_type
+--                           WHEN 'expert' THEN 2
+--                           WHEN 'complete' THEN 3
+--                           WHEN 'bootcamp' THEN 4
+--                           ELSE 1
+--                         END;
+--           v_old_rank := CASE v_old_tier
+--                           WHEN 'expert' THEN 2
+--                           WHEN 'complete' THEN 3
+--                           WHEN 'bootcamp' THEN 4
+--                           ELSE 1
+--                         END;
+--     
+--           IF v_new_rank > v_old_rank THEN
+--             UPDATE public.enrollments
+--             SET tier = v_order.tier_type
+--             WHERE id = v_enroll;
+--     
+--             INSERT INTO public.audit_logs (
+--               user_id, action_type, entity_type, entity_id, old_values, new_values
+--             ) VALUES (
+--               auth.uid(),
+--               'tier_upgrade',
+--               'enrollment',
+--               v_enroll,
+--               jsonb_build_object('tier', v_old_tier),
+--               jsonb_build_object('tier', v_order.tier_type, 'order_id', p_order_id)
+--             );
+--           END IF;
+--         END IF;
+--     
+--         v_video_tier := 'expert';
+--       ELSE
+--         -- Paket Junior (Self Paced): Murni akses video, TIDAK membutuhkan batch atau enrollment LMS
+--         v_enroll := NULL;
+--         v_video_tier := 'junior';
+--       END IF;
+--     
+--       -- 5. Berikan Hak Akses Video di public.video_access (Berlaku untuk SEMUA paket)
+--       INSERT INTO public.video_access (
+--         user_id,
+--         program_id,
+--         tier,
+--         order_id,
+--         granted_by,
+--         granted_at,
+--         is_active,
+--         notes,
+--         expires_at
+--       ) VALUES (
+--         v_order.user_id,
+--         v_order.program_id,
+--         v_video_tier,
+--         p_order_id,
+--         auth.uid(),
+--         now(),
+--         true,
+--         'Akses otomatis saat konfirmasi pesanan (' || v_order.tier_type || ')',
+--         p_expires_at
+--       )
+--       ON CONFLICT (user_id, program_id) DO UPDATE SET
+--         tier = CASE 
+--           WHEN EXCLUDED.tier = 'expert' THEN 'expert' 
+--           ELSE public.video_access.tier 
+--         END,
+--         order_id = EXCLUDED.order_id,
+--         granted_by = EXCLUDED.granted_by,
+--         granted_at = now(),
+--         is_active = true,
+--         expires_at = COALESCE(EXCLUDED.expires_at, public.video_access.expires_at),
+--         notes = EXCLUDED.notes;
+--     
+--       -- 6. Update status order menjadi confirmed dan tandai access_granted = true
+--       UPDATE public.checkout_orders
+--       SET status = 'confirmed',
+--           confirmed_by = auth.uid(),
+--           confirmed_at = now(),
+--           admin_notes = p_admin_notes,
+--           access_granted = true,
+--           access_granted_at = now(),
+--           updated_at = now()
+--       WHERE id = p_order_id;
+--     
+--       -- 7. Update status marketing lead jika ada
+--       IF v_order.lead_id IS NOT NULL THEN
+--         UPDATE public.marketing_leads
+--         SET status = 'converted',
+--             converted_user_id = v_order.user_id,
+--             converted_at = now(),
+--             updated_at = now()
+--         WHERE id = v_order.lead_id;
+--       END IF;
+--     
+--       -- 8. Kirim notifikasi in-app sesuai tier pesanan
+--       IF v_order.tier_type = 'junior' THEN
+--         INSERT INTO public.in_app_notifications (user_id, title, message, action_url)
+--         VALUES (
+--           v_order.user_id,
+--           'Pembayaran Dikonfirmasi!',
+--           'Akses materi video pembelajaran Anda sudah aktif. Selamat belajar!',
+--           '/pembeli/kelas-saya'
+--         );
+--       ELSE
+--         INSERT INTO public.in_app_notifications (user_id, title, message, action_url)
+--         VALUES (
+--           v_order.user_id,
+--           'Pembayaran Dikonfirmasi & Batch Aktif',
+--           'Akun LMS Anda sudah aktif. Silakan masuk ke portal kelas untuk melihat jadwal sesi mentoring.',
+--           '/siswa'
+--         );
+--       END IF;
+--     
+--       -- 9. Catat ke audit_logs
+--       INSERT INTO public.audit_logs (user_id, action_type, entity_type, entity_id, new_values)
+--       VALUES (
+--         auth.uid(),
+--         'confirm',
+--         'checkout_order',
+--         p_order_id,
+--         jsonb_build_object(
+--           'batch_id', p_batch_id,
+--           'enrollment_id', v_enroll,
+--           'tier', v_order.tier_type,
+--           'video_tier', v_video_tier,
+--           'expires_at', p_expires_at
+--         )
+--       );
+--     
+--       RETURN v_enroll;
+--     END $function$
+--     
+--
+-- Routine: public.ensure_marketing_profile() (Owner: "postgres")
+--   ACL: {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.ensure_marketing_profile()
+--      RETURNS text
+--      LANGUAGE plpgsql
+--      SECURITY DEFINER
+--      SET search_path TO 'public'
+--     AS $function$
+--     DECLARE
+--       v_uid uuid := auth.uid();
+--       v_email text;
+--       v_name text;
+--       v_avatar text;
+--       v_role text;
+--     BEGIN
+--       IF v_uid IS NULL THEN
+--         RAISE EXCEPTION 'Not authenticated';
+--       END IF;
+--     
+--       SELECT email,
+--              COALESCE(raw_user_meta_data->>'full_name', raw_user_meta_data->>'name', split_part(email, '@', 1)),
+--              COALESCE(raw_user_meta_data->>'avatar_url', raw_user_meta_data->>'picture')
+--       INTO v_email, v_name, v_avatar
+--       FROM auth.users
+--       WHERE id = v_uid;
+--     
+--       -- Buat profil di public.users jika belum ada (role dibiarkan NULL untuk calon pembeli)
+--       INSERT INTO public.users (id, email, full_name, avatar_url, role)
+--       VALUES (v_uid, v_email, v_name, v_avatar, NULL)
+--       ON CONFLICT (id) DO NOTHING;
+--     
+--       SELECT role::text INTO v_role FROM public.users WHERE id = v_uid;
+--     
+--       -- Lead hanya dicatat untuk calon pembeli (role NULL)
+--       IF v_role IS NULL THEN
+--         INSERT INTO public.marketing_leads (full_name, email, source, status, last_activity)
+--         VALUES (v_name, v_email, 'web_register', 'new', now())
+--         ON CONFLICT (email) DO UPDATE SET last_activity = now();
+--       END IF;
+--     
+--       RETURN COALESCE(v_role, 'guest');
+--     END $function$
+--     
+--
+-- Routine: public.generate_certificate_number(p_program_code character varying, p_batch_number integer) (Owner: "postgres")
+--   ACL: {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.generate_certificate_number(p_program_code character varying, p_batch_number integer)
+--      RETURNS character varying
+--      LANGUAGE plpgsql
+--     AS $function$
+--     DECLARE
+--       v_month_roman varchar;
+--       v_year varchar;
+--       v_sequence int;
+--       v_result varchar;
+--       v_months varchar[] := ARRAY['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+--     BEGIN
+--       v_month_roman := v_months[EXTRACT(MONTH FROM NOW())::int];
+--       v_year := EXTRACT(YEAR FROM NOW())::varchar;
+--     
+--       SELECT COALESCE(MAX(
+--         CAST(SPLIT_PART(certificate_number, '/', 6) AS INT)
+--       ), 0) + 1 INTO v_sequence
+--       FROM public.certificates;
+--     
+--       v_result := 'E17/' || p_program_code || '/BATCH-' ||
+--         LPAD(p_batch_number::varchar, 2, '0') || '/' ||
+--         v_month_roman || '/' || v_year || '/' ||
+--         LPAD(v_sequence::varchar, 4, '0');
+--     
+--       RETURN v_result;
+--     END;
+--     $function$
+--     
+--
+-- Routine: public.get_user_role(user_id uuid) (Owner: "postgres")
+--   ACL: {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.get_user_role(user_id uuid)
+--      RETURNS text
+--      LANGUAGE plpgsql
+--      SECURITY DEFINER
+--     AS $function$
+--     DECLARE
+--       u_role text;
+--     BEGIN
+--       SELECT role::text INTO u_role FROM public.users WHERE id = user_id;
+--       RETURN u_role;
+--     END;
+--     $function$
+--     
+--
+-- Routine: public.guard_users_role() (Owner: "postgres")
+--   ACL: {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.guard_users_role()
+--      RETURNS trigger
+--      LANGUAGE plpgsql
+--      SECURITY DEFINER
+--      SET search_path TO 'public'
+--     AS $function$
+--     declare
+--       caller_is_admin boolean;
+--     begin
+--       -- SQL Editor / service_role: auth.uid() null -> diizinkan
+--       if auth.uid() is null then
+--         return new;
+--       end if;
+--     
+--       select exists (
+--         select 1 from public.users where id = auth.uid() and role = 'admin'
+--       ) into caller_is_admin;
+--     
+--       if caller_is_admin then
+--         return new;
+--       end if;
+--     
+--       if tg_op = 'INSERT' then
+--         new.role := 'siswa';
+--       elsif tg_op = 'UPDATE' then
+--         if new.role is distinct from old.role then
+--           raise exception 'Perubahan role hanya boleh dilakukan admin';
+--         end if;
+--       end if;
+--       return new;
+--     end;
+--     $function$
+--     
+--
+-- Routine: public.handle_marketing_signup() (Owner: "postgres")
+--   ACL: {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.handle_marketing_signup()
+--      RETURNS trigger
+--      LANGUAGE plpgsql
+--      SECURITY DEFINER
+--      SET search_path TO 'public'
+--     AS $function$
+--     begin
+--       if new.raw_user_meta_data->>'signup_source' = 'marketing' then
+--         insert into users (id, email, full_name, role)
+--         values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name',''), null)
+--         on conflict (id) do nothing;
+--     
+--         insert into marketing_leads (full_name, email, source, status)
+--         values (coalesce(new.raw_user_meta_data->>'full_name',''), new.email, 'register', 'new')
+--         on conflict (email) do update set last_activity = now();
+--       end if;
+--       return new;
+--     end $function$
+--     
+--
+-- Routine: public.handle_new_user() (Owner: "postgres")
+--   ACL: {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.handle_new_user()
+--      RETURNS trigger
+--      LANGUAGE plpgsql
+--      SECURITY DEFINER
+--     AS $function$
+--     BEGIN
+--       INSERT INTO public.users (id, email, full_name, role)
+--       VALUES (
+--         NEW.id,
+--         NEW.email,
+--         COALESCE(NEW.raw_user_meta_data->>'full_name', split_part(NEW.email, '@', 1)),
+--         COALESCE((NEW.raw_user_meta_data->>'role')::public.user_role, 'siswa'::public.user_role)
+--       );
+--       RETURN NEW;
+--     END;
+--     $function$
+--     
+--
+-- Routine: public.sync_curriculum_lms_and_marketing(p_marketing_program_id uuid, p_direction text) (Owner: "postgres")
+--   ACL: {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.sync_curriculum_lms_and_marketing(p_marketing_program_id uuid, p_direction text DEFAULT 'pull_from_lms'::text)
+--      RETURNS jsonb
+--      LANGUAGE plpgsql
+--      SECURITY DEFINER
+--     AS $function$
+--     DECLARE
+--       v_lms_id uuid;
+--       v_count integer := 0;
+--       r_sess RECORD;
+--       r_curr RECORD;
+--     BEGIN
+--       SELECT lms_program_id INTO v_lms_id
+--       FROM public.marketing_programs
+--       WHERE id = p_marketing_program_id;
+--     
+--       IF v_lms_id IS NULL THEN
+--         RETURN jsonb_build_object('success', false, 'error', 'Program marketing belum dipetakan ke program LMS (lms_program_id kosong)');
+--       END IF;
+--     
+--       IF p_direction = 'pull_from_lms' THEN
+--         FOR r_sess IN
+--           SELECT id, title, description, order_number, video_url, preview_video_url, duration
+--           FROM public.program_sessions
+--           WHERE program_id = v_lms_id
+--           ORDER BY order_number ASC
+--         LOOP
+--           IF EXISTS (SELECT 1 FROM public.marketing_program_curriculum WHERE program_id = p_marketing_program_id AND (program_session_id = r_sess.id OR sort_order = r_sess.order_number)) THEN
+--             UPDATE public.marketing_program_curriculum
+--             SET
+--               program_session_id = r_sess.id,
+--               title = r_sess.title,
+--               description = COALESCE(r_sess.description, description),
+--               duration = COALESCE(r_sess.duration, duration),
+--               video_url = COALESCE(r_sess.video_url, video_url),
+--               preview_video_url = COALESCE(r_sess.preview_video_url, preview_video_url),
+--               sort_order = r_sess.order_number,
+--               updated_at = now()
+--             WHERE program_id = p_marketing_program_id
+--               AND (program_session_id = r_sess.id OR sort_order = r_sess.order_number);
+--           ELSE
+--             INSERT INTO public.marketing_program_curriculum (
+--               program_id,
+--               program_session_id,
+--               title,
+--               description,
+--               duration,
+--               video_url,
+--               preview_video_url,
+--               sort_order,
+--               access_tiers
+--             ) VALUES (
+--               p_marketing_program_id,
+--               r_sess.id,
+--               r_sess.title,
+--               r_sess.description,
+--               COALESCE(r_sess.duration, '15:00'),
+--               r_sess.video_url,
+--               r_sess.preview_video_url,
+--               r_sess.order_number,
+--               ARRAY['junior', 'expert', 'bootcamp']::text[]
+--             );
+--           END IF;
+--           v_count := v_count + 1;
+--         END LOOP;
+--       ELSIF p_direction = 'push_to_lms' THEN
+--         FOR r_curr IN
+--           SELECT id, title, description, sort_order, video_url, preview_video_url, duration, program_session_id
+--           FROM public.marketing_program_curriculum
+--           WHERE program_id = p_marketing_program_id
+--           ORDER BY sort_order ASC
+--         LOOP
+--           IF r_curr.program_session_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.program_sessions WHERE id = r_curr.program_session_id) THEN
+--             UPDATE public.program_sessions
+--             SET
+--               title = r_curr.title,
+--               description = COALESCE(r_curr.description, description),
+--               duration = COALESCE(r_curr.duration, duration),
+--               video_url = COALESCE(r_curr.video_url, video_url),
+--               preview_video_url = COALESCE(r_curr.preview_video_url, preview_video_url),
+--               order_number = r_curr.sort_order
+--             WHERE id = r_curr.program_session_id;
+--           ELSIF EXISTS (SELECT 1 FROM public.program_sessions WHERE program_id = v_lms_id AND order_number = r_curr.sort_order) THEN
+--             UPDATE public.program_sessions
+--             SET
+--               title = r_curr.title,
+--               description = COALESCE(r_curr.description, description),
+--               duration = COALESCE(r_curr.duration, duration),
+--               video_url = COALESCE(r_curr.video_url, video_url),
+--               preview_video_url = COALESCE(r_curr.preview_video_url, preview_video_url)
+--             WHERE program_id = v_lms_id AND order_number = r_curr.sort_order;
+--     
+--             UPDATE public.marketing_program_curriculum
+--             SET program_session_id = (SELECT id FROM public.program_sessions WHERE program_id = v_lms_id AND order_number = r_curr.sort_order LIMIT 1)
+--             WHERE id = r_curr.id;
+--           ELSE
+--             INSERT INTO public.program_sessions (
+--               program_id,
+--               order_number,
+--               title,
+--               description,
+--               format,
+--               video_url,
+--               preview_video_url,
+--               duration
+--             ) VALUES (
+--               v_lms_id,
+--               r_curr.sort_order,
+--               r_curr.title,
+--               r_curr.description,
+--               'online',
+--               r_curr.video_url,
+--               r_curr.preview_video_url,
+--               r_curr.duration
+--             ) RETURNING id INTO r_sess.id;
+--     
+--             UPDATE public.marketing_program_curriculum
+--             SET program_session_id = r_sess.id
+--             WHERE id = r_curr.id;
+--           END IF;
+--           v_count := v_count + 1;
+--         END LOOP;
+--       END IF;
+--     
+--       UPDATE public.marketing_programs
+--       SET
+--         sessions_count = (SELECT COUNT(*) FROM public.marketing_program_curriculum WHERE program_id = p_marketing_program_id),
+--         updated_at = now()
+--       WHERE id = p_marketing_program_id;
+--     
+--       RETURN jsonb_build_object('success', true, 'direction', p_direction, 'synced_count', v_count);
+--     END;
+--     $function$
+--     
+--
+-- Routine: public.sync_program_session_to_marketing() (Owner: "postgres")
+--   ACL: {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.sync_program_session_to_marketing()
+--      RETURNS trigger
+--      LANGUAGE plpgsql
+--      SECURITY DEFINER
+--     AS $function$
+--     BEGIN
+--       UPDATE public.marketing_program_curriculum
+--       SET
+--         title = NEW.title,
+--         description = COALESCE(NEW.description, description),
+--         duration = COALESCE(NEW.duration, duration),
+--         video_url = COALESCE(NEW.video_url, video_url),
+--         preview_video_url = COALESCE(NEW.preview_video_url, preview_video_url),
+--         sort_order = NEW.order_number,
+--         updated_at = now()
+--       WHERE program_session_id = NEW.id;
+--     
+--       RETURN NEW;
+--     END;
+--     $function$
+--     
+--
+-- Routine: public.update_marketing_leads_updated_at() (Owner: "postgres")
+--   ACL: {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.update_marketing_leads_updated_at()
+--      RETURNS trigger
+--      LANGUAGE plpgsql
+--     AS $function$
+--     BEGIN
+--       NEW.updated_at = now();
+--       RETURN NEW;
+--     END;
+--     $function$
+--     
+--
+-- Routine: public.update_updated_at_column() (Owner: "postgres")
+--   ACL: {=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   Definition:
+--     CREATE OR REPLACE FUNCTION public.update_updated_at_column()
+--      RETURNS trigger
+--      LANGUAGE plpgsql
+--     AS $function$
+--     BEGIN
+--       NEW.updated_at = now();
+--       RETURN NEW;
+--     END;
+--     $function$
+--     
+--
+--
+-- ----------------------------------------------------------------------------
+-- 9. INDEXES (92)
+-- ----------------------------------------------------------------------------
+-- Index: "attendance_tokens_pkey" ON "public"."attendance_tokens"
+--   Definition: CREATE UNIQUE INDEX attendance_tokens_pkey ON public.attendance_tokens USING btree (id)
+--
+-- Index: "attendance_tokens_token_key" ON "public"."attendance_tokens"
+--   Definition: CREATE UNIQUE INDEX attendance_tokens_token_key ON public.attendance_tokens USING btree (token)
+--
+-- Index: "idx_attendance_tokens_expires" ON "public"."attendance_tokens"
+--   Definition: CREATE INDEX idx_attendance_tokens_expires ON public.attendance_tokens USING btree (expires_at)
+--
+-- Index: "idx_attendance_tokens_token" ON "public"."attendance_tokens"
+--   Definition: CREATE INDEX idx_attendance_tokens_token ON public.attendance_tokens USING btree (token)
+--
+-- Index: "attendances_pkey" ON "public"."attendances"
+--   Definition: CREATE UNIQUE INDEX attendances_pkey ON public.attendances USING btree (id)
+--
+-- Index: "attendances_session_user_unique" ON "public"."attendances"
+--   Definition: CREATE UNIQUE INDEX attendances_session_user_unique ON public.attendances USING btree (session_id, user_id)
+--
+-- Index: "idx_attendances_session_user" ON "public"."attendances"
+--   Definition: CREATE INDEX idx_attendances_session_user ON public.attendances USING btree (session_id, user_id)
+--
+-- Index: "audit_logs_pkey" ON "public"."audit_logs"
+--   Definition: CREATE UNIQUE INDEX audit_logs_pkey ON public.audit_logs USING btree (id)
+--
+-- Index: "idx_audit_logs_entity" ON "public"."audit_logs"
+--   Definition: CREATE INDEX idx_audit_logs_entity ON public.audit_logs USING btree (entity_type, entity_id)
+--
+-- Index: "batch_mentors_pkey" ON "public"."batch_mentors"
+--   Definition: CREATE UNIQUE INDEX batch_mentors_pkey ON public.batch_mentors USING btree (batch_id, mentor_id)
+--
+-- Index: "idx_batch_mentors_mentor" ON "public"."batch_mentors"
+--   Definition: CREATE INDEX idx_batch_mentors_mentor ON public.batch_mentors USING btree (mentor_id)
+--
+-- Index: "batch_weight_requests_pkey" ON "public"."batch_weight_requests"
+--   Definition: CREATE UNIQUE INDEX batch_weight_requests_pkey ON public.batch_weight_requests USING btree (id)
+--
+-- Index: "batches_pkey" ON "public"."batches"
+--   Definition: CREATE UNIQUE INDEX batches_pkey ON public.batches USING btree (id)
+--
+-- Index: "broadcasts_pkey" ON "public"."broadcasts"
+--   Definition: CREATE UNIQUE INDEX broadcasts_pkey ON public.broadcasts USING btree (id)
+--
+-- Index: "bulk_import_jobs_pkey" ON "public"."bulk_import_jobs"
+--   Definition: CREATE UNIQUE INDEX bulk_import_jobs_pkey ON public.bulk_import_jobs USING btree (id)
+--
+-- Index: "certificates_certificate_number_key" ON "public"."certificates"
+--   Definition: CREATE UNIQUE INDEX certificates_certificate_number_key ON public.certificates USING btree (certificate_number)
+--
+-- Index: "certificates_enrollment_id_key" ON "public"."certificates"
+--   Definition: CREATE UNIQUE INDEX certificates_enrollment_id_key ON public.certificates USING btree (enrollment_id)
+--
+-- Index: "certificates_pkey" ON "public"."certificates"
+--   Definition: CREATE UNIQUE INDEX certificates_pkey ON public.certificates USING btree (id)
+--
+-- Index: "certificates_verification_code_key" ON "public"."certificates"
+--   Definition: CREATE UNIQUE INDEX certificates_verification_code_key ON public.certificates USING btree (verification_code)
+--
+-- Index: "idx_certificates_number" ON "public"."certificates"
+--   Definition: CREATE INDEX idx_certificates_number ON public.certificates USING btree (certificate_number)
+--
+-- Index: "idx_certificates_verification" ON "public"."certificates"
+--   Definition: CREATE INDEX idx_certificates_verification ON public.certificates USING btree (verification_code)
+--
+-- Index: "chat_participants_pkey" ON "public"."chat_participants"
+--   Definition: CREATE UNIQUE INDEX chat_participants_pkey ON public.chat_participants USING btree (room_id, user_id)
+--
+-- Index: "chat_rooms_pkey" ON "public"."chat_rooms"
+--   Definition: CREATE UNIQUE INDEX chat_rooms_pkey ON public.chat_rooms USING btree (id)
+--
+-- Index: "checkout_orders_pkey" ON "public"."checkout_orders"
+--   Definition: CREATE UNIQUE INDEX checkout_orders_pkey ON public.checkout_orders USING btree (id)
+--
+-- Index: "enrollments_pkey" ON "public"."enrollments"
+--   Definition: CREATE UNIQUE INDEX enrollments_pkey ON public.enrollments USING btree (id)
+--
+-- Index: "enrollments_user_batch_unique" ON "public"."enrollments"
+--   Definition: CREATE UNIQUE INDEX enrollments_user_batch_unique ON public.enrollments USING btree (user_id, batch_id)
+--
+-- Index: "idx_enrollments_batch" ON "public"."enrollments"
+--   Definition: CREATE INDEX idx_enrollments_batch ON public.enrollments USING btree (batch_id)
+--
+-- Index: "idx_enrollments_source" ON "public"."enrollments"
+--   Definition: CREATE INDEX idx_enrollments_source ON public.enrollments USING btree (enrollment_source)
+--
+-- Index: "idx_enrollments_user_batch" ON "public"."enrollments"
+--   Definition: CREATE INDEX idx_enrollments_user_batch ON public.enrollments USING btree (user_id, batch_id)
+--
+-- Index: "global_settings_pkey" ON "public"."global_settings"
+--   Definition: CREATE UNIQUE INDEX global_settings_pkey ON public.global_settings USING btree (id)
+--
+-- Index: "helpdesk_messages_pkey" ON "public"."helpdesk_messages"
+--   Definition: CREATE UNIQUE INDEX helpdesk_messages_pkey ON public.helpdesk_messages USING btree (id)
+--
+-- Index: "helpdesk_tickets_pkey" ON "public"."helpdesk_tickets"
+--   Definition: CREATE UNIQUE INDEX helpdesk_tickets_pkey ON public.helpdesk_tickets USING btree (id)
+--
+-- Index: "idx_notifications_user" ON "public"."in_app_notifications"
+--   Definition: CREATE INDEX idx_notifications_user ON public.in_app_notifications USING btree (user_id, is_read)
+--
+-- Index: "in_app_notifications_pkey" ON "public"."in_app_notifications"
+--   Definition: CREATE UNIQUE INDEX in_app_notifications_pkey ON public.in_app_notifications USING btree (id)
+--
+-- Index: "idx_manual_grades_enrollment" ON "public"."manual_grades"
+--   Definition: CREATE INDEX idx_manual_grades_enrollment ON public.manual_grades USING btree (enrollment_id)
+--
+-- Index: "manual_grades_pkey" ON "public"."manual_grades"
+--   Definition: CREATE UNIQUE INDEX manual_grades_pkey ON public.manual_grades USING btree (id)
+--
+-- Index: "marketing_content_pkey" ON "public"."marketing_content"
+--   Definition: CREATE UNIQUE INDEX marketing_content_pkey ON public.marketing_content USING btree (id)
+--
+-- Index: "marketing_content_section_key_key" ON "public"."marketing_content"
+--   Definition: CREATE UNIQUE INDEX marketing_content_section_key_key ON public.marketing_content USING btree (section_key)
+--
+-- Index: "idx_marketing_leads_email" ON "public"."marketing_leads"
+--   Definition: CREATE INDEX idx_marketing_leads_email ON public.marketing_leads USING btree (email)
+--
+-- Index: "idx_marketing_leads_program" ON "public"."marketing_leads"
+--   Definition: CREATE INDEX idx_marketing_leads_program ON public.marketing_leads USING btree (program_interest)
+--
+-- Index: "idx_marketing_leads_source" ON "public"."marketing_leads"
+--   Definition: CREATE INDEX idx_marketing_leads_source ON public.marketing_leads USING btree (source)
+--
+-- Index: "idx_marketing_leads_status" ON "public"."marketing_leads"
+--   Definition: CREATE INDEX idx_marketing_leads_status ON public.marketing_leads USING btree (status)
+--
+-- Index: "marketing_leads_email_key" ON "public"."marketing_leads"
+--   Definition: CREATE UNIQUE INDEX marketing_leads_email_key ON public.marketing_leads USING btree (email)
+--
+-- Index: "marketing_leads_pkey" ON "public"."marketing_leads"
+--   Definition: CREATE UNIQUE INDEX marketing_leads_pkey ON public.marketing_leads USING btree (id)
+--
+-- Index: "marketing_page_views_pkey" ON "public"."marketing_page_views"
+--   Definition: CREATE UNIQUE INDEX marketing_page_views_pkey ON public.marketing_page_views USING btree (id)
+--
+-- Index: "idx_marketing_curriculum_prog_sess_id" ON "public"."marketing_program_curriculum"
+--   Definition: CREATE INDEX idx_marketing_curriculum_prog_sess_id ON public.marketing_program_curriculum USING btree (program_session_id)
+--
+-- Index: "idx_marketing_curriculum_program" ON "public"."marketing_program_curriculum"
+--   Definition: CREATE INDEX idx_marketing_curriculum_program ON public.marketing_program_curriculum USING btree (program_id)
+--
+-- Index: "marketing_program_curriculum_pkey" ON "public"."marketing_program_curriculum"
+--   Definition: CREATE UNIQUE INDEX marketing_program_curriculum_pkey ON public.marketing_program_curriculum USING btree (id)
+--
+-- Index: "idx_marketing_program_tiers_program" ON "public"."marketing_program_tiers"
+--   Definition: CREATE INDEX idx_marketing_program_tiers_program ON public.marketing_program_tiers USING btree (program_id)
+--
+-- Index: "marketing_program_tiers_pkey" ON "public"."marketing_program_tiers"
+--   Definition: CREATE UNIQUE INDEX marketing_program_tiers_pkey ON public.marketing_program_tiers USING btree (id)
+--
+-- Index: "marketing_program_tiers_program_id_tier_type_key" ON "public"."marketing_program_tiers"
+--   Definition: CREATE UNIQUE INDEX marketing_program_tiers_program_id_tier_type_key ON public.marketing_program_tiers USING btree (program_id, tier_type)
+--
+-- Index: "idx_marketing_programs_slug" ON "public"."marketing_programs"
+--   Definition: CREATE INDEX idx_marketing_programs_slug ON public.marketing_programs USING btree (slug)
+--
+-- Index: "marketing_programs_pkey" ON "public"."marketing_programs"
+--   Definition: CREATE UNIQUE INDEX marketing_programs_pkey ON public.marketing_programs USING btree (id)
+--
+-- Index: "marketing_programs_slug_key" ON "public"."marketing_programs"
+--   Definition: CREATE UNIQUE INDEX marketing_programs_slug_key ON public.marketing_programs USING btree (slug)
+--
+-- Index: "only_one_flagship" ON "public"."marketing_programs"
+--   Definition: CREATE UNIQUE INDEX only_one_flagship ON public.marketing_programs USING btree (is_flagship) WHERE (is_flagship = true)
+--
+-- Index: "idx_material_progress_user" ON "public"."material_progress"
+--   Definition: CREATE INDEX idx_material_progress_user ON public.material_progress USING btree (user_id, material_id)
+--
+-- Index: "material_progress_pkey" ON "public"."material_progress"
+--   Definition: CREATE UNIQUE INDEX material_progress_pkey ON public.material_progress USING btree (id)
+--
+-- Index: "material_progress_user_material_unique" ON "public"."material_progress"
+--   Definition: CREATE UNIQUE INDEX material_progress_user_material_unique ON public.material_progress USING btree (user_id, material_id)
+--
+-- Index: "idx_materials_session" ON "public"."materials"
+--   Definition: CREATE INDEX idx_materials_session ON public.materials USING btree (session_id)
+--
+-- Index: "materials_pkey" ON "public"."materials"
+--   Definition: CREATE UNIQUE INDEX materials_pkey ON public.materials USING btree (id)
+--
+-- Index: "messages_pkey" ON "public"."messages"
+--   Definition: CREATE UNIQUE INDEX messages_pkey ON public.messages USING btree (id)
+--
+-- Index: "payment_accounts_pkey" ON "public"."payment_accounts"
+--   Definition: CREATE UNIQUE INDEX payment_accounts_pkey ON public.payment_accounts USING btree (id)
+--
+-- Index: "portfolio_projects_pkey" ON "public"."portfolio_projects"
+--   Definition: CREATE UNIQUE INDEX portfolio_projects_pkey ON public.portfolio_projects USING btree (id)
+--
+-- Index: "idx_portfolios_slug" ON "public"."portfolios"
+--   Definition: CREATE INDEX idx_portfolios_slug ON public.portfolios USING btree (portfolio_slug)
+--
+-- Index: "portfolios_pkey" ON "public"."portfolios"
+--   Definition: CREATE UNIQUE INDEX portfolios_pkey ON public.portfolios USING btree (id)
+--
+-- Index: "portfolios_portfolio_slug_key" ON "public"."portfolios"
+--   Definition: CREATE UNIQUE INDEX portfolios_portfolio_slug_key ON public.portfolios USING btree (portfolio_slug)
+--
+-- Index: "portfolios_user_id_key" ON "public"."portfolios"
+--   Definition: CREATE UNIQUE INDEX portfolios_user_id_key ON public.portfolios USING btree (user_id)
+--
+-- Index: "program_materials_pkey" ON "public"."program_materials"
+--   Definition: CREATE UNIQUE INDEX program_materials_pkey ON public.program_materials USING btree (id)
+--
+-- Index: "program_quiz_questions_pkey" ON "public"."program_quiz_questions"
+--   Definition: CREATE UNIQUE INDEX program_quiz_questions_pkey ON public.program_quiz_questions USING btree (id)
+--
+-- Index: "program_quizzes_pkey" ON "public"."program_quizzes"
+--   Definition: CREATE UNIQUE INDEX program_quizzes_pkey ON public.program_quizzes USING btree (id)
+--
+-- Index: "program_sessions_pkey" ON "public"."program_sessions"
+--   Definition: CREATE UNIQUE INDEX program_sessions_pkey ON public.program_sessions USING btree (id)
+--
+-- Index: "program_tasks_pkey" ON "public"."program_tasks"
+--   Definition: CREATE UNIQUE INDEX program_tasks_pkey ON public.program_tasks USING btree (id)
+--
+-- Index: "programs_pkey" ON "public"."programs"
+--   Definition: CREATE UNIQUE INDEX programs_pkey ON public.programs USING btree (id)
+--
+-- Index: "idx_quiz_attempts_quiz_user" ON "public"."quiz_attempts"
+--   Definition: CREATE INDEX idx_quiz_attempts_quiz_user ON public.quiz_attempts USING btree (quiz_id, user_id)
+--
+-- Index: "quiz_attempts_pkey" ON "public"."quiz_attempts"
+--   Definition: CREATE UNIQUE INDEX quiz_attempts_pkey ON public.quiz_attempts USING btree (id)
+--
+-- Index: "idx_quiz_questions_quiz" ON "public"."quiz_questions"
+--   Definition: CREATE INDEX idx_quiz_questions_quiz ON public.quiz_questions USING btree (quiz_id)
+--
+-- Index: "quiz_questions_pkey" ON "public"."quiz_questions"
+--   Definition: CREATE UNIQUE INDEX quiz_questions_pkey ON public.quiz_questions USING btree (id)
+--
+-- Index: "idx_quizzes_session" ON "public"."quizzes"
+--   Definition: CREATE INDEX idx_quizzes_session ON public.quizzes USING btree (session_id)
+--
+-- Index: "quizzes_pkey" ON "public"."quizzes"
+--   Definition: CREATE UNIQUE INDEX quizzes_pkey ON public.quizzes USING btree (id)
+--
+-- Index: "session_unlocks_pkey" ON "public"."session_unlocks"
+--   Definition: CREATE UNIQUE INDEX session_unlocks_pkey ON public.session_unlocks USING btree (id)
+--
+-- Index: "idx_sessions_batch" ON "public"."sessions"
+--   Definition: CREATE INDEX idx_sessions_batch ON public.sessions USING btree (batch_id)
+--
+-- Index: "sessions_pkey" ON "public"."sessions"
+--   Definition: CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)
+--
+-- Index: "idx_task_submissions_task_user" ON "public"."task_submissions"
+--   Definition: CREATE INDEX idx_task_submissions_task_user ON public.task_submissions USING btree (task_id, user_id)
+--
+-- Index: "task_submissions_pkey" ON "public"."task_submissions"
+--   Definition: CREATE UNIQUE INDEX task_submissions_pkey ON public.task_submissions USING btree (id)
+--
+-- Index: "task_submissions_task_id_user_id_key" ON "public"."task_submissions"
+--   Definition: CREATE UNIQUE INDEX task_submissions_task_id_user_id_key ON public.task_submissions USING btree (task_id, user_id)
+--
+-- Index: "idx_tasks_session" ON "public"."tasks"
+--   Definition: CREATE INDEX idx_tasks_session ON public.tasks USING btree (session_id)
+--
+-- Index: "tasks_pkey" ON "public"."tasks"
+--   Definition: CREATE UNIQUE INDEX tasks_pkey ON public.tasks USING btree (id)
+--
+-- Index: "users_email_key" ON "public"."users"
+--   Definition: CREATE UNIQUE INDEX users_email_key ON public.users USING btree (email)
+--
+-- Index: "users_pkey" ON "public"."users"
+--   Definition: CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
+--
+-- Index: "users_username_key" ON "public"."users"
+--   Definition: CREATE UNIQUE INDEX users_username_key ON public.users USING btree (username)
+--
+-- Index: "video_access_pkey" ON "public"."video_access"
+--   Definition: CREATE UNIQUE INDEX video_access_pkey ON public.video_access USING btree (id)
+--
+-- Index: "video_access_user_program_key" ON "public"."video_access"
+--   Definition: CREATE UNIQUE INDEX video_access_user_program_key ON public.video_access USING btree (user_id, program_id)
+--
+--
+-- ----------------------------------------------------------------------------
+-- 10. TRIGGERS (5)
+-- ----------------------------------------------------------------------------
+-- Trigger: "update_checkout_orders_updated_at" ON "public"."checkout_orders" (Enabled flag: O)
+--   Definition: CREATE TRIGGER update_checkout_orders_updated_at BEFORE UPDATE ON checkout_orders FOR EACH ROW EXECUTE FUNCTION update_updated_at_column()
+--
+-- Trigger: "update_marketing_content_updated_at" ON "public"."marketing_content" (Enabled flag: O)
+--   Definition: CREATE TRIGGER update_marketing_content_updated_at BEFORE UPDATE ON marketing_content FOR EACH ROW EXECUTE FUNCTION update_updated_at_column()
+--
+-- Trigger: "trg_marketing_leads_updated_at" ON "public"."marketing_leads" (Enabled flag: O)
+--   Definition: CREATE TRIGGER trg_marketing_leads_updated_at BEFORE UPDATE ON marketing_leads FOR EACH ROW EXECUTE FUNCTION update_marketing_leads_updated_at()
+--
+-- Trigger: "trg_sync_program_session_to_marketing" ON "public"."program_sessions" (Enabled flag: O)
+--   Definition: CREATE TRIGGER trg_sync_program_session_to_marketing AFTER UPDATE OF title, description, order_number, video_url, preview_video_url, duration ON program_sessions FOR EACH ROW EXECUTE FUNCTION sync_program_session_to_marketing()
+--
+-- Trigger: "guard_users_role_trg" ON "public"."users" (Enabled flag: O)
+--   Definition: CREATE TRIGGER guard_users_role_trg BEFORE INSERT OR UPDATE ON users FOR EACH ROW EXECUTE FUNCTION guard_users_role()
+--
+--
+-- ----------------------------------------------------------------------------
+-- 11. POLICIES (183)
+-- ----------------------------------------------------------------------------
+-- Policy: "Allow delete for authenticated users" ON "public"."attendance_tokens"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."attendance_tokens"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."attendance_tokens"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."attendance_tokens"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."attendances"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."attendances"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."attendances"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."attendances"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."audit_logs"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."audit_logs"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."audit_logs"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."audit_logs"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."batch_mentors"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."batch_mentors"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."batch_mentors"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."batch_mentors"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."batch_weight_requests"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."batch_weight_requests"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."batch_weight_requests"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."batch_weight_requests"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."batches"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."batches"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."batches"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."batches"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Admins can insert broadcasts" ON "public"."broadcasts"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      PUBLIC
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--
+-- Policy: "Admins can view broadcasts" ON "public"."broadcasts"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."bulk_import_jobs"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."bulk_import_jobs"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."bulk_import_jobs"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."bulk_import_jobs"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."certificates"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."certificates"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."certificates"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."certificates"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Users can add themselves to rooms (via server)" ON "public"."chat_participants"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      PUBLIC
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (auth.uid() IS NOT NULL)
+--
+-- Policy: "Users can update their own last_read_at" ON "public"."chat_participants"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      PUBLIC
+--   USING:
+--     (user_id = auth.uid())
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Users can view all participants" ON "public"."chat_participants"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     true
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Users can create rooms" ON "public"."chat_rooms"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      PUBLIC
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (auth.uid() IS NOT NULL)
+--
+-- Policy: "Users can view rooms they are in" ON "public"."chat_rooms"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM chat_participants
+--       WHERE ((chat_participants.room_id = chat_rooms.id) AND (chat_participants.user_id = auth.uid()))))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "orders_admin_all" ON "public"."checkout_orders"
+--   Permissive: true
+--   Command:    ALL
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "orders_user_insert" ON "public"."checkout_orders"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      PUBLIC
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     ((user_id = auth.uid()) AND (status = 'pending'::text) AND (confirmed_by IS NULL))
+--
+-- Policy: "orders_user_read_own" ON "public"."checkout_orders"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     (user_id = auth.uid())
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "orders_user_update_pending" ON "public"."checkout_orders"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      PUBLIC
+--   USING:
+--     ((user_id = auth.uid()) AND (status = 'pending'::text))
+--   WITH CHECK:
+--     ((user_id = auth.uid()) AND (status = 'pending'::text) AND (confirmed_by IS NULL))
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."enrollments"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."enrollments"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."enrollments"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."enrollments"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Admins can update global settings" ON "public"."global_settings"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Authenticated users can read global settings" ON "public"."global_settings"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     (auth.role() = 'authenticated'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Admins have full access to messages" ON "public"."helpdesk_messages"
+--   Permissive: true
+--   Command:    ALL
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Users can create messages for their tickets" ON "public"."helpdesk_messages"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      PUBLIC
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (EXISTS ( SELECT 1
+--        FROM helpdesk_tickets
+--       WHERE ((helpdesk_tickets.id = helpdesk_messages.ticket_id) AND (helpdesk_tickets.user_id = auth.uid()))))
+--
+-- Policy: "Users can view messages for their tickets" ON "public"."helpdesk_messages"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM helpdesk_tickets
+--       WHERE ((helpdesk_tickets.id = helpdesk_messages.ticket_id) AND (helpdesk_tickets.user_id = auth.uid()))))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Admins have full access to tickets" ON "public"."helpdesk_tickets"
+--   Permissive: true
+--   Command:    ALL
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Users can create tickets" ON "public"."helpdesk_tickets"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      PUBLIC
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (auth.uid() = user_id)
+--
+-- Policy: "Users can update their own tickets" ON "public"."helpdesk_tickets"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      PUBLIC
+--   USING:
+--     (auth.uid() = user_id)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Users can view their own tickets" ON "public"."helpdesk_tickets"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     (auth.uid() = user_id)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."in_app_notifications"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."in_app_notifications"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."in_app_notifications"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."in_app_notifications"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."manual_grades"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."manual_grades"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."manual_grades"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."manual_grades"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "marketing_content_admin_write" ON "public"."marketing_content"
+--   Permissive: true
+--   Command:    ALL
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "marketing_content_public_read" ON "public"."marketing_content"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     true
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "admin_full_access_marketing_leads" ON "public"."marketing_leads"
+--   Permissive: true
+--   Command:    ALL
+--   Roles:      authenticated
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--   WITH CHECK:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--
+-- Policy: "public_insert_marketing_leads" ON "public"."marketing_leads"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      anon, authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     true
+--
+-- Policy: "Allow admin to select page views" ON "public"."marketing_page_views"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     true
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow anon insert page views" ON "public"."marketing_page_views"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      PUBLIC
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     true
+--
+-- Policy: "admin_kelola_marketing_curriculum" ON "public"."marketing_program_curriculum"
+--   Permissive: true
+--   Command:    ALL
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--   WITH CHECK:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--
+-- Policy: "publik_baca_marketing_curriculum" ON "public"."marketing_program_curriculum"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     true
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "admin_kelola_marketing_tiers" ON "public"."marketing_program_tiers"
+--   Permissive: true
+--   Command:    ALL
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--   WITH CHECK:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--
+-- Policy: "publik_baca_marketing_tiers" ON "public"."marketing_program_tiers"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     true
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "admin_kelola_marketing_programs" ON "public"."marketing_programs"
+--   Permissive: true
+--   Command:    ALL
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--   WITH CHECK:
+--     (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))
+--
+-- Policy: "publik_baca_marketing_programs" ON "public"."marketing_programs"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     true
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."material_progress"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."material_progress"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."material_progress"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."material_progress"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."materials"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."materials"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."materials"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."materials"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Users can read messages in their rooms" ON "public"."messages"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     (EXISTS ( SELECT 1
+--        FROM chat_participants
+--       WHERE ((chat_participants.room_id = messages.room_id) AND (chat_participants.user_id = auth.uid()))))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Users can send messages to their rooms" ON "public"."messages"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      PUBLIC
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     ((sender_id = auth.uid()) AND (EXISTS ( SELECT 1
+--        FROM chat_participants
+--       WHERE ((chat_participants.room_id = messages.room_id) AND (chat_participants.user_id = auth.uid())))))
+--
+-- Policy: "Enable all access for authenticated users" ON "public"."payment_accounts"
+--   Permissive: true
+--   Command:    ALL
+--   Roles:      authenticated
+--   USING:
+--     true
+--   WITH CHECK:
+--     true
+--
+-- Policy: "Enable read access for all" ON "public"."payment_accounts"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     true
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Users can create their own portfolio_projects" ON "public"."portfolio_projects"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      PUBLIC
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (auth.uid() = user_id)
+--
+-- Policy: "Users can delete their draft portfolio_projects" ON "public"."portfolio_projects"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      PUBLIC
+--   USING:
+--     ((auth.uid() = user_id) AND (status = 'draft'::text))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Users can update their portfolio_projects" ON "public"."portfolio_projects"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      PUBLIC
+--   USING:
+--     ((auth.uid() = user_id) OR (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND ((users.role = 'mentor'::user_role) OR (users.role = 'admin'::user_role))))))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Users can view portfolio_projects" ON "public"."portfolio_projects"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      PUBLIC
+--   USING:
+--     ((auth.uid() = user_id) OR (is_showcase = true) OR (status = 'validated'::text) OR (EXISTS ( SELECT 1
+--        FROM users
+--       WHERE ((users.id = auth.uid()) AND ((users.role = 'mentor'::user_role) OR (users.role = 'admin'::user_role))))))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."portfolios"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."portfolios"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."portfolios"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."portfolios"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."program_materials"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."program_materials"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."program_materials"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."program_materials"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."program_quiz_questions"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."program_quiz_questions"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."program_quiz_questions"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."program_quiz_questions"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."program_quizzes"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."program_quizzes"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."program_quizzes"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."program_quizzes"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."program_sessions"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."program_sessions"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."program_sessions"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."program_sessions"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."program_tasks"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."program_tasks"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."program_tasks"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."program_tasks"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."programs"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."programs"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."programs"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."programs"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."quiz_attempts"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."quiz_attempts"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."quiz_attempts"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."quiz_attempts"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."quiz_questions"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."quiz_questions"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."quiz_questions"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."quiz_questions"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."quizzes"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."quizzes"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."quizzes"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."quizzes"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."session_unlocks"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."session_unlocks"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."session_unlocks"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."session_unlocks"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."sessions"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."sessions"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."sessions"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."sessions"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."task_submissions"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."task_submissions"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."task_submissions"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."task_submissions"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow delete for authenticated users" ON "public"."tasks"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow insert for authenticated users" ON "public"."tasks"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "Allow select for authenticated users" ON "public"."tasks"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow update for authenticated users" ON "public"."tasks"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_lms_member()
+--   WITH CHECK:
+--     app_is_lms_member()
+--
+-- Policy: "users_delete_admin" ON "public"."users"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     app_is_admin()
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "users_insert_own_or_admin" ON "public"."users"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (app_is_admin() OR ((id = auth.uid()) AND (role IS NULL)))
+--
+-- Policy: "users_select_own" ON "public"."users"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     (id = auth.uid())
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "users_select_staff" ON "public"."users"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     (app_my_role() = ANY (ARRAY['admin'::user_role, 'mentor'::user_role]))
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "users_update_admin" ON "public"."users"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     app_is_admin()
+--   WITH CHECK:
+--     app_is_admin()
+--
+-- Policy: "users_update_own" ON "public"."users"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     (id = auth.uid())
+--   WITH CHECK:
+--     ((id = auth.uid()) AND (NOT (role IS DISTINCT FROM app_my_role())))
+--
+-- Policy: "Users can read own video access" ON "public"."video_access"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     (auth.uid() = user_id)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated delete from avatars" ON "storage"."objects"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'avatars'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated delete from bulk-imports" ON "storage"."objects"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'bulk-imports'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated delete from certificates" ON "storage"."objects"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'certificates'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated delete from materials" ON "storage"."objects"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'materials'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated delete from portfolio-assets" ON "storage"."objects"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'portfolio-assets'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated delete from task-submissions" ON "storage"."objects"
+--   Permissive: true
+--   Command:    DELETE
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'task-submissions'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated read from avatars" ON "storage"."objects"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'avatars'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated read from bulk-imports" ON "storage"."objects"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'bulk-imports'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated read from certificates" ON "storage"."objects"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'certificates'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated read from materials" ON "storage"."objects"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'materials'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated read from portfolio-assets" ON "storage"."objects"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'portfolio-assets'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated read from task-submissions" ON "storage"."objects"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'task-submissions'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated update in avatars" ON "storage"."objects"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'avatars'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated update in certificates" ON "storage"."objects"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'certificates'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated update in materials" ON "storage"."objects"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'materials'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated update in portfolio-assets" ON "storage"."objects"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'portfolio-assets'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated update in task-submissions" ON "storage"."objects"
+--   Permissive: true
+--   Command:    UPDATE
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'task-submissions'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow authenticated upload to avatars" ON "storage"."objects"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (bucket_id = 'avatars'::text)
+--
+-- Policy: "Allow authenticated upload to bulk-imports" ON "storage"."objects"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (bucket_id = 'bulk-imports'::text)
+--
+-- Policy: "Allow authenticated upload to certificates" ON "storage"."objects"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (bucket_id = 'certificates'::text)
+--
+-- Policy: "Allow authenticated upload to materials" ON "storage"."objects"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (bucket_id = 'materials'::text)
+--
+-- Policy: "Allow authenticated upload to portfolio-assets" ON "storage"."objects"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (bucket_id = 'portfolio-assets'::text)
+--
+-- Policy: "Allow authenticated upload to task-submissions" ON "storage"."objects"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (bucket_id = 'task-submissions'::text)
+--
+-- Policy: "Allow authenticated uploads" ON "storage"."objects"
+--   Permissive: true
+--   Command:    INSERT
+--   Roles:      authenticated
+--   USING:
+--     (none)
+--   WITH CHECK:
+--     (bucket_id = 'payment-proofs'::text)
+--
+-- Policy: "Allow authenticated view" ON "storage"."objects"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      authenticated
+--   USING:
+--     (bucket_id = 'payment-proofs'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow public read from avatars" ON "storage"."objects"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      anon
+--   USING:
+--     (bucket_id = 'avatars'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow public read from certificates" ON "storage"."objects"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      anon
+--   USING:
+--     (bucket_id = 'certificates'::text)
+--   WITH CHECK:
+--     (none)
+--
+-- Policy: "Allow public read from portfolio-assets" ON "storage"."objects"
+--   Permissive: true
+--   Command:    SELECT
+--   Roles:      anon
+--   USING:
+--     (bucket_id = 'portfolio-assets'::text)
+--   WITH CHECK:
+--     (none)
+--
+--
+-- ----------------------------------------------------------------------------
+-- 12. STORAGE RLS (10)
+-- ----------------------------------------------------------------------------
+-- Storage Object: "storage"."bucket_lifecycle_states" (RLS: true, Force RLS: false)
+-- Storage Object: "storage"."buckets" (RLS: true, Force RLS: false)
+-- Storage Object: "storage"."buckets_analytics" (RLS: true, Force RLS: false)
+-- Storage Object: "storage"."buckets_vectors" (RLS: true, Force RLS: false)
+-- Storage Object: "storage"."lifecycle_abandoned_artifacts" (RLS: true, Force RLS: false)
+-- Storage Object: "storage"."migrations" (RLS: true, Force RLS: false)
+-- Storage Object: "storage"."objects" (RLS: true, Force RLS: false)
+-- Storage Object: "storage"."s3_multipart_uploads" (RLS: true, Force RLS: false)
+-- Storage Object: "storage"."s3_multipart_uploads_parts" (RLS: true, Force RLS: false)
+-- Storage Object: "storage"."vector_indexes" (RLS: true, Force RLS: false)
+--
+-- ----------------------------------------------------------------------------
+-- 13. GRANTS (1573)
+-- ----------------------------------------------------------------------------
+-- Grant: EXECUTE ON routine "public"."app_is_admin()" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."app_is_admin()" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."app_is_admin()" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."app_is_lms_member()" TO "PUBLIC" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."app_is_lms_member()" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."app_is_lms_member()" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."app_is_lms_member()" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."app_is_lms_member()" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."app_my_role()" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."app_my_role()" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."app_my_role()" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."confirm_checkout_order(p_order_id uuid, p_batch_id uuid, p_admin_notes text, p_expires_at timestamp with time zone)" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."confirm_checkout_order(p_order_id uuid, p_batch_id uuid, p_admin_notes text, p_expires_at timestamp with time zone)" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."confirm_checkout_order(p_order_id uuid, p_batch_id uuid, p_admin_notes text, p_expires_at timestamp with time zone)" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."ensure_marketing_profile()" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."ensure_marketing_profile()" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."ensure_marketing_profile()" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."generate_certificate_number(p_program_code character varying, p_batch_number integer)" TO "PUBLIC" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."generate_certificate_number(p_program_code character varying, p_batch_number integer)" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."generate_certificate_number(p_program_code character varying, p_batch_number integer)" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."generate_certificate_number(p_program_code character varying, p_batch_number integer)" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."generate_certificate_number(p_program_code character varying, p_batch_number integer)" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."get_user_role(user_id uuid)" TO "PUBLIC" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."get_user_role(user_id uuid)" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."get_user_role(user_id uuid)" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."get_user_role(user_id uuid)" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."get_user_role(user_id uuid)" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."guard_users_role()" TO "PUBLIC" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."guard_users_role()" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."guard_users_role()" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."guard_users_role()" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."guard_users_role()" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."handle_marketing_signup()" TO "PUBLIC" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."handle_marketing_signup()" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."handle_marketing_signup()" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."handle_marketing_signup()" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."handle_marketing_signup()" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."handle_new_user()" TO "PUBLIC" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."handle_new_user()" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."handle_new_user()" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."handle_new_user()" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."handle_new_user()" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."sync_curriculum_lms_and_marketing(p_marketing_program_id uuid, p_direction text)" TO "PUBLIC" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."sync_curriculum_lms_and_marketing(p_marketing_program_id uuid, p_direction text)" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."sync_curriculum_lms_and_marketing(p_marketing_program_id uuid, p_direction text)" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."sync_curriculum_lms_and_marketing(p_marketing_program_id uuid, p_direction text)" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."sync_curriculum_lms_and_marketing(p_marketing_program_id uuid, p_direction text)" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."sync_program_session_to_marketing()" TO "PUBLIC" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."sync_program_session_to_marketing()" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."sync_program_session_to_marketing()" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."sync_program_session_to_marketing()" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."sync_program_session_to_marketing()" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."update_marketing_leads_updated_at()" TO "PUBLIC" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."update_marketing_leads_updated_at()" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."update_marketing_leads_updated_at()" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."update_marketing_leads_updated_at()" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."update_marketing_leads_updated_at()" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."update_updated_at_column()" TO "PUBLIC" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."update_updated_at_column()" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."update_updated_at_column()" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."update_updated_at_column()" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: EXECUTE ON routine "public"."update_updated_at_column()" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: USAGE ON schema "public" TO "PUBLIC" (Grantor: "pg_database_owner", Grantable: false)
+-- Grant: CREATE ON schema "public" TO "pg_database_owner" (Grantor: "pg_database_owner", Grantable: false)
+-- Grant: USAGE ON schema "public" TO "pg_database_owner" (Grantor: "pg_database_owner", Grantable: false)
+-- Grant: USAGE ON schema "public" TO "postgres" (Grantor: "pg_database_owner", Grantable: false)
+-- Grant: USAGE ON schema "public" TO "anon" (Grantor: "pg_database_owner", Grantable: false)
+-- Grant: USAGE ON schema "public" TO "authenticated" (Grantor: "pg_database_owner", Grantable: false)
+-- Grant: USAGE ON schema "public" TO "service_role" (Grantor: "pg_database_owner", Grantable: false)
+-- Grant: DELETE ON table "public"."_bak_users_policies_20260930" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."_bak_users_policies_20260930" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."_bak_users_policies_20260930" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."_bak_users_policies_20260930" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."_bak_users_policies_20260930" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."_bak_users_policies_20260930" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."_bak_users_policies_20260930" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."_bak_users_policies_20260930" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."_bak_users_policies_20260930" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."_bak_users_policies_20260930" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."_bak_users_policies_20260930" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."_bak_users_policies_20260930" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."_bak_users_policies_20260930" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."_bak_users_policies_20260930" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."_bak_users_policies_20260930" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."_bak_users_policies_20260930" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."_bak_users_policies_20260930" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."_bak_users_policies_20260930" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."_bak_users_policies_20260930" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."_bak_users_policies_20260930" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."_bak_users_policies_20260930" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."_bak_users_policies_20260930" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."_bak_users_policies_20260930" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."_bak_users_policies_20260930" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."_bak_users_policies_20260930" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."_bak_users_policies_20260930" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."_bak_users_policies_20260930" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."_bak_users_policies_20260930" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."_bak_users_policies_20260930" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."_bak_users_policies_20260930" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."_bak_users_policies_20260930" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."_bak_users_policies_20260930" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."attendance_tokens" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."attendance_tokens" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."attendance_tokens" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."attendance_tokens" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."attendance_tokens" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."attendance_tokens" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."attendance_tokens" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."attendance_tokens" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."attendance_tokens" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."attendance_tokens" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."attendance_tokens" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."attendance_tokens" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."attendance_tokens" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."attendance_tokens" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."attendance_tokens" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."attendance_tokens" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."attendance_tokens" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."attendance_tokens" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."attendance_tokens" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."attendance_tokens" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."attendance_tokens" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."attendance_tokens" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."attendance_tokens" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."attendance_tokens" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."attendance_tokens" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."attendance_tokens" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."attendance_tokens" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."attendance_tokens" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."attendance_tokens" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."attendance_tokens" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."attendance_tokens" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."attendance_tokens" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."attendances" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."attendances" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."attendances" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."attendances" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."attendances" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."attendances" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."attendances" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."attendances" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."attendances" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."attendances" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."attendances" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."attendances" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."attendances" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."attendances" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."attendances" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."attendances" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."attendances" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."attendances" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."attendances" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."attendances" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."attendances" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."attendances" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."attendances" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."attendances" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."attendances" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."attendances" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."attendances" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."attendances" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."attendances" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."attendances" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."attendances" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."attendances" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."audit_logs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."audit_logs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."audit_logs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."audit_logs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."audit_logs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."audit_logs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."audit_logs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."audit_logs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."audit_logs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."audit_logs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."audit_logs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."audit_logs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."audit_logs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."audit_logs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."audit_logs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."audit_logs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."audit_logs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."audit_logs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."audit_logs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."audit_logs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."audit_logs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."audit_logs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."audit_logs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."audit_logs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."audit_logs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."audit_logs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."audit_logs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."audit_logs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."audit_logs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."audit_logs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."audit_logs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."audit_logs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batch_mentors" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batch_mentors" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batch_mentors" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batch_mentors" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batch_mentors" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batch_mentors" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batch_mentors" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batch_mentors" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batch_mentors" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batch_mentors" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batch_mentors" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batch_mentors" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batch_mentors" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batch_mentors" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batch_mentors" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batch_mentors" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batch_mentors" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batch_mentors" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batch_mentors" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batch_mentors" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batch_mentors" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batch_mentors" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batch_mentors" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batch_mentors" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batch_mentors" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batch_mentors" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batch_mentors" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batch_mentors" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batch_mentors" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batch_mentors" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batch_mentors" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batch_mentors" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batch_weight_requests" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batch_weight_requests" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batch_weight_requests" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batch_weight_requests" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batch_weight_requests" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batch_weight_requests" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batch_weight_requests" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batch_weight_requests" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batch_weight_requests" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batch_weight_requests" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batch_weight_requests" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batch_weight_requests" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batch_weight_requests" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batch_weight_requests" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batch_weight_requests" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batch_weight_requests" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batch_weight_requests" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batch_weight_requests" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batch_weight_requests" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batch_weight_requests" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batch_weight_requests" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batch_weight_requests" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batch_weight_requests" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batch_weight_requests" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batch_weight_requests" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batch_weight_requests" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batch_weight_requests" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batch_weight_requests" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batch_weight_requests" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batch_weight_requests" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batch_weight_requests" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batch_weight_requests" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batches" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batches" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batches" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batches" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batches" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batches" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batches" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batches" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batches" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batches" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batches" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batches" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batches" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batches" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batches" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batches" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batches" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batches" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batches" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batches" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batches" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batches" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batches" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batches" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."batches" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."batches" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."batches" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."batches" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."batches" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."batches" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."batches" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."batches" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."broadcasts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."broadcasts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."broadcasts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."broadcasts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."broadcasts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."broadcasts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."broadcasts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."broadcasts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."broadcasts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."broadcasts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."broadcasts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."broadcasts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."broadcasts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."broadcasts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."broadcasts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."broadcasts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."broadcasts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."broadcasts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."broadcasts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."broadcasts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."broadcasts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."broadcasts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."broadcasts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."broadcasts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."broadcasts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."broadcasts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."broadcasts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."broadcasts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."broadcasts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."broadcasts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."broadcasts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."broadcasts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."bulk_import_jobs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."bulk_import_jobs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."bulk_import_jobs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."bulk_import_jobs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."bulk_import_jobs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."bulk_import_jobs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."bulk_import_jobs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."bulk_import_jobs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."bulk_import_jobs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."bulk_import_jobs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."bulk_import_jobs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."bulk_import_jobs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."bulk_import_jobs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."bulk_import_jobs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."bulk_import_jobs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."bulk_import_jobs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."bulk_import_jobs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."bulk_import_jobs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."bulk_import_jobs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."bulk_import_jobs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."bulk_import_jobs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."bulk_import_jobs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."bulk_import_jobs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."bulk_import_jobs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."bulk_import_jobs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."bulk_import_jobs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."bulk_import_jobs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."bulk_import_jobs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."bulk_import_jobs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."bulk_import_jobs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."bulk_import_jobs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."bulk_import_jobs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."certificates" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."certificates" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."certificates" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."certificates" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."certificates" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."certificates" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."certificates" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."certificates" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."certificates" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."certificates" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."certificates" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."certificates" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."certificates" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."certificates" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."certificates" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."certificates" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."certificates" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."certificates" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."certificates" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."certificates" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."certificates" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."certificates" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."certificates" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."certificates" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."certificates" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."certificates" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."certificates" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."certificates" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."certificates" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."certificates" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."certificates" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."certificates" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."chat_participants" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."chat_participants" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."chat_participants" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."chat_participants" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."chat_participants" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."chat_participants" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."chat_participants" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."chat_participants" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."chat_participants" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."chat_participants" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."chat_participants" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."chat_participants" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."chat_participants" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."chat_participants" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."chat_participants" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."chat_participants" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."chat_participants" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."chat_participants" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."chat_participants" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."chat_participants" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."chat_participants" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."chat_participants" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."chat_participants" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."chat_participants" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."chat_participants" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."chat_participants" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."chat_participants" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."chat_participants" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."chat_participants" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."chat_participants" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."chat_participants" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."chat_participants" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."chat_rooms" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."chat_rooms" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."chat_rooms" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."chat_rooms" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."chat_rooms" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."chat_rooms" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."chat_rooms" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."chat_rooms" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."chat_rooms" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."chat_rooms" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."chat_rooms" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."chat_rooms" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."chat_rooms" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."chat_rooms" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."chat_rooms" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."chat_rooms" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."chat_rooms" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."chat_rooms" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."chat_rooms" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."chat_rooms" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."chat_rooms" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."chat_rooms" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."chat_rooms" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."chat_rooms" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."chat_rooms" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."chat_rooms" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."chat_rooms" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."chat_rooms" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."chat_rooms" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."chat_rooms" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."chat_rooms" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."chat_rooms" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."checkout_orders" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."checkout_orders" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."checkout_orders" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."checkout_orders" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."checkout_orders" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."checkout_orders" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."checkout_orders" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."checkout_orders" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."checkout_orders" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."checkout_orders" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."checkout_orders" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."checkout_orders" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."checkout_orders" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."checkout_orders" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."checkout_orders" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."checkout_orders" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."checkout_orders" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."checkout_orders" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."checkout_orders" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."checkout_orders" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."checkout_orders" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."checkout_orders" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."checkout_orders" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."checkout_orders" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."checkout_orders" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."checkout_orders" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."checkout_orders" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."checkout_orders" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."checkout_orders" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."checkout_orders" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."checkout_orders" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."checkout_orders" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."enrollments" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."enrollments" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."enrollments" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."enrollments" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."enrollments" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."enrollments" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."enrollments" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."enrollments" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."enrollments" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."enrollments" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."enrollments" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."enrollments" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."enrollments" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."enrollments" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."enrollments" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."enrollments" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."enrollments" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."enrollments" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."enrollments" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."enrollments" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."enrollments" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."enrollments" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."enrollments" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."enrollments" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."enrollments" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."enrollments" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."enrollments" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."enrollments" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."enrollments" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."enrollments" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."enrollments" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."enrollments" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."global_settings" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."global_settings" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."global_settings" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."global_settings" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."global_settings" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."global_settings" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."global_settings" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."global_settings" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."global_settings" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."global_settings" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."global_settings" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."global_settings" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."global_settings" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."global_settings" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."global_settings" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."global_settings" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."global_settings" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."global_settings" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."global_settings" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."global_settings" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."global_settings" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."global_settings" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."global_settings" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."global_settings" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."global_settings" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."global_settings" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."global_settings" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."global_settings" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."global_settings" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."global_settings" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."global_settings" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."global_settings" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."helpdesk_messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."helpdesk_messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."helpdesk_messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."helpdesk_messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."helpdesk_messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."helpdesk_messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."helpdesk_messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."helpdesk_messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."helpdesk_messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."helpdesk_messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."helpdesk_messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."helpdesk_messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."helpdesk_messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."helpdesk_messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."helpdesk_messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."helpdesk_messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."helpdesk_messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."helpdesk_messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."helpdesk_messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."helpdesk_messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."helpdesk_messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."helpdesk_messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."helpdesk_messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."helpdesk_messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."helpdesk_messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."helpdesk_messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."helpdesk_messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."helpdesk_messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."helpdesk_messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."helpdesk_messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."helpdesk_messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."helpdesk_messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."helpdesk_tickets" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."helpdesk_tickets" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."helpdesk_tickets" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."helpdesk_tickets" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."helpdesk_tickets" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."helpdesk_tickets" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."helpdesk_tickets" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."helpdesk_tickets" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."helpdesk_tickets" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."helpdesk_tickets" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."helpdesk_tickets" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."helpdesk_tickets" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."helpdesk_tickets" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."helpdesk_tickets" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."helpdesk_tickets" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."helpdesk_tickets" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."helpdesk_tickets" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."helpdesk_tickets" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."helpdesk_tickets" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."helpdesk_tickets" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."helpdesk_tickets" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."helpdesk_tickets" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."helpdesk_tickets" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."helpdesk_tickets" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."helpdesk_tickets" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."helpdesk_tickets" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."helpdesk_tickets" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."helpdesk_tickets" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."helpdesk_tickets" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."helpdesk_tickets" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."helpdesk_tickets" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."helpdesk_tickets" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."in_app_notifications" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."in_app_notifications" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."in_app_notifications" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."in_app_notifications" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."in_app_notifications" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."in_app_notifications" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."in_app_notifications" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."in_app_notifications" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."in_app_notifications" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."in_app_notifications" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."in_app_notifications" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."in_app_notifications" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."in_app_notifications" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."in_app_notifications" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."in_app_notifications" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."in_app_notifications" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."in_app_notifications" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."in_app_notifications" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."in_app_notifications" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."in_app_notifications" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."in_app_notifications" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."in_app_notifications" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."in_app_notifications" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."in_app_notifications" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."in_app_notifications" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."in_app_notifications" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."in_app_notifications" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."in_app_notifications" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."in_app_notifications" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."in_app_notifications" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."in_app_notifications" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."in_app_notifications" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."manual_grades" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."manual_grades" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."manual_grades" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."manual_grades" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."manual_grades" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."manual_grades" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."manual_grades" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."manual_grades" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."manual_grades" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."manual_grades" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."manual_grades" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."manual_grades" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."manual_grades" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."manual_grades" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."manual_grades" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."manual_grades" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."manual_grades" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."manual_grades" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."manual_grades" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."manual_grades" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."manual_grades" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."manual_grades" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."manual_grades" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."manual_grades" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."manual_grades" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."manual_grades" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."manual_grades" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."manual_grades" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."manual_grades" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."manual_grades" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."manual_grades" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."manual_grades" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_content" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_content" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_content" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_content" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_content" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_content" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_content" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_content" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_content" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_content" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_content" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_content" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_content" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_content" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_content" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_content" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_content" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_content" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_content" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_content" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_content" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_content" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_content" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_content" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_content" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_content" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_content" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_content" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_content" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_content" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_content" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_content" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_leads" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_leads" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_leads" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_leads" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_leads" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_leads" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_leads" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_leads" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_leads" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_leads" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_leads" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_leads" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_leads" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_leads" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_leads" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_leads" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_leads" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_leads" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_leads" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_leads" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_leads" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_leads" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_leads" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_leads" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_leads" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_leads" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_leads" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_leads" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_leads" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_leads" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_leads" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_leads" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_page_views" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_page_views" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_page_views" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_page_views" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_page_views" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_page_views" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_page_views" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_page_views" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_page_views" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_page_views" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_page_views" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_page_views" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_page_views" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_page_views" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_page_views" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_page_views" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_page_views" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_page_views" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_page_views" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_page_views" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_page_views" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_page_views" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_page_views" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_page_views" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_page_views" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_page_views" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_page_views" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_page_views" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_page_views" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_page_views" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_page_views" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_page_views" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_program_curriculum" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_program_curriculum" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_program_curriculum" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_program_curriculum" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_program_curriculum" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_program_curriculum" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_program_curriculum" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_program_curriculum" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_program_curriculum" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_program_curriculum" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_program_curriculum" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_program_curriculum" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_program_curriculum" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_program_curriculum" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_program_curriculum" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_program_curriculum" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_program_curriculum" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_program_curriculum" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_program_curriculum" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_program_curriculum" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_program_curriculum" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_program_curriculum" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_program_curriculum" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_program_curriculum" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_program_curriculum" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_program_curriculum" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_program_curriculum" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_program_curriculum" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_program_curriculum" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_program_curriculum" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_program_curriculum" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_program_curriculum" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_program_tiers" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_program_tiers" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_program_tiers" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_program_tiers" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_program_tiers" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_program_tiers" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_program_tiers" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_program_tiers" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_program_tiers" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_program_tiers" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_program_tiers" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_program_tiers" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_program_tiers" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_program_tiers" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_program_tiers" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_program_tiers" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_program_tiers" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_program_tiers" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_program_tiers" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_program_tiers" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_program_tiers" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_program_tiers" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_program_tiers" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_program_tiers" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_program_tiers" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_program_tiers" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_program_tiers" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_program_tiers" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_program_tiers" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_program_tiers" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_program_tiers" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_program_tiers" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."marketing_programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."marketing_programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."marketing_programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."marketing_programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."marketing_programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."marketing_programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."marketing_programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."marketing_programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."material_progress" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."material_progress" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."material_progress" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."material_progress" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."material_progress" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."material_progress" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."material_progress" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."material_progress" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."material_progress" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."material_progress" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."material_progress" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."material_progress" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."material_progress" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."material_progress" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."material_progress" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."material_progress" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."material_progress" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."material_progress" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."material_progress" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."material_progress" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."material_progress" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."material_progress" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."material_progress" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."material_progress" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."material_progress" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."material_progress" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."material_progress" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."material_progress" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."material_progress" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."material_progress" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."material_progress" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."material_progress" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."messages" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."messages" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."messages" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."messages" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."payment_accounts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."payment_accounts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."payment_accounts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."payment_accounts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."payment_accounts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."payment_accounts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."payment_accounts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."payment_accounts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."payment_accounts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."payment_accounts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."payment_accounts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."payment_accounts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."payment_accounts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."payment_accounts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."payment_accounts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."payment_accounts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."payment_accounts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."payment_accounts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."payment_accounts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."payment_accounts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."payment_accounts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."payment_accounts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."payment_accounts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."payment_accounts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."payment_accounts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."payment_accounts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."payment_accounts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."payment_accounts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."payment_accounts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."payment_accounts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."payment_accounts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."payment_accounts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."portfolio_projects" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."portfolio_projects" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."portfolio_projects" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."portfolio_projects" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."portfolio_projects" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."portfolio_projects" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."portfolio_projects" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."portfolio_projects" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."portfolio_projects" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."portfolio_projects" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."portfolio_projects" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."portfolio_projects" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."portfolio_projects" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."portfolio_projects" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."portfolio_projects" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."portfolio_projects" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."portfolio_projects" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."portfolio_projects" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."portfolio_projects" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."portfolio_projects" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."portfolio_projects" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."portfolio_projects" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."portfolio_projects" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."portfolio_projects" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."portfolio_projects" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."portfolio_projects" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."portfolio_projects" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."portfolio_projects" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."portfolio_projects" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."portfolio_projects" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."portfolio_projects" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."portfolio_projects" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."portfolios" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."portfolios" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."portfolios" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."portfolios" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."portfolios" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."portfolios" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."portfolios" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."portfolios" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."portfolios" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."portfolios" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."portfolios" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."portfolios" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."portfolios" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."portfolios" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."portfolios" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."portfolios" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."portfolios" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."portfolios" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."portfolios" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."portfolios" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."portfolios" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."portfolios" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."portfolios" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."portfolios" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."portfolios" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."portfolios" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."portfolios" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."portfolios" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."portfolios" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."portfolios" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."portfolios" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."portfolios" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_materials" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_materials" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_materials" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_materials" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."program_tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."program_tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."program_tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."program_tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."program_tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."program_tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."program_tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."program_tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."programs" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."programs" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."programs" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."programs" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quiz_attempts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quiz_attempts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quiz_attempts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quiz_attempts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quiz_attempts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quiz_attempts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quiz_attempts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quiz_attempts" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quiz_attempts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quiz_attempts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quiz_attempts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quiz_attempts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quiz_attempts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quiz_attempts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quiz_attempts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quiz_attempts" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quiz_attempts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quiz_attempts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quiz_attempts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quiz_attempts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quiz_attempts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quiz_attempts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quiz_attempts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quiz_attempts" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quiz_attempts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quiz_attempts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quiz_attempts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quiz_attempts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quiz_attempts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quiz_attempts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quiz_attempts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quiz_attempts" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quiz_questions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quiz_questions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quiz_questions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quiz_questions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quizzes" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quizzes" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quizzes" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."quizzes" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."session_unlocks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."session_unlocks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."session_unlocks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."session_unlocks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."session_unlocks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."session_unlocks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."session_unlocks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."session_unlocks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."session_unlocks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."session_unlocks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."session_unlocks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."session_unlocks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."session_unlocks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."session_unlocks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."session_unlocks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."session_unlocks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."session_unlocks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."session_unlocks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."session_unlocks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."session_unlocks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."session_unlocks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."session_unlocks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."session_unlocks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."session_unlocks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."session_unlocks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."session_unlocks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."session_unlocks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."session_unlocks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."session_unlocks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."session_unlocks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."session_unlocks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."session_unlocks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."sessions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."sessions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."sessions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."sessions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."task_submissions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."task_submissions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."task_submissions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."task_submissions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."task_submissions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."task_submissions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."task_submissions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."task_submissions" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."task_submissions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."task_submissions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."task_submissions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."task_submissions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."task_submissions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."task_submissions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."task_submissions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."task_submissions" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."task_submissions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."task_submissions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."task_submissions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."task_submissions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."task_submissions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."task_submissions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."task_submissions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."task_submissions" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."task_submissions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."task_submissions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."task_submissions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."task_submissions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."task_submissions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."task_submissions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."task_submissions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."task_submissions" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."tasks" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."tasks" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."tasks" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."tasks" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."users" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."users" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."users" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."users" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."users" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."users" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."users" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."users" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."users" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."users" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."users" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."users" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."users" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."users" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."users" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."users" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."users" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."users" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."users" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."users" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."users" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."users" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."users" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."users" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."users" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."users" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."users" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."users" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."users" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."users" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."users" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."users" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."video_access" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."video_access" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."video_access" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."video_access" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."video_access" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."video_access" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."video_access" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."video_access" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."video_access" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."video_access" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."video_access" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."video_access" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."video_access" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."video_access" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."video_access" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."video_access" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."video_access" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."video_access" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."video_access" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."video_access" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."video_access" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."video_access" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."video_access" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."video_access" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON table "public"."video_access" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON table "public"."video_access" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON table "public"."video_access" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON table "public"."video_access" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON table "public"."video_access" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON table "public"."video_access" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON table "public"."video_access" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON table "public"."video_access" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON view "public"."marketing_leads_crm" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON view "public"."marketing_leads_crm" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON view "public"."marketing_leads_crm" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON view "public"."marketing_leads_crm" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON view "public"."marketing_leads_crm" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON view "public"."marketing_leads_crm" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON view "public"."marketing_leads_crm" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON view "public"."marketing_leads_crm" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON view "public"."marketing_leads_crm" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON view "public"."marketing_leads_crm" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON view "public"."marketing_leads_crm" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON view "public"."marketing_leads_crm" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON view "public"."marketing_leads_crm" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON view "public"."marketing_leads_crm" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON view "public"."marketing_leads_crm" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON view "public"."marketing_leads_crm" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON view "public"."marketing_leads_crm" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON view "public"."marketing_leads_crm" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON view "public"."marketing_leads_crm" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON view "public"."marketing_leads_crm" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON view "public"."marketing_leads_crm" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON view "public"."marketing_leads_crm" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON view "public"."marketing_leads_crm" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON view "public"."marketing_leads_crm" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Grant: DELETE ON view "public"."marketing_leads_crm" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: INSERT ON view "public"."marketing_leads_crm" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: MAINTAIN ON view "public"."marketing_leads_crm" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: REFERENCES ON view "public"."marketing_leads_crm" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: SELECT ON view "public"."marketing_leads_crm" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRIGGER ON view "public"."marketing_leads_crm" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: TRUNCATE ON view "public"."marketing_leads_crm" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Grant: UPDATE ON view "public"."marketing_leads_crm" TO "service_role" (Grantor: "postgres", Grantable: false)
+--
+-- ----------------------------------------------------------------------------
+-- 14. DEFAULT PRIVILEGES (96)
+-- ----------------------------------------------------------------------------
+-- Default Privilege: SELECT ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: UPDATE ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: USAGE ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: SELECT ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: UPDATE ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: USAGE ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: SELECT ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: UPDATE ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: USAGE ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: SELECT ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: UPDATE ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: USAGE ON S IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: EXECUTE ON f IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: EXECUTE ON f IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: EXECUTE ON f IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: EXECUTE ON f IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: DELETE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: INSERT ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: MAINTAIN ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: REFERENCES ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: SELECT ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: TRIGGER ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: TRUNCATE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: UPDATE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "postgres" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: DELETE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: INSERT ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: MAINTAIN ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: REFERENCES ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: SELECT ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: TRIGGER ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: TRUNCATE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: UPDATE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "anon" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: DELETE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: INSERT ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: MAINTAIN ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: REFERENCES ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: SELECT ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: TRIGGER ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: TRUNCATE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: UPDATE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "authenticated" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: DELETE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: INSERT ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: MAINTAIN ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: REFERENCES ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: SELECT ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: TRIGGER ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: TRUNCATE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: UPDATE ON r IN SCHEMA "public" FOR OWNER "supabase_admin" TO "service_role" (Grantor: "supabase_admin", Grantable: false)
+-- Default Privilege: SELECT ON S IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: UPDATE ON S IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: USAGE ON S IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: SELECT ON S IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: UPDATE ON S IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: USAGE ON S IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: SELECT ON S IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: UPDATE ON S IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: USAGE ON S IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: SELECT ON S IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: UPDATE ON S IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: USAGE ON S IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: EXECUTE ON f IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: EXECUTE ON f IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: EXECUTE ON f IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: EXECUTE ON f IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: DELETE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: INSERT ON r IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: MAINTAIN ON r IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: REFERENCES ON r IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: SELECT ON r IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: TRIGGER ON r IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: TRUNCATE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: UPDATE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "postgres" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: DELETE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: INSERT ON r IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: MAINTAIN ON r IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: REFERENCES ON r IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: SELECT ON r IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: TRIGGER ON r IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: TRUNCATE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: UPDATE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "anon" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: DELETE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: INSERT ON r IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: MAINTAIN ON r IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: REFERENCES ON r IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: SELECT ON r IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: TRIGGER ON r IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: TRUNCATE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: UPDATE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "authenticated" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: DELETE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: INSERT ON r IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: MAINTAIN ON r IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: REFERENCES ON r IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: SELECT ON r IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: TRIGGER ON r IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: TRUNCATE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+-- Default Privilege: UPDATE ON r IN SCHEMA "public" FOR OWNER "postgres" TO "service_role" (Grantor: "postgres", Grantable: false)
+--
+-- ----------------------------------------------------------------------------
+-- 15. EXTERNAL DEPENDENCIES (1)
+-- ----------------------------------------------------------------------------
+-- Dependency: [table referenced by public foreign key] "auth"."users"
+--

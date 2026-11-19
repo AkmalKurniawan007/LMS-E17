@@ -1,0 +1,41 @@
+{
+  "tanggal_pemeriksaan": "2026-11-06",
+  "catatan": "Ringkasan pemeriksaan metadata DOI/Crossref dan penerbit; status_crossref bukan status HTTP landing page. URL doi.org adalah resolver DOI, bukan bukti semua landing page diakses HTTP 200. N01 diperiksa melalui metadata OJS dan PDF; permintaan Crossref independen terkena HTTP 429.",
+  "sumber": [
+    {
+      "id": "I01",
+      "landing_url": "https://doi.org/10.3390/fi17110527",
+      "status_crossref": "TERDAFTAR (HTTP 200)"
+    },
+    {
+      "id": "I02",
+      "landing_url": "https://doi.org/10.3390/analytics5010008",
+      "status_crossref": "TERDAFTAR (HTTP 200)"
+    },
+    {
+      "id": "N01",
+      "landing_url": "https://e.publication.diskoplampung.com/index.php/jima-ilkom/article/view/82",
+      "status_crossref": "TIDAK TERVERIFIKASI melalui permintaan Crossref independen (HTTP 429); DOI dan metadata bibliografi dicocokkan dengan OJS penerbit dan PDF."
+    },
+    {
+      "id": "N02",
+      "landing_url": "https://doi.org/10.54373/hijm.v4i4.6916",
+      "status_crossref": "TERDAFTAR (HTTP 200)"
+    },
+    {
+      "id": "N03",
+      "landing_url": "https://doi.org/10.29100/jipi.v9i4.8695",
+      "status_crossref": "TERDAFTAR (HTTP 200)"
+    },
+    {
+      "id": "N04",
+      "landing_url": "https://doi.org/10.37859/jf.v16i2.12020",
+      "status_crossref": "TERDAFTAR (HTTP 200)"
+    },
+    {
+      "id": "N05",
+      "landing_url": "https://doi.org/10.36085/jsai.v9i1.9897",
+      "status_crossref": "TERDAFTAR (HTTP 200)"
+    }
+  ]
+}
