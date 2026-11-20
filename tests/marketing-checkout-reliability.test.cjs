@@ -41,19 +41,13 @@ function harness(o={}){
  createMidtransCheckoutAction:async args=>{calls.push(['midtrans-create',args]);return typeof o.midtransCreate==='function'?o.midtransCreate(args):o.midtransCreate||{success:false};},
  getAdminMidtransPaymentAction:async id=>{calls.push(['midtrans-admin-read',id]);return o.midtransRead||{success:false};},
  reconcileMidtransPaymentAction:async id=>{calls.push(['midtrans-reconcile',id]);return typeof o.midtransReconcile==='function'?o.midtransReconcile(id):o.midtransReconcile||{success:false};},
- getGatewayReadinessAction:async()=>{calls.push(['gateway-readiness']);return o.gatewayReadiness||{success:true,ready:false,supportedOrderKinds:['modular'],accounts:[]};},
- createGatewayCheckoutAction:async(args)=>{calls.push(['gateway-create',args]);return typeof o.gatewayCreate==='function'?o.gatewayCreate(args):o.gatewayCreate||{success:false,outcome:'unknown',code:'UNKNOWN',error:'Synthetic unknown'};},
- getGatewayPaymentAction:async(id)=>{calls.push(['gateway-read',id]);return o.gatewayPayment?{success:true,payment:o.gatewayPayment}:{success:false,code:'UNAVAILABLE',error:'Synthetic unavailable'};},
- reconcileGatewayPaymentAction:async(id)=>{calls.push(['gateway-reconcile',id]);return typeof o.gatewayReconcile==='function'?o.gatewayReconcile(id):o.gatewayReconcile||{success:false,code:'UNKNOWN',error:'Synthetic unknown'};},
- reconcileGatewayPaymentAsAdminAction:async(id)=>{calls.push(['gateway-admin-reconcile',id]);return typeof o.gatewayReconcile==='function'?o.gatewayReconcile(id):o.gatewayReconcile||{success:false,code:'UNKNOWN',error:'Synthetic unknown'};},
- cancelGatewayCheckoutAction:async(id)=>{calls.push(['gateway-cancel',id]);return o.gatewayCancel||{success:true,orderId:id,cancelled:false,outcome:'requires_review',replayed:false,invoiceId:ORDER};},
  },
  '@/app/(lms)/(dashboard)/admin/marketing/actions':{
  getUserPendingOrder:async()=>typeof o.pendingRead==='function'?o.pendingRead():o.pendingFailure?{success:false,error:'PRIVATE PENDING'}:{success:true,order:Object.hasOwn(o,'pending')?o.pending:null},
  getActivePaymentAccounts:async()=>{if(o.realAccounts)return load('src/app/(lms)/(dashboard)/admin/marketing/actions.ts').getActivePaymentAccounts();if(o.accountsThrows)throw new Error('PRIVATE ACCOUNTS');return Object.hasOwn(o,'accounts')?o.accounts:[account];},
  getCheckoutPaymentAccounts:async()=>{if(o.realAccounts)return load('src/app/(lms)/(dashboard)/admin/marketing/actions.ts').getCheckoutPaymentAccounts();if(o.accountsThrows)throw new Error('PRIVATE ACCOUNTS');return {success:true,accounts:Object.hasOwn(o,'accounts')?o.accounts:[account]};},
  cancelCheckoutOrder:async(orderId)=>{calls.push(['cancel',orderId]);return typeof o.cancel==='function'?o.cancel():{success:true};},uploadPaymentProof:async(orderId,form)=>{calls.push(['upload',orderId,form]);return typeof o.upload==='function'?o.upload(orderId,form):o.upload||{success:true};},
- getOrderForPayment:async(orderId)=>{if(o.orderThrows)throw new Error('PRIVATE LOAD');if(typeof o.order==='function')return o.order(orderId);return {success:true,order:o.order?{...o.order,...(o.gatewayPayment?{gatewayPayment:o.gatewayPayment}:{})}:null};},
+ getOrderForPayment:async(orderId)=>{if(o.orderThrows)throw new Error('PRIVATE LOAD');if(typeof o.order==='function')return o.order(orderId);return {success:true,order:o.order?{...o.order}:null};},
  createCheckoutOrder:async args=>{calls.push(['bundle',args]);if(o.bundleThrows)throw new Error('PRIVATE BUNDLE');return typeof o.bundle==='function'?o.bundle(args):Object.hasOwn(o,'bundle')?o.bundle:{success:true,orderId:ORDER};}},
  '@/app/(lms)/(dashboard)/admin/marketing/modular-checkout-actions':{createModularOrder:async args=>{calls.push(['modular',args]);if(o.modularThrows)throw new Error('PRIVATE ACTION');return typeof o.modular==='function'?o.modular(args):o.modular||{success:true,orderId:ORDER,amount:100000,status:'pending',isIdempotentReplay:false,items:receipt().data.items};}},
  '@/app/(lms)/(dashboard)/admin/marketing/module-actions':{getPublicModulesAction:async()=>{if(o.catalogThrows)throw new Error('PRIVATE CATALOG');return {success:true,data:o.catalog||catalog};}},
@@ -129,7 +123,7 @@ for(const [name,order,accounts,expected]of [
  ['no account',{payment_method:'manual_transfer'},[account],null],
  ['inactive',{payment_method:'manual_transfer',payment_account_id:ACCOUNT},[{...account,is_active:false}],null],
  ['bad structured does not downgrade to notes',{payment_method:'manual_transfer',payment_account_id:'bad',notes:`Selected account: ${ACCOUNT}`},[account],null],
- ['gateway',{payment_method:'duitku_sandbox',payment_account_id:ACCOUNT},[account],null],
+ ['legacy removed gateway',{payment_method:'duitku_sandbox',payment_account_id:ACCOUNT},[account],null],
  ['duplicate catalog account',{payment_method:'manual_transfer',payment_account_id:ACCOUNT},[account,account],null],
  ['ewallet versus bank',{payment_method:'ewallet',payment_account_id:ACCOUNT},[account],null],
  ['bank versus ewallet',{payment_method:'bank_transfer',payment_account_id:ACCOUNT},[{...account,method_type:'ewallet'}],null],
@@ -147,8 +141,8 @@ test('actual payment UI never substitutes the first bank for a different bound a
 test('actual paid-without-grant UI says review, not payment+access complete',async()=>{
  const h=harness({order:{id:ORDER,status:'paid',access_granted:false,amount:100000,payment_method:'manual_transfer'}});const tree=await readyPayment(h);assert.doesNotMatch(text(tree),/Mulai Belajar|Pembayaran Berhasil!/);assert.match(text(tree),/akses.*(?:diperiksa|diverifikasi)|peninjauan/i);
 });
-test('actual gateway payment UI never offers manual bank instructions or proof upload',async()=>{
- const h=harness({order:{id:ORDER,status:'pending',payment_method:'duitku_sandbox',amount:100000}});const tree=await readyPayment(h);assert.doesNotMatch(text(tree),/Silakan transfer|Synthetic Bank/);assert.equal(nodes(tree).filter(n=>n.type==='input'&&n.props.type==='file').length,0);
+test('actual legacy removed-gateway payment is quarantined: no manual bank instructions, proof upload or live gateway action',async()=>{
+ const h=harness({order:{id:ORDER,status:'pending',payment_method:'duitku_sandbox',amount:100000}});const tree=await readyPayment(h);assert.doesNotMatch(text(tree),/Silakan transfer|Synthetic Bank/);assert.equal(nodes(tree).filter(n=>n.type==='input'&&n.props.type==='file').length,0);assert.match(text(tree),/Provider pesanan belum dapat diverifikasi/);assert.equal(h.calls.filter(c=>/^(gateway|midtrans)-/.test(c[0])).length,0);
 });
 async function readyPayment(h,orderId=ORDER){h.render(paymentFile,{params:{orderId}});await h.settle();return h.render(paymentFile,{params:{orderId}});}
 
@@ -188,8 +182,8 @@ test('actual stale program response cannot overwrite the newly selected program'
  let release;const deferred=new Promise(r=>{release=r;});const h=harness({query:'program=p&tier=expert',programReceipt:filters=>filters.some(([k,v])=>k==='slug'&&v==='p')?deferred:{data:{...program,id:OTHER,slug:'q',name:'Program Q'},error:null}});
  await ready(h);h.setQuery('program=q&tier=expert');h.render();await h.settle();let t=h.render();assert.match(text(t),/Program Q/);release({data:program,error:null});await h.settle();t=h.render();assert.match(text(t),/Program Q/);
 });
-test('actual gateway remains default-closed and never labels a manual order as gateway',async()=>{
- const h=harness({query:'program=p&tier=expert'});let t=await ready(h);const radio=nodes(t).find(n=>n.type==='input'&&n.props.value==='duitku');assert.ok(radio);assert.equal(radio.props.disabled,true);radio.props.onChange();t=h.render();assert.equal(nodes(t).some(n=>n.type==='input'&&n.props.value==='duitku_sandbox'),false);assert.equal(h.calls.filter(c=>['bundle','modular','gateway-create'].includes(c[0])).length,0);
+test('actual checkout offers only manual transfer and Midtrans and never labels a manual order as gateway',async()=>{
+ const h=harness({query:'program=p&tier=expert'});let t=await ready(h);const radios=nodes(t).filter(n=>n.type==='input'&&n.props.name==='paymentMethodType').map(n=>n.props.value);assert.deepEqual(radios,['manual_transfer','midtrans']);assert.doesNotMatch(text(t),/Duitku/i);assert.equal(nodes(t).some(n=>n.type==='select'&&['gatewayAccountId','gatewayChannelCode'].includes(n.props.name)),false);assert.equal(h.calls.filter(c=>['bundle','modular'].includes(c[0])||/^gateway-/.test(c[0])).length,0);
 });
 for(const size of [1,50])test('actual modular UI sends exact '+size+' IDs, no client price and never whole-bundle fallback',async()=>{
  const ids=Array.from({length:size},(_,i)=>id(500+i)),items=receipt(ids).data.items;

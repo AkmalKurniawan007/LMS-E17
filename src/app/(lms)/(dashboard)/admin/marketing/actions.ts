@@ -11,6 +11,8 @@ import type { ConfirmCheckoutOrderResult } from '@/lib/checkout-confirmation'
 // Classification is containment only, never payment or entitlement authority.
 // A malformed/non-null canonical marker is quarantined rather than sent through
 // legacy multiwrites. SELECT * remains server-only for pre-apply compatibility.
+// Legacy 'duitku*' payment_method values (provider removed) stay canonical so they
+// are quarantined read-only/needs-review, never routed to manual or live actions.
 function isCanonicalCheckoutOrder(value: any): boolean {
   return !!value && (value.intent_id != null || value.scope_hash != null ||
     (typeof value.payment_method === 'string' && /^(duitku|midtrans)/.test(value.payment_method)))
@@ -206,12 +208,6 @@ export async function cancelCheckoutOrder(orderId: string, reason?: string) {
       return { success: false, error: 'Pesanan belum dapat diverifikasi.' }
     }
     if (isCanonicalCheckoutOrder(order)) {
-      const { cancelGatewayCheckoutAction } = await import('@/app/[locale]/(marketing)/checkout/actions')
-      const result = await cancelGatewayCheckoutAction(orderId)
-      if (result.success === true && result.orderId === orderId && result.cancelled === true && result.outcome === 'cancelled') {
-        revalidatePath('/admin/marketing/orders')
-        return { success: true }
-      }
       return { success: false, outcome: 'requires_review', error: 'Invoice memerlukan peninjauan. Pembayaran eksternal tidak dibatalkan; jangan membayar ulang.' }
     }
 
@@ -591,21 +587,7 @@ export async function getOrderForPayment(orderId: string) {
           access_granted: false, midtransPayment: p,
         } }
       }
-      if (!['duitku', 'duitku_sandbox', 'duitku_production'].includes(data.payment_method)) {
-        return { success: false, error: 'Provider pesanan belum dapat diverifikasi. Hubungi admin; jangan melakukan pembayaran baru.' }
-      }
-      const { getGatewayPaymentAction } = await import('@/app/[locale]/(marketing)/checkout/actions')
-      const result = await getGatewayPaymentAction(data.id)
-      if (result.success !== true || result.payment.orderId !== data.id || result.payment.amount !== data.amount) {
-        return { success: false, error: 'Invoice belum dapat diverifikasi. Jangan melakukan pembayaran baru.' }
-      }
-      const p = result.payment
-      return { success: true, order: {
-        id: p.orderId, program_id: p.programId, program_name: p.programName,
-        tier_type: p.tierType, amount: p.amount, status: p.orderStatus,
-        payment_method: 'duitku', order_kind: p.orderKind, access_granted: false,
-        gatewayPayment: p,
-      } }
+      return { success: false, error: 'Provider pesanan belum dapat diverifikasi. Hubungi admin; jangan melakukan pembayaran baru.' }
     }
     let items: unknown[] | undefined
     if (data.order_kind === 'modular') {

@@ -5,7 +5,7 @@
  * 1. Module picker logic (selection, deselection, select all, owned filtering)
  * 2. Dynamic price sum calculation (Package 1 modular vs Packages 2 & 3 full bundles)
  * 3. Server-authoritative quote calculation & invariant enforcement
- * 4. Payment method choice (Manual Transfer vs Duitku Sandbox QRIS/VA)
+ * 4. Payment method choice (Manual Transfer vs Midtrans Snap)
  * 5. Admin module action validation & fail-closed security rules
  *
  * Runs offline using Node.js built-in `node:test` and `node:assert/strict`.
@@ -322,7 +322,7 @@ test('SUITE 4: Payment Method Selection & Checkout Rules', async (t) => {
     assert.strictEqual(validatePaymentSelection('manual_transfer', 'acc-uuid-123').ok, true)
   })
 
-  await t.test('4.2 Duitku Sandbox does not require manual account selection', () => {
+  await t.test('4.2 Midtrans Snap does not require manual account selection', () => {
     function validatePaymentSelection(method, accountId) {
       if (method === 'manual_transfer') {
         if (!accountId) return { ok: false, error: 'Pilih rekening' }
@@ -330,15 +330,15 @@ test('SUITE 4: Payment Method Selection & Checkout Rules', async (t) => {
       return { ok: true }
     }
 
-    assert.strictEqual(validatePaymentSelection('duitku_sandbox', null).ok, true)
-    assert.strictEqual(validatePaymentSelection('duitku_sandbox', '').ok, true)
+    assert.strictEqual(validatePaymentSelection('midtrans', null).ok, true)
+    assert.strictEqual(validatePaymentSelection('midtrans', '').ok, true)
   })
 
   await t.test('4.3 Order notes accurately embed modular selections and payment metadata', () => {
     function buildOrderNotes({ paymentMethod, accountId, isModular, selectedModuleIds, moduleTitles }) {
       let notes = paymentMethod === 'manual_transfer'
         ? `Selected account: ${accountId}`
-        : 'Pembayaran Otomatis Duitku Sandbox'
+        : 'Pembayaran Otomatis Midtrans Snap'
 
       if (isModular && selectedModuleIds.length > 0) {
         notes += ` | [Modular: ${selectedModuleIds.join(',')}] (${moduleTitles.join(', ')})`
@@ -356,15 +356,15 @@ test('SUITE 4: Payment Method Selection & Checkout Rules', async (t) => {
     assert.match(manualNotes, /Selected account: acc-uuid-999/)
     assert.match(manualNotes, /\[Modular: 11111111-1111-4111-8111-111111111111,22222222-2222-4222-8222-222222222222\]/)
 
-    const duitkuNotes = buildOrderNotes({
-      paymentMethod: 'duitku_sandbox',
+    const midtransNotes = buildOrderNotes({
+      paymentMethod: 'midtrans',
       accountId: null,
       isModular: true,
       selectedModuleIds: [MOD_2_ID],
       moduleTitles: ['Modul 2'],
     })
-    assert.match(duitkuNotes, /Pembayaran Otomatis Duitku Sandbox/)
-    assert.match(duitkuNotes, /\[Modular: 22222222-2222-4222-8222-222222222222\]/)
+    assert.match(midtransNotes, /Pembayaran Otomatis Midtrans Snap/)
+    assert.match(midtransNotes, /\[Modular: 22222222-2222-4222-8222-222222222222\]/)
   })
 })
 

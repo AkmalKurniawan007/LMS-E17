@@ -541,10 +541,9 @@ export async function verifyUserProgramAccess(
         if (order.status !== 'confirmed' && order.status !== 'paid') continue
         if (isCanonicalOrder(order)) {
           if (order.order_kind !== 'modular') continue
-          if (order.payment_method === 'midtrans') {
-            if (!(await current(order))) continue
-          } else if (!['duitku','duitku_sandbox','duitku_production'].includes(order.payment_method)) continue
-          // Existing Duitku exact active module grants retain accepted lifecycle checks.
+          // Only Midtrans canonical orders grant modules; any other canonical provider is quarantined.
+          if (order.payment_method !== 'midtrans') continue
+          if (!(await current(order))) continue
         }
 
         verifiedOwnedModuleIds.add(grant.module_id.toLowerCase())

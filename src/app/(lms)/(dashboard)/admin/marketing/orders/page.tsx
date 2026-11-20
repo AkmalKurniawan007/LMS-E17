@@ -6,9 +6,8 @@ import {
   Loader2, ChevronDown, Filter, Search, Edit2, Video, Key, Users, Layers
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { reconcileGatewayPaymentAsAdminAction } from '@/app/[locale]/(marketing)/checkout/actions'
 import { MidtransAdminPanel } from '@/components/marketing/checkout/MidtransAdminPanel'
-import { canonicalPaymentProvider, isCanonicalOrder as classifyCanonicalOrder, isGatewayPayment } from '@/lib/payments/checkout-routing'
+import { canonicalPaymentProvider, isCanonicalOrder as classifyCanonicalOrder } from '@/lib/payments/checkout-routing'
 import {
   getAllOrders,
   getOrderStats,
@@ -143,42 +142,6 @@ function OrderModal({
   const [isRefreshing, setIsRefreshing] = React.useState(false)
   const [reviewWarning, setReviewWarning] = React.useState<string | null>(initialReviewWarning || null)
   const [isMutationLocked, setIsMutationLocked] = React.useState(Boolean(initialReviewWarning))
-
-  const canonicalTarget = React.useRef<string | null>(null)
-  React.useLayoutEffect(() => {
-    canonicalTarget.current = order.id
-    return () => { canonicalTarget.current = null }
-  }, [order.id])
-  async function handleCanonicalReconcile() {
-    const target = order.id
-    if (canonicalPaymentProvider(order) !== 'duitku' || canonicalTarget.current !== target || isSavingRef.current) return
-    isSavingRef.current = true
-    setIsSaving(true)
-    onSetInFlight?.(target, true)
-    try {
-      const result = await reconcileGatewayPaymentAsAdminAction(target)
-      if (canonicalTarget.current !== target) return
-      let message = 'Status belum dapat dipastikan. Jangan mengubah status manual, menerbitkan manfaat, atau membuat tagihan kedua.'
-      if (result?.success === true && isGatewayPayment(result.payment, target)) {
-        message = result.payment.fulfillmentStatus === 'needs_review' ? 'Pembayaran atau manfaat memerlukan peninjauan. Tidak ada batch atau hak paket yang diterbitkan otomatis.'
-          : result.payment.paymentStatus === 'paid' ? 'Pembayaran tercatat. Periksa hak item yang benar-benar diterbitkan; bukan bukti seluruh manfaat paket aktif.'
-          : 'Status pembayaran belum terkonfirmasi lunas. Gunakan invoice yang sama; jangan meminta pembayaran ulang bila pembeli sudah membayar.'
-      }
-      setReviewWarning(message)
-      onSetReviewWarning?.(target, message)
-      await onRefresh()
-    } catch {
-      if (canonicalTarget.current === target) {
-        const message = 'Hasil pemeriksaan belum dapat dipastikan. Jangan melakukan konfirmasi atau perubahan status manual.'
-        setReviewWarning(message)
-        onSetReviewWarning?.(target, message)
-      }
-    } finally {
-      isSavingRef.current = false
-      onSetInFlight?.(target, false)
-      if (canonicalTarget.current === target) setIsSaving(false)
-    }
-  }
 
   const allowedOptions = React.useMemo(() => {
     if (order.status === 'pending') {
@@ -334,13 +297,12 @@ function OrderModal({
   if (isCanonicalOrder) return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => { if (!isSavingRef.current) onClose() }}>
       <section role="dialog" aria-label="Pesanan canonical" className="bg-white rounded-xl p-6 max-w-lg w-full space-y-4" onClick={e => e.stopPropagation()}>
-        <h2 className="font-bold text-lg">Pesanan canonical — {canonicalPaymentProvider(order) === 'midtrans' ? 'Midtrans' : canonicalPaymentProvider(order) === 'duitku' ? 'Duitku' : 'Provider belum terverifikasi'}</h2>
+        <h2 className="font-bold text-lg">Pesanan canonical — {canonicalPaymentProvider(order) === 'midtrans' ? 'Midtrans' : 'Provider belum terverifikasi'}</h2>
         <p>{order.program_name} — {formatPrice(order.amount)}</p>
         <p>Status pesanan: {STATUS_MAP[order.status]?.label || order.status}</p>
         {canonicalPaymentProvider(order) === 'midtrans' && <MidtransAdminPanel key={order.id} orderId={order.id} />}
         <p className="text-sm">Pembayaran dan manfaat berbeda. Tidak tersedia konfirmasi pembayaran manual, unggah bukti, perubahan status manual, atau placement otomatis. Penempatan Midtrans hanya melalui pemilihan batch terpisah dengan otorisasi admin dan pemeriksaan hak terkini. Pemeriksaan tidak membuat invoice baru.</p>
         {reviewWarning && <p role="alert" className="bg-amber-50 text-amber-900 p-3 rounded">{reviewWarning}</p>}
-        {canonicalPaymentProvider(order) === 'duitku' && <Button disabled={isSaving} onClick={handleCanonicalReconcile}>{isSaving ? 'Memeriksa…' : 'Periksa Pembayaran'}</Button>}
         <Button variant="outline" disabled={isSaving} onClick={onClose}>Tutup</Button>
       </section>
     </div>

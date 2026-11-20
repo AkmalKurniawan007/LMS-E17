@@ -38,10 +38,11 @@ for(const state of ['available','unavailable','needs_review'])test('authenticate
  let calls=0;const client={rpc:async(name,args)=>{calls++;assert.equal(name,'get_midtrans_checkout_v2');assert.deepEqual(args,{p_order_id:ORDER});return {data:read,error:null};}};
  const r=await h.resolver(h.service,USER,program,{userId:USER,client});assert.equal(r.ok,true);assert.equal(calls,1);assert.equal(r.data.isFullAccess,state==='available');assert.equal(r.data.hasAccess,state==='available');
 });
+// Legacy 'duitku' rows (provider removed) are quarantined like any unknown canonical provider.
 for(const provider of ['midtrans','duitku','unknown'])test('canonical '+provider+' module grant never widens program rights',async()=>{
  const moduleId=id(20);const h=load({users:[{id:USER,role:null}],checkout_orders:[{id:ORDER,user_id:USER,program_id:PROGRAM,status:'paid',order_kind:'modular',tier_type:'junior',payment_method:provider,intent_id:id(4)}],module_access_grants:[{id:id(21),user_id:USER,program_id:PROGRAM,module_id:moduleId,checkout_order_id:ORDER,is_active:true,expires_at:null}]});
  const r=await h.resolver(h.service,USER,program,{userId:USER,client:{rpc:async()=>({data:{...fixture().read,order_kind:'modular',tier_type:'junior',class_state:'not_applicable',payment_state:'received',material_state:'available'},error:null})}});
- assert.equal(r.ok,true);assert.equal(r.data.isFullAccess,false);assert.deepEqual(r.data.ownedModuleIds,provider==='unknown'?[]:[moduleId]);
+ assert.equal(r.ok,true);assert.equal(r.data.isFullAccess,false);assert.deepEqual(r.data.ownedModuleIds,provider==='midtrans'?[moduleId]:[]);
 });
 test('wrong authenticated owner cannot use otherwise available current bundle',async()=>{
  const h=load({users:[{id:USER,role:null}],checkout_orders:[{id:ORDER,user_id:USER,program_id:PROGRAM,status:'paid',order_kind:'bundle',tier_type:'expert',payment_method:'midtrans',intent_id:id(4)}]});

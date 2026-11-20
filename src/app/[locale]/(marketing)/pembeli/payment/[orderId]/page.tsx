@@ -7,7 +7,6 @@ import { Link } from "@/i18n/routing";
 import { resolveManualPaymentAccount, isManualCheckoutMethod, getCheckoutPaymentState } from "@/lib/checkout-flow";
 import { isValidUuid } from "@/lib/modular-checkout";
 import { canonicalPaymentProvider } from '@/lib/payments/checkout-routing';
-import { GatewayPaymentPanel } from '@/components/marketing/checkout/gateway-payment-panel';
 import { MidtransPaymentPanel } from '@/components/marketing/checkout/MidtransPaymentPanel';
 import { CheckCircle, Building, Wallet, Upload, Loader2, Copy, Clock, XCircle, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -147,9 +146,6 @@ export default function PaymentWaitingPage({ params }: { params: Promise<{ order
   if (provider === 'midtrans') {
     return order.midtransPayment ? <div className="px-6 py-12"><MidtransPaymentPanel key={order.id} payment={order.midtransPayment} /></div>
       : <p role="alert">Invoice belum dapat diverifikasi. Jangan membayar ulang; hubungi admin.</p>;
-  }
-  if (provider === 'duitku') {
-    return <div className="px-6 py-12"><GatewayPaymentPanel key={order.id} orderId={order.id} initialPayment={order.gatewayPayment} /></div>;
   }
   if (provider === 'quarantined') return <p role="alert">Provider pesanan belum dapat diverifikasi. Jangan membayar ulang; hubungi admin.</p>;
 

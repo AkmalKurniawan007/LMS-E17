@@ -29,9 +29,7 @@ import {
   cancelCheckoutOrder,
   type PaymentAccount,
 } from "@/app/(lms)/(dashboard)/admin/marketing/actions";
-import { getGatewayReadinessAction, createGatewayCheckoutAction, createMidtransCheckoutAction, getMidtransCheckoutQuoteAction } from '@/app/[locale]/(marketing)/checkout/actions';
-import { isGatewayReadiness, isGatewayPayment } from '@/lib/payments/checkout-routing';
-import type { GatewayReadinessResult } from '@/lib/payments/duitku-checkout';
+import { createMidtransCheckoutAction, getMidtransCheckoutQuoteAction } from '@/app/[locale]/(marketing)/checkout/actions';
 import { createModularOrder } from "@/app/(lms)/(dashboard)/admin/marketing/modular-checkout-actions";
 import { getPublicModulesAction } from "@/app/(lms)/(dashboard)/admin/marketing/module-actions";
 import { parseCheckoutQuery, readCheckoutProgram, isCheckoutReadReceipt, isCheckoutCreated } from "@/lib/checkout-flow";
@@ -116,26 +114,13 @@ function CheckoutForm() {
   const [selectedTierType, setSelectedTierType] = React.useState<string>(tierParam || "complete");
   const [paymentAccounts, setPaymentAccounts] = React.useState<PaymentAccount[]>([]);
   const [selectedAccountId, setSelectedAccountId] = React.useState<string>("");
-  const [paymentMethodType, setPaymentMethodType] = React.useState<"manual_transfer" | "midtrans" | "duitku">("manual_transfer");
+  const [paymentMethodType, setPaymentMethodType] = React.useState<"manual_transfer" | "midtrans">("manual_transfer");
   const [programModules, setProgramModules] = React.useState<SafePublicModuleDTO[]>([]);
   const [modulesError, setModulesError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [loadedCatalogProgramId, setLoadedCatalogProgramId] = React.useState<string | null>(null);
-  const [gatewayReadiness, setGatewayReadiness] = React.useState<GatewayReadinessResult | null>(null);
-  const [gatewayLoading, setGatewayLoading] = React.useState(true);
-  const [gatewayAccountId, setGatewayAccountId] = React.useState('');
-  const [gatewayChannelCode, setGatewayChannelCode] = React.useState('');
   const [manualAccountsError, setManualAccountsError] = React.useState('');
-  React.useEffect(() => {
-    let cancelled = false;
-    setGatewayLoading(true);
-    getGatewayReadinessAction().then(r => {
-      if (!cancelled) setGatewayReadiness(isGatewayReadiness(r) ? r : null);
-    }).catch(() => { if (!cancelled) setGatewayReadiness(null); })
-      .finally(() => { if (!cancelled) setGatewayLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
 
   const [loadError, setLoadError] = React.useState("");
   const [checkoutUncertain, setCheckoutUncertain] = React.useState(false);
@@ -303,10 +288,6 @@ function CheckoutForm() {
   const isUnknownTier = !selectedTier;
   const programIdentifier = program?.slug || program?.id || programSlug || "";
 
-  const gatewayAccounts = isGatewayReadiness(gatewayReadiness) && gatewayReadiness.ready ? gatewayReadiness.accounts : [];
-  const isGatewayReady = !gatewayLoading && isModularPackage && gatewayAccounts.length > 0;
-  const gatewayAccount = gatewayAccounts.find(a => a.id === gatewayAccountId);
-  const isGatewaySelectionValid = isGatewayReady && !!gatewayAccount?.channels.some(c => c.code === gatewayChannelCode);
 
   // Parse selection from URL query parameter (?modules=uuid1,uuid2)
   const parsedUrlSelection = React.useMemo(() => {
@@ -436,7 +417,7 @@ function CheckoutForm() {
     return paymentAccounts.filter((a) => a.method_type === "ewallet");
   }, [paymentAccounts]);
 
-  const intentKey = JSON.stringify([queryKey, program?.id, actualTierType, selectedAccountId, paymentMethodType, gatewayAccountId, gatewayChannelCode,
+  const intentKey = JSON.stringify([queryKey, program?.id, actualTierType, selectedAccountId, paymentMethodType,
     selectedModulesList.map(m => m.id), finalPrice, existingPendingOrder?.id, existingPendingOrder?.payment_proof_url, isAuthenticated, loadError]);
   const intentToken = React.useMemo(() => ({}), [intentKey]);
   const activeIntent = React.useRef<object | null>(null);
@@ -495,10 +476,6 @@ function CheckoutForm() {
       setSubmitError("Paket atau pilihan modul tidak valid. Pilih kembali dari halaman program.");
       return;
     }
-    if (paymentMethodType === 'duitku' && (!isGatewaySelectionValid || !isModularPackage)) {
-      setSubmitError('Gateway atau kanal belum tersedia. Periksa pesanan sebelum mencoba kembali.');
-      return;
-    }
     if (paymentMethodType === 'manual_transfer' && isUpgrade) {
       setSubmitError('Kredit upgrade memerlukan verifikasi admin. Jangan membuat pembayaran baru.');
       return;
@@ -542,29 +519,6 @@ function CheckoutForm() {
         release = false;
         setCheckoutCompleted(true);
         router.push(`/pembeli/payment/${result.payment.orderId}`);
-        return;
-      }
-      if (paymentMethodType === 'duitku') {
-        const result = await createGatewayCheckoutAction({ programId: program.id, orderKind: 'modular', tierType: 'junior', moduleIds: selectedModulesList.map(m => m.id), gatewayAccountId, channelCode: gatewayChannelCode, requestKey: requestKeyRef.current });
-        if (result?.success === false && (result.outcome === 'not_started' || result.outcome === 'rejected')) {
-          if (isCurrentIntent()) setSubmitError('Pesanan belum dimulai atau ditolak. Periksa pilihan dan kesiapan pembayaran.');
-          return;
-        }
-        if (!isCurrentIntent()) { uncertain(changedMessage); return; }
-        if (result?.success === false && result.outcome === 'unknown' && isValidUuid(result.orderId)) {
-          release = false;
-          setCheckoutUncertain(true);
-          router.push(`/pembeli/payment/${result.orderId}`);
-          return;
-        }
-        if (!result || result.success !== true || !['pending','recorded','requires_review'].includes(result.outcome) || !isGatewayPayment(result.payment, result.orderId)
-          || result.payment.programId !== program.id || result.payment.orderKind !== 'modular' || result.payment.channelCode !== gatewayChannelCode
-          || result.payment.items.length !== selectedModulesList.length || !selectedModulesList.every(m => result.payment.items.some(i => i.moduleId === m.id))) {
-          uncertain(); return;
-        }
-        release = false;
-        setCheckoutCompleted(true);
-        router.push(`/pembeli/payment/${result.orderId}`);
         return;
       }
       if (isModularPackage) {
@@ -932,9 +886,7 @@ function CheckoutForm() {
                     <div>
                       <p className="font-semibold">Informasi Transaksi Modul Mandiri:</p>
                       <p className="text-amber-800 mt-0.5">
-                        {isGatewayReady
-                          ? 'Duitku tersedia untuk pilihan modul melalui akun dan kanal yang disetujui. Status pembayaran diperiksa terpisah dari penerbitan akses item pesanan.'
-                          : 'Pembayaran daring belum tersedia tanpa kesiapan backend dan persetujuan operator. Transfer manual tetap mengikuti verifikasi admin; pengiriman bukti tidak otomatis menerbitkan akses.'}
+                        Pembayaran daring melalui Midtrans Snap diperiksa oleh server. Transfer manual tetap mengikuti verifikasi admin; pengiriman bukti tidak otomatis menerbitkan akses.
                       </p>
                     </div>
                   </div>
@@ -976,7 +928,7 @@ function CheckoutForm() {
               Pilih Metode Pembayaran
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
               <label
                 className={`p-4 rounded-xl border-2 cursor-pointer flex flex-col justify-between transition-all ${
                   paymentMethodType === "manual_transfer"
@@ -1034,43 +986,6 @@ function CheckoutForm() {
                 </div>
               </label>
 
-              <label
-                className={`p-4 rounded-xl border-2 transition-all ${
-                  !isGatewayReady
-                    ? "border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed"
-                    : paymentMethodType === "duitku"
-                    ? "border-sky-500 bg-sky-50/40 ring-1 ring-sky-500 shadow-sm cursor-pointer"
-                    : "border-slate-200 bg-white hover:border-slate-300 cursor-pointer"
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2">
-                    <QrCode className="w-4 h-4 text-sky-600" />
-                    <span className="font-bold text-slate-900 text-sm">
-                      Duitku Gateway
-                    </span>
-                  </div>
-                  <input
-                    type="radio"
-                    name="paymentMethodType"
-                    value="duitku"
-                    disabled={!isGatewayReady}
-                    checked={paymentMethodType === 'duitku'}
-                    onChange={() => { if (isGatewayReady) setPaymentMethodType('duitku'); }}
-                    className="w-4 h-4 text-sky-600 border-slate-300"
-                  />
-                </div>
-                <div className="mt-2">
-                  <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider mb-1 ${
-                    !isGatewayReady ? "bg-amber-100 text-amber-800" : "bg-sky-100 text-sky-800"
-                  }`}>
-                    {isGatewayReady ? 'Duitku QRIS / VA' : 'Gateway Belum Tersedia'}
-                  </span>
-                  <p className="text-xs text-slate-500">
-                    {isGatewayReady ? 'Pilih akun dan kanal yang disetujui. Detail tagihan diterbitkan dari snapshot server.' : 'Memerlukan kesiapan backend dan persetujuan operator.'}
-                  </p>
-                </div>
-              </label>
             </div>
 
             {/* If Midtrans: Show informational banner */}
@@ -1185,23 +1100,6 @@ function CheckoutForm() {
               </div>
             )}
 
-            {paymentMethodType === 'duitku' && (
-              <div className="p-4 rounded-xl border border-sky-200 bg-sky-50/60 space-y-3">
-                <label className="block text-sm font-semibold">Akun gateway
-                  <select name="gatewayAccountId" aria-label="Akun gateway" value={gatewayAccountId} className="block w-full border rounded p-2" onChange={e => { setGatewayAccountId(e.target.value); setGatewayChannelCode(''); }}>
-                    <option value="">Pilih akun gateway</option>
-                    {gatewayAccounts.map((a, n) => <option key={a.id} value={a.id}>Duitku {n + 1}</option>)}
-                  </select>
-                </label>
-                <label className="block text-sm font-semibold">Kanal pembayaran
-                  <select name="gatewayChannelCode" aria-label="Kanal pembayaran" value={gatewayChannelCode} disabled={!gatewayAccount} className="block w-full border rounded p-2" onChange={e => setGatewayChannelCode(e.target.value)}>
-                    <option value="">Pilih QRIS / Virtual Account</option>
-                    {gatewayAccount?.channels.map(c => <option key={c.code} value={c.code}>{c.type === 'va' ? 'Virtual Account' : 'QRIS'} — {c.code}</option>)}
-                  </select>
-                </label>
-                <p className="text-xs text-slate-600">Jika respons belum pasti, periksa invoice yang sama. Jangan membuat pembayaran kedua.</p>
-              </div>
-            )}
           </div>
         </div>
 
@@ -1317,11 +1215,10 @@ function CheckoutForm() {
 
             <Button
               onClick={handleCreateOrder}
-              data-gateway-submit={paymentMethodType === 'duitku'}
+              data-gateway-submit={paymentMethodType === 'midtrans'}
               disabled={
                 isSubmitting || isCancellingPending || checkoutUncertain || checkoutCompleted || checkoutQuery.invalidSelection || !!loadError || !isQueryCurrent || !isProgramCurrent || isUnknownTier || !selectedTier ||
                 (paymentMethodType === 'manual_transfer' && (accountsLoading || !!manualAccountsError || !selectedAccountId || !!isUpgrade)) ||
-                (paymentMethodType === 'duitku' && (!isGatewaySelectionValid || !!existingPendingOrder)) ||
                 (paymentMethodType === 'midtrans' && (!midtransReady || !!existingPendingOrder)) ||
                 (isModularPackage && (isLoadingModules || !!modulesError || !!selectionError || !hasExplicitSelection || !!existingPendingOrder)) ||
                 (!!existingPendingOrder && (!!existingPendingOrder.payment_proof_url || existingPendingOrder.program_id !== program?.id))
@@ -1342,8 +1239,6 @@ function CheckoutForm() {
                   : isUpgrade
                   ? `Bayar Selisih Upgrade via Midtrans (${formatPrice(finalPrice)})`
                   : `Bayar via Midtrans (${formatPrice(finalPrice)})`
-              ) : paymentMethodType === 'duitku' ? (
-                !isGatewaySelectionValid ? 'Pilih Akun dan Kanal Gateway' : `Bayar via Duitku (${formatPrice(finalPrice)})`
               ) : isModularPackage ? (
                 !hasExplicitSelection
                   ? "Pilih Modul Terlebih Dahulu"

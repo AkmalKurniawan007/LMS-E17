@@ -47,14 +47,6 @@ function loadTypeScriptModule(filePath, mockRequires = {}) {
 const modularCheckoutPath = path.resolve(__dirname, '../src/lib/modular-checkout.ts');
 const modularCheckout = loadTypeScriptModule(modularCheckoutPath);
 
-// 2. Load Duitku fulfillment server
-const fulfillmentPath = path.resolve(__dirname, '../src/lib/payments/duitku-fulfillment.server.ts');
-const fulfillment = loadTypeScriptModule(fulfillmentPath, {
-  '@/utils/supabase/admin': {
-    createAdminClient: () => ({}),
-  },
-});
-
 // ----------------------------------------------------------------------------
 // SUITE 1: Static SQL DDL Schema Audit (STAGING_MODULAR_ORDER_ITEMS_PATCH.sql)
 // ----------------------------------------------------------------------------
@@ -490,70 +482,17 @@ describe('SUITE 4: Admin Modular Confirmation State & Idempotency Rules', () => 
 });
 
 // ----------------------------------------------------------------------------
-// SUITE 5: Duitku Gateway Modular Route & Notes Authority Termination
+// SUITE 5: Removed Duitku Gateway Has No Notes-Based Fulfillment Route
 // ----------------------------------------------------------------------------
-describe('SUITE 5: Duitku Gateway Modular Route & Notes Authority Termination', () => {
-  test('5.1 extractModularModuleIds parses strings safely without throwing', () => {
-    assert.deepEqual(fulfillment.extractModularModuleIds(null), []);
-    assert.deepEqual(fulfillment.extractModularModuleIds(''), []);
-    assert.deepEqual(fulfillment.extractModularModuleIds('Ordinary note text'), []);
-    assert.deepEqual(
-      fulfillment.extractModularModuleIds('[Modular: 550e8400-e29b-41d4-a716-446655440000]'),
-      ['550e8400-e29b-41d4-a716-446655440000']
-    );
-  });
-
-  test('5.2 fulfillDuitkuOrder rejects order-only invocation before any persistence access', async () => {
-    let statusUpdated = false;
-    let grantsCreated = false;
-    let persistenceAccesses = 0;
-
-    const mockAdminClient = {
-      rpc: () => { persistenceAccesses++; throw new Error('Order-only invocation must not dispatch settlement'); },
-      from: (table) => {
-        persistenceAccesses++;
-        const query = {
-          select: () => query,
-          eq: () => query,
-          maybeSingle: async () => {
-            if (table === 'checkout_orders') {
-              return {
-                data: {
-                  id: 'a0000000-0000-4000-8000-000000000001',
-                  user_id: '11111111-1111-4111-8111-111111111111',
-                  tier_type: 'junior',
-                  order_kind: 'modular',
-                  status: 'pending',
-                  notes: '[Modular: 550e8400-e29b-41d4-a716-446655440000]',
-                },
-                error: null,
-              };
-            }
-            return { data: null, error: null };
-          },
-          update: () => {
-            statusUpdated = true;
-            return query;
-          },
-          in: () => query,
-          upsert: () => {
-            grantsCreated = true;
-            return { error: null };
-          },
-        };
-        return query;
-      },
-    };
-
-    const res = await fulfillment.fulfillDuitkuOrder('a0000000-0000-4000-8000-000000000001', {
-      adminClient: mockAdminClient,
-    });
-
-    assert.equal(res.success, false);
-    assert.match(res.error, /Order-only fulfillment is not supported/i);
-    assert.equal(res.retryable, false);
-    assert.equal(persistenceAccesses, 0, 'Order-only invocation MUST NOT read or mutate persistence');
-    assert.equal(statusUpdated, false, 'Status MUST NOT be updated to paid');
-    assert.equal(grantsCreated, false, 'Grants MUST NOT be created from notes');
+describe('SUITE 5: Removed Duitku Gateway Has No Notes-Based Fulfillment Route', () => {
+  test('5.1 Duitku fulfillment module and webhook route are removed', () => {
+    for (const rel of [
+      '../src/lib/payments/duitku-fulfillment.server.ts',
+      '../src/lib/payments/duitku.server.ts',
+      '../src/lib/payments/duitku-checkout.server.ts',
+      '../src/app/api/webhooks/duitku/route.ts',
+    ]) {
+      assert.equal(fs.existsSync(path.resolve(__dirname, rel)), false, `${rel} must not exist`);
+    }
   });
 });

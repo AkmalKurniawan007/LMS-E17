@@ -399,11 +399,12 @@ test('SUITE 5: Checkout Invariants & Backend Gap Security Shielding', async (t) 
     assert.match(checkoutSource, /\/belajar-mandiri\/\${encodeURIComponent\(programIdentifier\)}\?modules=/)
   })
 
-  await t.test('5.6 Bundle copy reflects authoritative tier features and Duitku copy is honest sandbox notice', () => {
+  await t.test('5.6 Bundle copy reflects authoritative tier features and Midtrans copy is honest sandbox notice', () => {
     assert.match(checkoutSource, /Seluruh modul \+ manfaat sesuai paket yang dipilih/)
     assert.match(checkoutSource, /selectedTier\?\.features\?\.map/)
-    // Duitku copy is honest testing notice
-    assert.match(checkoutSource, /Mode uji coba pengembang gateway Duitku/)
+    // Midtrans copy is honest testing notice; removed Duitku gateway is never offered
+    assert.match(checkoutSource, /Midtrans Snap Sandbox — uang uji coba/)
+    assert.doesNotMatch(checkoutSource, /duitku/i)
     assert.strictEqual(checkoutSource.includes('Konfirmasi Instan'), false)
   })
 

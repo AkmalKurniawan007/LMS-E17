@@ -15,15 +15,14 @@ test('unsafe fulfillment export removed; unbound creation/inquiry fail closed',a
  await assert.rejects(midtrans.createSnapTransaction({orderId:'order',amount:1}),/Canonical/);
  await assert.rejects(midtrans.getMidtransTransactionStatus('order',{}),/Canonical/);
 });
-test('canonical actions delegate exact arguments without extra authority; Duitku wrappers preserved',async()=>{
+test('canonical actions delegate exact arguments without extra authority; no legacy gateway wrappers exported',async()=>{
  const calls=[];
  const actions=load('src/app/[locale]/(marketing)/checkout/actions.ts',{'@/lib/payments/midtrans-checkout.server':{
  startMidtransCheckout:async input=>{assert.deepEqual(input,{programId:'x',tierType:'expert'});calls.push('start');return {success:false};},
  reconcileMidtransPayment:async id=>{assert.equal(id,'x');calls.push('reconcile');return {success:false};},
- },'@/lib/payments/duitku-checkout.server':{
- getGatewayReadiness:async()=>{calls.push('duitku');return {success:true};},
  }});
  assert.equal((await actions.createMidtransCheckoutAction({programId:'x',tierType:'expert'})).success,false);
  assert.equal((await actions.reconcileMidtransPaymentAction('x')).success,false);
- assert.equal((await actions.getGatewayReadinessAction()).success,true);assert.deepEqual(calls,['start','reconcile','duitku']);
+ assert.deepEqual(calls,['start','reconcile']);
+ for(const name of ['getGatewayReadinessAction','createGatewayCheckoutAction','getGatewayPaymentAction','reconcileGatewayPaymentAction','reconcileGatewayPaymentAsAdminAction','cancelGatewayCheckoutAction'])assert.equal(actions[name],undefined,name);
 });
