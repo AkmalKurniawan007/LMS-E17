@@ -27,17 +27,41 @@ test('independent NULL tier survives owner projection as pending, not an authori
   assert.deepEqual(r.videos,[]);
   assert.deepEqual(r.grants,[]);
 });
-test('actual learner shows projected independent NULL tier verification without material or LMS access',async()=>{
-  const r=await pendingEnrollment(null).api.getOwnedLearnerCards();
-  assert.equal(r.success,true);
+async function renderLearner(cards) {
   const fs=require('node:fs'),path=require('node:path');
   const source=fs.readFileSync(path.join(__dirname,'marketing-checkout-reliability.test.cjs'),'utf8');
   const {harness:uiHarness,nodes,text}=new Function('require','__dirname',source.slice(0,source.indexOf('for(const n of [1,50])'))+'\nreturn {harness,nodes,text};')(require,__dirname);
-  const h=uiHarness({cards:r}),page='src/app/[locale]/(marketing)/pembeli/kelas-saya/page.tsx';
+  const h=uiHarness({cards}),page='src/app/[locale]/(marketing)/pembeli/kelas-saya/page.tsx';
   h.render(page);await h.settle();const tree=h.render(page);
-  assert.match(text(tree),/Pendaftaran Kelas Sedang Diverifikasi/);
-  assert.equal(nodes(tree).find(n=>n.type==='header').props.hasLmsAccess,false);
-  assert.equal(nodes(tree).some(n=>n.type==='a'&&(n.props.href==='/dashboard'||String(n.props.href).startsWith('/belajar-mandiri/'))),false);
+  return {elements:nodes(tree),copy:text(tree)};
+}
+test('actual learner completes the owner load for NULL-tier verification without material or LMS access',async(t)=>{
+  const r=await pendingEnrollment(null).api.getOwnedLearnerCards();
+  assert.equal(r.success,true);
+  const errors=t.mock.method(console,'error',()=>{});
+  const {elements,copy}=await renderLearner(r);
+  assert.deepEqual(errors.mock.calls.map(c=>c.arguments.map(String)),[],'pending banner must not be left behind by the catch path');
+  assert.match(copy,/Pendaftaran Kelas Sedang Diverifikasi/);
+  assert.equal(elements.find(n=>n.type==='header').props.hasLmsAccess,false);
+  assert.equal(elements.some(n=>n.type==='a'&&(n.props.href==='/dashboard'||String(n.props.href).startsWith('/belajar-mandiri/'))),false);
+});
+test('actual learner enables LMS navigation only for a valid enrollment tier',async(t)=>{
+  const r=await pendingEnrollment(null).api.getOwnedLearnerCards();
+  assert.equal(r.success,true);
+  const errors=t.mock.method(console,'error',()=>{});
+  const {elements,copy}=await renderLearner({...r,enrollments:r.enrollments.map(en=>({...en,tier:'expert'}))});
+  assert.equal(elements.find(n=>n.type==='header').props.hasLmsAccess,true);
+  assert.doesNotMatch(copy,/Pendaftaran Kelas Sedang Diverifikasi/);
+  assert.deepEqual(errors.mock.calls.map(c=>c.arguments.map(String)),[]);
+});
+test('actual learner logs a rejected owner projection and keeps LMS/material access off',async(t)=>{
+  const errors=t.mock.method(console,'error',()=>{});
+  const failure=new Error('synthetic projection failure');
+  const {elements,copy}=await renderLearner(async()=>{throw failure;});
+  assert.deepEqual(errors.mock.calls.map(c=>c.arguments),[['Error fetching classes:',failure]]);
+  assert.equal(elements.find(n=>n.type==='header').props.hasLmsAccess,false);
+  assert.doesNotMatch(copy,/Pendaftaran Kelas Sedang Diverifikasi/);
+  assert.equal(elements.some(n=>n.type==='a'&&(n.props.href==='/dashboard'||String(n.props.href).startsWith('/belajar-mandiri/'))),false);
 });
 for(const ref of [undefined,id(3)])test('missing or invalid canonical source never becomes independent NULL-tier pending '+ref,async()=>{
   const r=await pendingEnrollment(ref).api.getOwnedLearnerCards();

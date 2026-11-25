@@ -29,7 +29,9 @@ import {
   cancelCheckoutOrder,
   type PaymentAccount,
 } from "@/app/(lms)/(dashboard)/admin/marketing/actions";
-import { createMidtransCheckoutAction, getMidtransCheckoutQuoteAction } from '@/app/[locale]/(marketing)/checkout/actions';
+import { cancelMidtransCheckoutAction, createMidtransCheckoutAction, getMidtransCheckoutQuoteAction, getEnabledMidtransCoreMethodsAction, getMidtransCoreCheckoutQuoteAction, createMidtransCoreCheckoutAction } from '@/app/[locale]/(marketing)/checkout/actions';
+import { isMidtransPaymentClosed, isMidtransPaymentFor, MIDTRANS_CANCEL_PENDING, MIDTRANS_CANCEL_REVIEW, MIDTRANS_CANCEL_UNKNOWN, MIDTRANS_CORE_METHOD_LABELS } from '@/lib/payments/midtrans-presentation';
+import type { MidtransCoreMethod } from '@/lib/payments/midtrans-core-instructions.server';
 import { createModularOrder } from "@/app/(lms)/(dashboard)/admin/marketing/modular-checkout-actions";
 import { getPublicModulesAction } from "@/app/(lms)/(dashboard)/admin/marketing/module-actions";
 import { parseCheckoutQuery, readCheckoutProgram, isCheckoutReadReceipt, isCheckoutCreated } from "@/lib/checkout-flow";
@@ -114,7 +116,9 @@ function CheckoutForm() {
   const [selectedTierType, setSelectedTierType] = React.useState<string>(tierParam || "complete");
   const [paymentAccounts, setPaymentAccounts] = React.useState<PaymentAccount[]>([]);
   const [selectedAccountId, setSelectedAccountId] = React.useState<string>("");
-  const [paymentMethodType, setPaymentMethodType] = React.useState<"manual_transfer" | "midtrans">("manual_transfer");
+  const [paymentMethodType, setPaymentMethodType] = React.useState<"manual_transfer" | "midtrans" | MidtransCoreMethod>("manual_transfer");
+  const [coreMethods, setCoreMethods] = React.useState<MidtransCoreMethod[]>([]);
+  const [coreQuote, setCoreQuote] = React.useState<{ key: string; amount: number; creditAmount: number; quoteHash: string } | null>(null);
   const [programModules, setProgramModules] = React.useState<SafePublicModuleDTO[]>([]);
   const [modulesError, setModulesError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -357,6 +361,33 @@ function CheckoutForm() {
   const isDiscounted = !isModularPackage && originalPrice > price;
   const quoteSelection = JSON.stringify([ownerId, program?.id, actualTierType, selectedModulesList.map(m => m.id).sort()]);
   const [quotedSelection, setQuotedSelection] = React.useState('');
+  const nativeMethod = paymentMethodType !== 'manual_transfer' && paymentMethodType !== 'midtrans' ? paymentMethodType : null;
+  const coreSelectionKey = JSON.stringify([quoteSelection,nativeMethod]);
+  const nativeEnabled = nativeMethod !== null && coreMethods.includes(nativeMethod);
+  const activeCoreQuote = nativeEnabled && coreQuote?.key === coreSelectionKey ? coreQuote : null;
+  React.useEffect(() => {
+    let current = true;
+    setCoreMethods([]);
+    if (ownerId && isAuthenticated) {
+      getEnabledMidtransCoreMethodsAction().then(methods => {
+        if (current) setCoreMethods(methods.filter(method => Object.hasOwn(MIDTRANS_CORE_METHOD_LABELS, method)));
+      }).catch(() => {});
+    }
+    return () => { current = false; };
+  }, [ownerId,isAuthenticated]);
+  React.useEffect(() => {
+    let current = true;
+    setCoreQuote(null);
+    if (!nativeMethod || !nativeEnabled || !isAuthenticated || !program || selectionError || !['junior','expert','complete'].includes(actualTierType) ||
+        (isModularPackage && !hasExplicitSelection)) return;
+    const input = { programId:program.id, orderKind:isModularPackage ? 'modular' as const : 'bundle' as const,
+      tierType:actualTierType as 'junior' | 'expert' | 'complete', moduleIds:isModularPackage ? selectedModulesList.map(m=>m.id).sort() : [], method:nativeMethod };
+    getMidtransCoreCheckoutQuoteAction(input).then(result => {
+      if (current && result.success && result.quote.method === nativeMethod && Number.isSafeInteger(result.quote.amount) && result.quote.amount > 0 &&
+          /^[a-f0-9]{64}$/.test(result.quote.quoteHash)) setCoreQuote({key:coreSelectionKey,...result.quote});
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [coreSelectionKey,nativeEnabled,isAuthenticated,selectionError,hasExplicitSelection]);
   React.useEffect(() => {
     let cancelled = false;
     setMidtransQuote(null);
@@ -384,6 +415,8 @@ function CheckoutForm() {
       setIsCheckingAuth(false);
       setMidtransQuote(null);
       setQuoteConsent('');
+      setCoreMethods([]);
+      setCoreQuote(null);
       setIsAuthenticated(false);
       setOwnerId('');
       setLoadError('Sesi berubah. Muat ulang untuk memverifikasi akun dan pesanan.');
@@ -393,11 +426,11 @@ function CheckoutForm() {
     return () => subscription.data.subscription.unsubscribe();
   }, []);
   React.useEffect(() => {
-    if (paymentMethodType !== 'midtrans' || !ownerId) return;
-    // Hint only, never authority; no Snap instructions/private payload persisted.
-    // Retain same intent key across revisits, including ambiguous starts.
+    if (paymentMethodType === 'manual_transfer' || !ownerId) return;
+    // Hint only, never authority; no instructions/private payload persisted.
+    // Retain the same intent key across revisits, including ambiguous starts.
     try {
-      const storageKey = 'midtrans-intent:' + quoteSelection;
+      const storageKey = nativeMethod ? 'midtrans-core-intent:' + coreSelectionKey : 'midtrans-intent:' + quoteSelection;
       const stored = window.sessionStorage?.getItem(storageKey);
       if (stored && /^[\x21-\x7e]{16,128}$/.test(stored)) requestKeyRef.current = stored;
       else {
@@ -405,9 +438,9 @@ function CheckoutForm() {
         window.sessionStorage?.setItem(storageKey, requestKeyRef.current);
       }
     } catch { requestKeyRef.current = ''; }
-  }, [quoteSelection, paymentMethodType, ownerId]);
-  const midtransReady = !!midtransQuote?.eligible && quotedSelection === quoteSelection && quoteConsent === midtransQuote.quoteHash;
-  const finalPrice = paymentMethodType === 'midtrans' && quotedSelection === quoteSelection && midtransQuote ? midtransQuote.amount : price;
+  }, [quoteSelection,coreSelectionKey,paymentMethodType,ownerId]);
+  const midtransReady = coreMethods.length === 0 && !!midtransQuote?.eligible && quotedSelection === quoteSelection && quoteConsent === midtransQuote.quoteHash;
+  const finalPrice = activeCoreQuote?.amount ?? (paymentMethodType === 'midtrans' && quotedSelection === quoteSelection && midtransQuote ? midtransQuote.amount : price);
 
   const bankAccounts = React.useMemo(() => {
     return paymentAccounts.filter((a) => a.method_type === "bank_transfer");
@@ -418,7 +451,7 @@ function CheckoutForm() {
   }, [paymentAccounts]);
 
   const intentKey = JSON.stringify([queryKey, program?.id, actualTierType, selectedAccountId, paymentMethodType,
-    selectedModulesList.map(m => m.id), finalPrice, existingPendingOrder?.id, existingPendingOrder?.payment_proof_url, isAuthenticated, loadError]);
+    selectedModulesList.map(m => m.id), finalPrice, activeCoreQuote?.quoteHash, midtransReady, existingPendingOrder?.id, existingPendingOrder?.payment_proof_url, isAuthenticated, loadError]);
   const intentToken = React.useMemo(() => ({}), [intentKey]);
   const activeIntent = React.useRef<object | null>(null);
   // Publish only committed intent, before paint/events; no ref mutation during render.
@@ -435,10 +468,36 @@ function CheckoutForm() {
     setIsCancellingPending(true);
     let cancelled = false;
     try {
-      const res = await cancelCheckoutOrder(existingPendingOrder.id);
+      const target = existingPendingOrder;
+      const res = await cancelCheckoutOrder(target.id);
       if (!isCurrentIntent()) throw new Error("Changed cancellation context");
-      if (res?.success === true) { setExistingPendingOrder(null); cancelled = true; }
-      else throw new Error("Unknown cancellation");
+      if (res?.success === true) {
+        setExistingPendingOrder(null);
+        cancelled = true;
+        return;
+      }
+      if (res?.outcome !== 'requires_review') throw new Error("Unknown cancellation");
+
+      // The canonical action independently verifies the owner and provider of this exact order.
+      const result = await cancelMidtransCheckoutAction(target.id);
+      if (!isCurrentIntent()) throw new Error("Changed cancellation context");
+      const next = result?.success === true && isMidtransPaymentFor(result.payment, target.id, target.program_id)
+        ? result.payment : null;
+      if (result?.success === true && next && result.cancelled === true && result.outcome === 'cancelled' && isMidtransPaymentClosed(next)) {
+        setExistingPendingOrder(null);
+        cancelled = true;
+        return;
+      }
+      setCheckoutUncertain(true);
+      if (next?.paymentState === 'received') {
+        setSubmitError('Pembayaran sudah tercatat. Periksa status pesanan yang sama; jangan membayar ulang.');
+      } else if (result?.success === true && next?.paymentState === 'awaiting_payment' && next.reviewReason === null && result.cancelled === false && result.outcome === 'cancel_pending') {
+        setSubmitError(MIDTRANS_CANCEL_PENDING);
+      } else if (result?.success === true && next && (result.outcome === 'requires_review' || next.paymentState === 'needs_review' || next.reviewReason)) {
+        setSubmitError(MIDTRANS_CANCEL_REVIEW);
+      } else {
+        setSubmitError(MIDTRANS_CANCEL_UNKNOWN);
+      }
     } catch {
       if (activeIntent.current !== null) {
         setCheckoutUncertain(true);
@@ -505,6 +564,24 @@ function CheckoutForm() {
     };
     const changedMessage = "Pilihan checkout berubah saat pesanan diproses. Jangan membuat pembayaran baru. Periksa daftar pesanan atau hubungi admin.";
     try {
+      if (nativeMethod) {
+        if (!activeCoreQuote || existingPendingOrder || !requestKeyRef.current) {
+          setSubmitError('Harga belum terverifikasi atau masih ada pesanan yang perlu diperiksa.'); return;
+        }
+        const result = await createMidtransCoreCheckoutAction({
+          programId:program.id,orderKind:isModularPackage ? 'modular' : 'bundle',tierType:actualTierType as 'junior' | 'expert' | 'complete',
+          moduleIds:isModularPackage ? selectedModulesList.map(m=>m.id).sort() : [],method:nativeMethod,
+          expectedQuoteHash:activeCoreQuote.quoteHash,requestKey:requestKeyRef.current,
+        });
+        if (!isCurrentIntent()) { uncertain(changedMessage); return; }
+        const next = result?.success === true && result.payment.programId === program.id && result.payment.method === nativeMethod && result.payment.amount === activeCoreQuote.amount
+          ? result.payment.orderId : result?.success === false && result.code === 'MIDTRANS_CORE_CHECK_ORDER' && 'orderId' in result ? result.orderId : null;
+        if (!isValidUuid(next)) { uncertain(); return; }
+        release = false;
+        setCheckoutCompleted(true);
+        router.push(`/pembeli/payment/${next}`);
+        return;
+      }
       if (paymentMethodType === 'midtrans') {
         if (!midtransReady || !midtransQuote || existingPendingOrder) { setSubmitError('Periksa quote dan pesanan sebelumnya; persetujuan harga baru diperlukan.'); return; }
         const result = await createMidtransCheckoutAction({
@@ -653,7 +730,9 @@ function CheckoutForm() {
                   : "Anda Memiliki Pesanan yang Belum Selesai"}
               </h3>
               <p className="text-xs md:text-sm text-amber-800 mt-1 leading-relaxed">
-                {existingPendingOrder.program_id === program.id ? (
+                {checkoutUncertain || isCancellingPending ? (
+                  "Periksa status pesanan yang sama sebelum membuat pembayaran baru."
+                ) : existingPendingOrder.program_id === program.id ? (
                   existingPendingOrder.payment_proof_url ? (
                     "Anda telah mengunggah bukti transfer untuk program ini. Admin kami sedang memverifikasinya. Anda dapat memantau statusnya di halaman pembayaran atau Kelas Saya."
                   ) : (
@@ -670,7 +749,7 @@ function CheckoutForm() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs md:text-sm font-bold shadow-sm transition-colors"
                 >
                   <Clock className="w-4 h-4" />
-                  {existingPendingOrder.payment_proof_url
+                  {existingPendingOrder.payment_proof_url || checkoutUncertain || isCancellingPending
                     ? "Lihat Status Pesanan"
                     : "Lanjutkan Pembayaran"}
                 </Link>
@@ -678,7 +757,7 @@ function CheckoutForm() {
                 <button
                   type="button"
                   onClick={handleCancelPending}
-                  disabled={isCancellingPending}
+                  disabled={isCancellingPending || checkoutUncertain}
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-xl text-xs md:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {isCancellingPending ? (
@@ -886,7 +965,7 @@ function CheckoutForm() {
                     <div>
                       <p className="font-semibold">Informasi Transaksi Modul Mandiri:</p>
                       <p className="text-amber-800 mt-0.5">
-                        Pembayaran daring melalui Midtrans Snap diperiksa oleh server. Transfer manual tetap mengikuti verifikasi admin; pengiriman bukti tidak otomatis menerbitkan akses.
+                        Pembayaran otomatis diverifikasi melalui Midtrans. Transfer manual diperiksa admin; pengiriman bukti tidak langsung membuka akses.
                       </p>
                     </div>
                   </div>
@@ -955,7 +1034,28 @@ function CheckoutForm() {
                 </p>
               </label>
 
-              <label
+              {coreMethods.length > 0 && <div className="space-y-4 sm:col-span-2">
+                {([
+                  ['qris', 'QRIS', 'Pindai dengan aplikasi bank atau dompet digital yang mendukung QRIS.'],
+                  ['gopay', 'E-Wallet', 'Bayar langsung lewat aplikasi GoPay.'],
+                  ['bni_va', 'Virtual Account', 'Transfer ke nomor VA BNI dari m-banking, internet banking, atau ATM.'],
+                ] as const).filter(([method]) => coreMethods.includes(method)).map(([method, group, hint]) => (
+                  <div key={method}>
+                    <p className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-500">{group}</p>
+                    <label className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border-2 p-4 transition-colors ${nativeMethod === method ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:border-slate-300'}`}>
+                      <span>
+                        <span className="block text-sm font-bold text-slate-900">{MIDTRANS_CORE_METHOD_LABELS[method]}</span>
+                        <span className="block text-xs text-slate-600">{hint} Status diperbarui otomatis.</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-3">
+                        {nativeMethod === method && activeCoreQuote && <strong className="text-sm text-slate-900">{formatPrice(activeCoreQuote.amount)}</strong>}
+                        <input type="radio" name="paymentMethodType" value={method} checked={nativeMethod === method} onChange={() => setPaymentMethodType(method)} />
+                      </span>
+                    </label>
+                  </div>
+                ))}
+              </div>}
+              {coreMethods.length === 0 && <label
                 className={`p-4 rounded-xl border-2 cursor-pointer flex flex-col justify-between transition-all ${
                   paymentMethodType === "midtrans"
                     ? "border-emerald-500 bg-emerald-50/40 ring-1 ring-emerald-500 shadow-sm"
@@ -976,29 +1076,9 @@ function CheckoutForm() {
                     className="w-4 h-4 text-emerald-600 border-slate-300"
                   />
                 </div>
-                <div className="mt-2">
-                  <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider mb-1 bg-emerald-100 text-emerald-800">
-                    Midtrans Sandbox (QRIS / VA / GoPay / ShopeePay)
-                  </span>
-                  <p className="text-xs text-slate-500">
-                    Pembayaran otomatis instan via QRIS, Virtual Account Bank, dan E-Wallet.
-                  </p>
-                </div>
-              </label>
-
+                <p className="mt-2 text-xs text-slate-600">Untuk uji coba, bukan pembayaran dengan uang sungguhan. Jika tersedia, langkah berikutnya membuka halaman Midtrans.</p>
+              </label>}
             </div>
-
-            {/* If Midtrans: Show informational banner */}
-            {paymentMethodType === "midtrans" && (
-              <div className="pt-2 border-t border-slate-100 mb-2">
-                <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 text-xs text-slate-700 leading-relaxed">
-                  <strong className="text-emerald-900 font-semibold block mb-1">
-                    Pembayaran Otomatis Midtrans Snap Sandbox
-                  </strong>
-                  Setelah pesanan Sandbox terverifikasi, lanjutkan melalui tautan pembayaran Sandbox pada halaman pesanan. Status pembayaran diperiksa oleh server dan tidak selalu tersedia seketika. Hak materi dan penempatan kelas diperiksa secara terpisah.
-                </div>
-              </div>
-            )}
 
             {/* If Manual Transfer: Show accounts selector */}
             {paymentMethodType === "manual_transfer" && (
@@ -1115,7 +1195,7 @@ function CheckoutForm() {
                 <span className="text-slate-300 text-sm max-w-[70%]">
                   {program.name} ({selectedTier?.label})
                 </span>
-                <span className="font-semibold font-mono">{formatPrice(originalPrice)}</span>
+                <span className="font-semibold font-mono">{formatPrice(isDiscounted ? originalPrice : price)}</span>
               </div>
 
               {/* Selected Modules Breakdown for Package 1 */}
@@ -1186,6 +1266,11 @@ function CheckoutForm() {
                 </div>
               )}
 
+              {activeCoreQuote && activeCoreQuote.creditAmount > 0 && (
+                <div className="flex justify-between gap-3 text-emerald-300">
+                  <span>Kredit paket</span><span>-{formatPrice(activeCoreQuote.creditAmount)}</span>
+                </div>
+              )}
               {isUpgrade && upgradeDiscount > 0 && (
                 <div className="flex justify-between items-center text-emerald-300 bg-emerald-950/40 p-2.5 rounded-lg border border-emerald-500/30">
                   <span className="text-xs font-semibold">
@@ -1215,11 +1300,12 @@ function CheckoutForm() {
 
             <Button
               onClick={handleCreateOrder}
-              data-gateway-submit={paymentMethodType === 'midtrans'}
+              data-gateway-submit={paymentMethodType !== 'manual_transfer'}
               disabled={
                 isSubmitting || isCancellingPending || checkoutUncertain || checkoutCompleted || checkoutQuery.invalidSelection || !!loadError || !isQueryCurrent || !isProgramCurrent || isUnknownTier || !selectedTier ||
                 (paymentMethodType === 'manual_transfer' && (accountsLoading || !!manualAccountsError || !selectedAccountId || !!isUpgrade)) ||
                 (paymentMethodType === 'midtrans' && (!midtransReady || !!existingPendingOrder)) ||
+                (!!nativeMethod && (!activeCoreQuote || !!existingPendingOrder)) ||
                 (isModularPackage && (isLoadingModules || !!modulesError || !!selectionError || !hasExplicitSelection || !!existingPendingOrder)) ||
                 (!!existingPendingOrder && (!!existingPendingOrder.payment_proof_url || existingPendingOrder.program_id !== program?.id))
               }
@@ -1233,8 +1319,12 @@ function CheckoutForm() {
                 "Selesaikan Pesanan Sebelumnya Dahulu"
               ) : existingPendingOrder && existingPendingOrder.program_id === program.id ? (
                 "Perbarui & Lanjutkan Pembayaran"
+              ) : nativeMethod ? (
+                activeCoreQuote ? `Lanjut dengan ${MIDTRANS_CORE_METHOD_LABELS[nativeMethod]} (${formatPrice(activeCoreQuote.amount)})` : 'Harga pembayaran belum terverifikasi'
               ) : paymentMethodType === 'midtrans' ? (
-                isModularPackage
+                !midtransReady && (coreMethods.length > 0 || !midtransQuote || quotedSelection !== quoteSelection || !midtransQuote.eligible)
+                  ? "Pembayaran otomatis belum siap"
+                  : isModularPackage
                   ? `Beli ${selectedModulesList.length} Modul via Midtrans (${formatPrice(finalPrice)})`
                   : isUpgrade
                   ? `Bayar Selisih Upgrade via Midtrans (${formatPrice(finalPrice)})`
@@ -1242,8 +1332,6 @@ function CheckoutForm() {
               ) : isModularPackage ? (
                 !hasExplicitSelection
                   ? "Pilih Modul Terlebih Dahulu"
-                  : paymentMethodType !== "manual_transfer"
-                  ? "Pilih Metode Pembayaran"
                   : !selectedAccountId
                   ? "Pilih Rekening Tujuan"
                   : `Beli ${selectedModulesList.length} Modul (${formatPrice(finalPrice)})`
@@ -1255,14 +1343,16 @@ function CheckoutForm() {
             </Button>
 
             {paymentMethodType === 'manual_transfer' && isUpgrade && <p role="alert">Kredit upgrade memerlukan verifikasi admin. Harga selisih belum tersedia; jangan membuat pembayaran baru.</p>}
-            {paymentMethodType === 'midtrans' && <div className="mt-3 space-y-2">
-              <p>Midtrans Snap Sandbox — uang uji coba. Quote tidak menjamin gateway sudah diaktifkan.</p>
+            {nativeMethod && <p role="status" className="mt-3 text-sm">{activeCoreQuote
+              ? 'Uji coba Sandbox. Instruksi pembayaran akan tampil di E17Course.'
+              : 'Pembayaran otomatis belum bisa dilanjutkan. Periksa pesanan sebelum mencoba lagi.'}</p>}
+            {paymentMethodType === 'midtrans' && coreMethods.length === 0 && <div className="mt-3 space-y-2">
               {midtransQuote && quotedSelection === quoteSelection ? <>
                 <p>Harga katalog: {formatPrice(midtransQuote.pricing.catalogAmount)}</p>
                 <p>Kredit paket tervalidasi: {formatPrice(midtransQuote.pricing.creditAmount)}</p>
                 <p>Total: {formatPrice(midtransQuote.amount)} · {midtransQuote.pricing.ruleVersion}</p>
                 {midtransQuote.eligible ? <label><input type="checkbox" checked={quoteConsent === midtransQuote.quoteHash} onChange={event => setQuoteConsent(event.target.checked ? midtransQuote.quoteHash : '')} /> Saya menyetujui rincian harga ini.</label> : <p>Kredit upgrade memerlukan verifikasi admin. Jangan membayar ulang.</p>}
-              </> : <p>Quote belum dapat diverifikasi. Periksa pesanan atau hubungi admin; jangan membuat pembayaran baru.</p>}
+              </> : <p role="status">Harga belum terverifikasi. <Link href="/pembeli/kelas-saya" className="underline">Periksa pesananmu</Link> sebelum mencoba lagi.</p>}
             </div>}
             {isModularPackage && paymentMethodType === 'manual_transfer' && (
               <div className="mt-3 p-3 rounded-lg bg-teal-500/10 border border-teal-500/20 text-teal-300 text-[11px] text-center leading-relaxed">

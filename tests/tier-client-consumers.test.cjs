@@ -219,6 +219,42 @@ test('actual layout: same-path auth event clears admin and revalidates; unsubscr
   h.tables.users = [{ id: 'u', role: null }]; h.authCallback('USER_UPDATED'); assert.equal(h.values[6], true); assert.equal(h.values[5], 'junior');
   await h.flush(); assert.equal(h.values[4], 'Siswa'); assert.equal(h.values[6], true); h.unmount(); assert.equal(h.unsubscribed, true);
 });
+test('actual layout: same admin keeps the program editor mounted but hidden while role is rechecked', async () => {
+  const h = harness('layout'); h.pathname = '/admin/marketing/programs'; h.tables.users = [{ id: 'u', role: 'admin' }];
+  await h.flush(); assert.equal(h.nodes(n => n.type === 'main').length, 1);
+  const pending = deferred(); h.tables.users = () => pending.promise;
+  h.authCallback('SIGNED_IN', { user: { id: 'u' } }); await h.flush();
+  assert.match(h.text(), /Memeriksa kredensial/);
+  assert.equal(h.nodes(n => n.type === 'main').length, 1, 'the editor must not unmount');
+  assert.equal(h.nodes(n => n.type === 'div' && n.props.hidden === true).length, 1);
+  assert.equal(h.nodes(n => n.type === 'Sidebar' && n.props.role === 'Super Admin').length, 0);
+  pending.resolve([{ id: 'u', role: 'admin' }]); await h.flush();
+  assert.equal(h.nodes(n => n.type === 'main').length, 1);
+  assert.equal(h.nodes(n => n.type === 'div' && n.props.hidden === true).length, 0);
+  assert.equal(h.tableQueries('users').length, 2);
+  h.unmount();
+});
+
+test('actual layout: changed admin, sign-out, expired session, and lost admin role discard the editor', async () => {
+  for (const signal of ['changed owner', 'owner mismatches recheck', 'signed out', 'expired', 'role lost']) {
+    const h = harness('layout'); h.pathname = '/admin/marketing/programs'; h.tables.users = [{ id: 'u', role: 'admin' }];
+    await h.flush();
+    assert.equal(h.nodes(n => n.type === 'main').length, 1);
+    const pending = deferred(); h.tables.users = () => pending.promise;
+    if (signal === 'changed owner' || signal === 'owner mismatches recheck') {
+      h.user = { id: 'other' };
+      h.authCallback('SIGNED_IN', { user: { id: signal === 'changed owner' ? 'other' : 'u' } });
+    } else if (signal === 'signed out') { h.user = null; h.authCallback('SIGNED_OUT', null); }
+    else if (signal === 'expired') { h.authError = { message: 'expired' }; h.authCallback('SIGNED_IN', { user: { id: 'u' } }); }
+    else h.authCallback('TOKEN_REFRESHED', { user: { id: 'u' } });
+    await h.flush();
+    if (signal !== 'role lost') assert.equal(h.nodes(n => n.type === 'main').length, 0, signal);
+    pending.resolve([{ id: 'u', role: 'mentor' }]);
+    if (signal === 'role lost') { await h.flush(); assert.equal(h.nodes(n => n.type === 'main').length, 0, signal); }
+    h.unmount();
+  }
+});
+
 test('actual layout: auth invalidation rejects late old profile response before next effect', async () => {
   const h = harness('layout'); h.tables.users = [{ id: 'u', role: 'admin' }]; await h.flush(); assert.equal(h.values[4], 'Super Admin');
   const pending = deferred(); h.tables.users = () => pending.promise; h.authCallback('USER_UPDATED'); await h.flush();

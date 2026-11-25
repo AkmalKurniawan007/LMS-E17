@@ -1,5 +1,27 @@
 import type { MidtransPaymentDTO } from './midtrans-checkout';
 
+export const MIDTRANS_CANCEL_PENDING = 'Pembatalan diminta, menunggu konfirmasi Midtrans. Jangan membayar ulang; periksa status pesanan yang sama.';
+export const MIDTRANS_CANCEL_REVIEW = 'Pembatalan perlu ditinjau. Jangan membayar ulang; periksa pesanan atau hubungi admin.';
+export const MIDTRANS_CANCEL_UNKNOWN = 'Hasil pembatalan belum dapat dipastikan. Jangan membayar ulang; periksa pesanan atau hubungi admin.';
+
+/** The server action supplies the DTO; never apply a response to another checkout context. */
+export const MIDTRANS_CORE_METHOD_LABELS = { qris: 'QRIS', bni_va: 'BNI Virtual Account', gopay: 'GoPay' } as const;
+
+export function isMidtransPaymentFor(p: MidtransPaymentDTO | undefined, orderId: string, programId: string): p is MidtransPaymentDTO {
+  return !!p && p.contractVersion === 2 && p.provider === 'midtrans' && p.environment === 'sandbox' &&
+    p.orderId === orderId && p.programId === programId && p.currency === 'IDR' && Number.isSafeInteger(p.amount) &&
+    !!p.pricing && Number.isSafeInteger(p.pricing.catalogAmount) && Number.isSafeInteger(p.pricing.creditAmount) &&
+    p.pricing.ruleVersion === 'verified-package-difference-v1' &&
+    ['awaiting_payment', 'received', 'needs_review', 'closed'].includes(p.paymentState) &&
+    (p.materialState === 'available' ? p.paymentState === 'received' : p.materialState === 'unavailable') &&
+    (p.paymentState === 'awaiting_payment' || (p.canPay === false && p.instructions === null));
+}
+
+export function isMidtransPaymentClosed(p: MidtransPaymentDTO): boolean {
+  return p.paymentState === 'closed' && p.canPay === false && p.instructions === null &&
+    p.reviewReason === null && p.materialState === 'unavailable';
+}
+
 export function midtransReviewMessage(reason: MidtransPaymentDTO['reviewReason']): string | null {
   const messages: Record<NonNullable<MidtransPaymentDTO['reviewReason']>, string> = {
     legacy_ownership_unverified: 'Riwayat kepemilikan belum terverifikasi; admin perlu memeriksa bukti.',

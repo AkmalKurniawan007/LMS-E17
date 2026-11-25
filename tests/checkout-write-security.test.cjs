@@ -227,7 +227,23 @@ for (const amount of [null, '', 'bad', -1, Infinity]) {
 }
 function pending(extra = {}) {
   return { id: 'pending', user_id: BUYER, program_id: PROGRAM, status: 'pending',
-    tier_type: 'junior', amount: 5, payment_proof_url: null, ...extra };
+    tier_type: 'junior', amount: 5, payment_proof_url: null, payment_method: 'manual_transfer',
+    order_kind: null, intent_id: null, scope_hash: null, ...extra };
+}
+for (const [label, fields] of [
+  ['Midtrans', { payment_method: 'midtrans' }],
+  ['modular', { order_kind: 'modular' }],
+  ['checkout intent', { intent_id: 'dummy-intent' }],
+]) {
+  test(`manual bundle creation leaves a pending ${label} order untouched`, async () => {
+    state.orders = [pending(fields)];
+    const before = structuredClone(state.orders);
+    const res = await createCheckoutOrder(validInput());
+    assert.equal(res.success, false);
+    assert.equal(res.outcome, 'requires_review');
+    assert.equal(state.adminCalls, 0);
+    assert.deepEqual(state.orders, before);
+  });
 }
 test('reuse pending order with conditional owner/program/status/proof filters', async () => {
   state.orders = [pending()];
@@ -240,12 +256,15 @@ test('reuse pending order with conditional owner/program/status/proof filters', 
   assert.deepEqual(state.writes[0].filters, [
     ['eq', 'id', 'pending'], ['eq', 'user_id', BUYER], ['eq', 'program_id', PROGRAM],
     ['eq', 'status', 'pending'], ['is', 'payment_proof_url', null],
+    ['eq', 'payment_method', 'manual_transfer'], ['is', 'order_kind', null],
+    ['is', 'intent_id', null], ['is', 'scope_hash', null],
   ]);
   assert.equal(state.writes[0].payload.payment_method, 'manual_transfer');
 });
 for (const [label, concurrent] of [
   ['approval', { status: 'confirmed' }], ['new proof', { payment_proof_url: 'proof.pdf' }],
   ['ownership change', { user_id: OTHER_BUYER }], ['programme change', { program_id: OTHER_PROGRAM }],
+  ['method change', { payment_method: 'midtrans' }], ['intent binding', { intent_id: 'dummy-intent' }],
 ]) {
   test(`reuse must not overwrite concurrent ${label}`, async () => {
     state.orders = [pending()];

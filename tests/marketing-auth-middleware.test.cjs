@@ -72,18 +72,48 @@ const NextResponseMock = {
   redirect: (url) => ({ status: 307, headers: new Headers({ location: String(url) }), cookies: createMockCookies() }),
 };
 
-function createMockRequest(url, headers = {}, cookieValues = {}) {
+function createMockRequest(url, headers = {}, cookieValues = {}, method = 'GET') {
   const c = createMockCookies();
   for (const [k, v] of Object.entries(cookieValues)) {
     c.set(k, v);
   }
   return {
     url,
+    method,
     nextUrl: new NextURLMock(url),
     cookies: c,
     headers: new Headers(headers),
   };
 }
+
+test('buyer auth POST reaches the action; GET and protected route redirects are unchanged', async () => {
+  let user = { id: 'synthetic-user' };
+  const mw = loadTsModule('src/utils/supabase/middleware.ts', {
+    '@supabase/ssr': { createServerClient: (_url, _key, opts) => {
+      opts.cookies.setAll([{ name: 'sb-refreshed', value: 'synthetic', options: { httpOnly: true } }]);
+      return { auth: { getUser: async () => ({ data: { user }, error: null }) } };
+    } },
+    'next/server': { NextResponse: NextResponseMock },
+  });
+  const origin = 'https://course.test';
+  const target = '/en/checkout?program=p&tier=complete';
+  const query = `?next=${encodeURIComponent(target)}`;
+  for (const entry of ['login', 'register']) {
+    const url = `${origin}/en/pembeli/${entry}${query}`;
+    const get = await mw.updateSession(createMockRequest(url));
+    assert.equal(get.status, 307);
+    assert.equal(get.headers.get('location'), origin + target);
+    const post = await mw.updateSession(createMockRequest(url, {}, {}, 'POST'));
+    assert.equal(post.status, 200, `${entry}: preserve Server Action POST routing`);
+    assert.equal(post.headers.get('location'), null);
+    assert.equal(post.cookies.get('sb-refreshed')?.value, 'synthetic');
+  }
+  assert.equal((await mw.updateSession(createMockRequest(`${origin}/login${query}`, {}, {}, 'POST'))).status, 307);
+  user = null;
+  const guest = await mw.updateSession(createMockRequest(origin + target, {}, {}, 'POST'));
+  assert.equal(guest.status, 307);
+  assert.equal(new URL(guest.headers.get('location')).pathname, '/en/pembeli/login');
+});
 
 // Original outer query must be reconciled before middleware bypasses the auth page.
 for (const prefix of ['', '/en', '/id']) {

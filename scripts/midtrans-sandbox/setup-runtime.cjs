@@ -22,7 +22,7 @@ function roots(source,dest){if(!path.isAbsolute(source)||!path.isAbsolute(dest)|
 function openDirAt(fd,n,io){const h=io.openSync(checked.at(fd,n),io.constants.O_RDONLY|io.constants.O_DIRECTORY|io.constants.O_NOFOLLOW|io.constants.O_NONBLOCK);if(!io.fstatSync(h).isDirectory()){io.closeSync(h);fail('MIRROR_DIRECTORY');}return h;}
 function optional(fd,n,io){try{return io.lstatSync(checked.at(fd,n));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
 function scan(fd,{io=fs,privateFiles=false,copy,sourceScope=false}={}){
- const entries={},identities={};let total=0,count=0;
+ const entries={},identities={},directories=[];let total=0,count=0;
  function visit(parent,n,rel){
   if(SOURCE_EXCLUSIONS.includes(rel)){if(sourceScope)return;fail('MIRROR_SOURCE_ONLY_EXCLUSION');}
   if(forbidden(n))fail('MIRROR_FORBIDDEN');
@@ -31,6 +31,8 @@ function scan(fd,{io=fs,privateFiles=false,copy,sourceScope=false}={}){
    const before=io.fstatSync(h);
    if(privateFiles&&(before.uid!==process.getuid?.()||(before.mode&0o077)!==0))fail('MIRROR_PRIVATE');
    if(before.isDirectory()){
+    directories.push(rel);
+    if(copy)copy(rel);
     for(const child of io.readdirSync(`/proc/self/fd/${h}`).sort())visit(h,child,rel+'/'+child);
    }else if(before.isFile()&&before.nlink===1){
     if(!/\.(?:ts|tsx|js|jsx|mjs|cjs|json|css|scss|svg|png|jpg|jpeg|webp|gif|ico|woff2?|ttf|otf|txt|pdf|mp4|webm|map)$/.test(n)||before.size>134217728||++count>10000||(total+=before.size)>1073741824)fail('MIRROR_FILE');
@@ -46,11 +48,22 @@ function scan(fd,{io=fs,privateFiles=false,copy,sourceScope=false}={}){
  }
  for(const n of [...ROOT_FILES,...ROOT_DIRS])if(optional(fd,n,io))visit(fd,n,n);
  if(!entries['package.json']||!entries['package-lock.json']||!entries['next.config.ts']||!entries['tsconfig.json'])fail('MIRROR_REQUIRED');
- return {entries,identities};
+ return {entries,identities,directories};
 }
-function copyFile(fd,rel,bytes,io){
- const parts=rel.split('/');let current=fd;const opened=[];
- try{for(const n of parts.slice(0,-1)){try{io.mkdirSync(checked.at(current,n),{mode:0o700});}catch(e){if(e.code!=='EEXIST')throw e;}current=openDirAt(current,n,io);opened.push(current);const s=io.fstatSync(current);if(s.uid!==process.getuid?.()||(s.mode&0o777)!==0o700)fail('MIRROR_PRIVATE');}checked.writeAt(current,parts.at(-1),bytes,{io});io.fsyncSync(current);}finally{for(const h of opened.reverse())io.closeSync(h);}
+function matchesInventory(snapshot,manifest){
+ return JSON.stringify(snapshot.entries)===JSON.stringify(manifest.entries)&&JSON.stringify(snapshot.directories)===JSON.stringify(manifest.directories);
+}
+function copyEntry(fd,rel,bytes,io){
+ const parts=rel.split('/'),file=bytes===undefined?undefined:parts.pop();let current=fd;const opened=[];
+ try{
+  for(const n of parts){
+   let created=true;
+   try{io.mkdirSync(checked.at(current,n),{mode:0o700});}catch(e){if(e.code!=='EEXIST')throw e;created=false;}
+   if(created)io.fsyncSync(current);
+   current=openDirAt(current,n,io);opened.push(current);const s=io.fstatSync(current);if(s.uid!==process.getuid?.()||(s.mode&0o777)!==0o700)fail('MIRROR_PRIVATE');
+  }
+  if(file!==undefined){checked.writeAt(current,file,bytes,{io});io.fsyncSync(current);}
+ }finally{for(const h of opened.reverse())io.closeSync(h);}
 }
 function dependencyDirectory(sourceFD,io){const h=openDirAt(sourceFD,'node_modules',io);io.closeSync(h);}
 function prepareRuntime({source,dest,io=fs}){
@@ -59,11 +72,11 @@ function prepareRuntime({source,dest,io=fs}){
   src=checked.directory(source,{io});parent=checked.directory(path.dirname(dest),{io,privatePath:true});
   dependencyDirectory(src.fd,io);const before=scan(src.fd,{io,sourceScope:true});
   io.mkdirSync(checked.at(parent.fd,path.basename(dest)),{mode:0o700});dst=openDirAt(parent.fd,path.basename(dest),io);
-  const copied=scan(src.fd,{io,sourceScope:true,copy:(rel,b)=>copyFile(dst,rel,b,io)});
+  const copied=scan(src.fd,{io,sourceScope:true,copy:(rel,b)=>copyEntry(dst,rel,b,io)});
   const after=scan(src.fd,{io,sourceScope:true});
   if(JSON.stringify(before)!==JSON.stringify(copied)||JSON.stringify(before)!==JSON.stringify(after))fail('MIRROR_CHANGED');
   io.symlinkSync(path.join(source,'node_modules'),checked.at(dst,'node_modules'),'dir');
-  const manifest={kind:'midtrans-sandbox-mirror-v1',source,dest,sourceExclusions:SOURCE_EXCLUSIONS,entries:before.entries,sourceIdentities:before.identities,sourceRoot:[io.fstatSync(src.fd).dev,io.fstatSync(src.fd).ino]};
+  const manifest={kind:'midtrans-sandbox-mirror-v1',source,dest,sourceExclusions:SOURCE_EXCLUSIONS,entries:before.entries,directories:before.directories,sourceIdentities:before.identities,sourceRoot:[io.fstatSync(src.fd).dev,io.fstatSync(src.fd).ino]};
   checked.writeAt(dst,MARKER,Buffer.from(JSON.stringify(manifest,null,2)+'\n'),{io});io.fsyncSync(dst);io.fsyncSync(parent.fd);
   verifyRuntime({source,dest,io});return manifest;
  }catch(e){if(/^MIRROR_/.test(e.message))throw e;fail('MIRROR_PREPARE_REJECTED');}finally{if(dst!==undefined)io.closeSync(dst);parent?.close();src?.close();}
@@ -73,7 +86,7 @@ function verifyRuntime({source,dest,io=fs}){
  try{
   src=checked.directory(source,{io});dst=checked.directory(dest,{io,privatePath:true});
   const m=JSON.parse(checked.readAt(dst.fd,MARKER,{io,max:2000000,privateFile:true}).bytes);
-  if(m.kind!=='midtrans-sandbox-mirror-v1'||m.source!==source||m.dest!==dest||JSON.stringify(m.sourceExclusions)!==JSON.stringify(SOURCE_EXCLUSIONS))fail('MIRROR_MARKER');
+  if(m.kind!=='midtrans-sandbox-mirror-v1'||m.source!==source||m.dest!==dest||!Array.isArray(m.directories)||JSON.stringify(m.sourceExclusions)!==JSON.stringify(SOURCE_EXCLUSIONS))fail('MIRROR_MARKER');
   // A started/failed mirror is never replayed. Next-generated .next/AGENTS/next-env artifacts
   // remain inside that retained mirror; prepare a NEW root for another attempt.
   for(const n of io.readdirSync(`/proc/self/fd/${dst.fd}`))if(![...ROOT_FILES,...ROOT_DIRS,MARKER,'node_modules'].includes(n))fail('MIRROR_EXTRA');
@@ -82,7 +95,7 @@ function verifyRuntime({source,dest,io=fs}){
   dependencyDirectory(src.fd,io);
   const actual=scan(dst.fd,{io,privateFiles:true}),original=scan(src.fd,{io,sourceScope:true});
   const root=io.fstatSync(src.fd);
-  if(JSON.stringify(actual.entries)!==JSON.stringify(m.entries)||JSON.stringify(original.entries)!==JSON.stringify(m.entries)||JSON.stringify(original.identities)!==JSON.stringify(m.sourceIdentities)||JSON.stringify([root.dev,root.ino])!==JSON.stringify(m.sourceRoot))fail('MIRROR_CHANGED');
+  if(!matchesInventory(actual,m)||!matchesInventory(original,m)||JSON.stringify(original.identities)!==JSON.stringify(m.sourceIdentities)||JSON.stringify([root.dev,root.ino])!==JSON.stringify(m.sourceRoot))fail('MIRROR_CHANGED');
   return m;
  }catch(e){if(/^MIRROR_/.test(e.message))throw e;fail('MIRROR_VERIFY_REJECTED');}finally{dst?.close();src?.close();}
 }
@@ -139,7 +152,7 @@ function launchRuntime({source,dest,profile,receipt,io=fs,spawn=cp.spawn,verifyD
  const env=childEnv(profile);if(dependencies.nodePath)env.NODE_PATH=dependencies.nodePath;
  let child;
  try{
-  if(JSON.stringify(JSON.parse(checked.readAt(pinned.fd,MARKER,{io,max:2000000,privateFile:true}).bytes))!==JSON.stringify(manifest)||JSON.stringify(scan(pinned.fd,{io,privateFiles:true}).entries)!==JSON.stringify(manifest.entries))fail('MIRROR_CHANGED');
+  if(JSON.stringify(JSON.parse(checked.readAt(pinned.fd,MARKER,{io,max:2000000,privateFile:true}).bytes))!==JSON.stringify(manifest)||!matchesInventory(scan(pinned.fd,{io,privateFiles:true}),manifest))fail('MIRROR_CHANGED');
   for(const n of io.readdirSync(`/proc/self/fd/${pinned.fd}`))if(![...ROOT_FILES,...ROOT_DIRS,MARKER,'node_modules'].includes(n))fail('MIRROR_EXTRA');
   // Exclusive start evidence is durable before spawn; no replay after failure/unknown outcome.
   checked.writeAt(pinned.fd,ATTEMPT,Buffer.from('{"status":"START_ATTEMPTED","readiness":false}\n'),{io});io.fsyncSync(pinned.fd);

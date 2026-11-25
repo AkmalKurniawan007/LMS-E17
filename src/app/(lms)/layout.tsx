@@ -32,11 +32,19 @@ export default function LmsLayout({
   const [userTier, setUserTier] = React.useState<Tier>('junior')
   const [isLoading, setIsLoading] = React.useState(true)
   const authGeneration = React.useRef(0)
+  const isProgramEditor = pathname === '/admin/marketing/programs'
+  const verifiedProgramAdmin = React.useRef<string | null>(null)
+  const [retainProgramEditor, setRetainProgramEditor] = React.useState(false)
 
   // Listen to auth state changes to invalidate stale sessions even on the same pathname
   React.useEffect(() => {
-    const { data: authSub } = supabase.auth.onAuthStateChange((event: string) => {
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'INITIAL_SESSION') return
+      // Supabase can emit SIGNED_IN again on tab focus without changing the account.
+      const retain = isProgramEditor && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') &&
+        verifiedProgramAdmin.current !== null && session?.user?.id === verifiedProgramAdmin.current
+      if (!retain) verifiedProgramAdmin.current = null
+      setRetainProgramEditor(retain)
       // Invalidate in-flight responses before React schedules effect cleanup.
       authGeneration.current++
       // Reset immediately to neutral state to prevent stale privilege rendering
@@ -51,12 +59,18 @@ export default function LmsLayout({
     return () => {
       authSub?.subscription?.unsubscribe?.()
     }
-  }, [supabase])
+  }, [supabase, isProgramEditor])
 
   React.useEffect(() => {
     let isCancelled = false
     const generation = ++authGeneration.current
     const isCurrent = () => !isCancelled && generation === authGeneration.current
+    const recheckingAdmin = isProgramEditor ? verifiedProgramAdmin.current : null
+    const discardProgramEditor = () => {
+      verifiedProgramAdmin.current = null
+      setRetainProgramEditor(false)
+    }
+    if (!isProgramEditor) discardProgramEditor()
 
     // RESET STATE HAK AKSES SEGERA saat siklus pemeriksaan baru / pergantian path / sesi
     // Mencegah hak istimewa lama (bootcamp/admin) tetap ter-render saat revalidasi sesi
@@ -70,7 +84,8 @@ export default function LmsLayout({
       try {
         const { data: authData, error: authError } = await supabase.auth.getUser()
         if (!isCurrent()) return
-        if (authError || !authData?.user) {
+        if (authError || !authData?.user || (recheckingAdmin !== null && authData.user.id !== recheckingAdmin)) {
+          discardProgramEditor()
           if (!isCancelled) {
             window.location.href = '/pembeli/login'
           }
@@ -87,6 +102,7 @@ export default function LmsLayout({
 
         if (!isCurrent()) return
         if (userError || !userData) {
+          discardProgramEditor()
           console.error('[LmsLayout] Gagal memuat profil pengguna:', userError)
           if (!isCancelled) {
             window.location.href = '/pembeli/login'
@@ -95,6 +111,11 @@ export default function LmsLayout({
         }
 
         const currentRole = userData.role
+        if (recheckingAdmin !== null && currentRole !== 'admin') {
+          discardProgramEditor()
+          window.location.href = '/pembeli/kelas-saya'
+          return
+        }
 
         // Allowlist peran DB: hanya admin, mentor, siswa, atau null (calon pembeli)
         const ALLOWED_STAFF_ROLES = ['admin', 'mentor'] as const
@@ -112,6 +133,7 @@ export default function LmsLayout({
         // Diberikan akses staf langsung dari profil DB tanpa bergantung pada kueri enrollment kelas
         if (currentRole === 'admin') {
           if (!isCancelled) {
+            verifiedProgramAdmin.current = isProgramEditor ? user.id : null
             setUserRole('Super Admin')
             setUserTier('bootcamp')
             setUserName(userData.full_name || user.email || "Admin")
@@ -222,6 +244,7 @@ export default function LmsLayout({
       } catch (err) {
         console.error('[LmsLayout] Exception saat memeriksa sesi:', err)
         if (isCurrent()) {
+          discardProgramEditor()
           window.location.href = '/pembeli/login'
         }
       }
@@ -232,25 +255,23 @@ export default function LmsLayout({
     return () => {
       isCancelled = true
     }
-  }, [pathname, supabase, sessionRevision])
+  }, [pathname, isProgramEditor, supabase, sessionRevision])
 
-  if (isLoading) {
-    return (
-      <div className="flex h-screen w-full items-center justify-center bg-gray-50">
-        <div className="flex flex-col items-center gap-6">
-          <img 
-            src="/assets/Logo.gif" 
-            alt="Memuat..." 
-            className="w-40 h-40 object-contain"
-          />
-          <span className="text-slate-500 font-medium tracking-wide">Memeriksa kredensial...</span>
-        </div>
+  const loadingScreen = isLoading && (
+    <div className="flex h-screen w-full items-center justify-center bg-gray-50">
+      <div className="flex flex-col items-center gap-6">
+        <img
+          src="/assets/Logo.gif"
+          alt="Memuat..."
+          className="w-40 h-40 object-contain"
+        />
+        <span className="text-slate-500 font-medium tracking-wide">Memeriksa kredensial...</span>
       </div>
-    )
-  }
+    </div>
+  )
 
-  return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+  const dashboard = (
+    <div hidden={isLoading} className={isLoading ? undefined : "flex h-screen overflow-hidden bg-gray-50"}>
       <Sidebar
         role={userRole}
         tier={userTier}
@@ -283,4 +304,6 @@ export default function LmsLayout({
       </div>
     </div>
   )
+
+  return <>{loadingScreen}{(!isLoading || (isProgramEditor && retainProgramEditor)) && dashboard}</>
 }

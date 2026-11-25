@@ -128,3 +128,14 @@ Second attempt rules (everything in v3 still applies unless changed here):
 - Enable from the existing own disabled head (legacy/disabled-head path) under the same 15-minute window, ≥105-minute callback budget, separate exact execution approval and separately approved shutdown.
 - Diagnostics: run the runtime with the reviewed sanitized `MIDTRANS_DIAG create <code>` persistence so a repeated failure yields a closed-set cause. No change to validation, timeouts or redirect acceptance in this attempt.
 - If trial 2 again ends `unknown`, stop: disable, bound inquiry, and return for design/code review. No third attempt without a new decision.
+
+## Addendum v5 — post-change regression attempt (2026-11-20, user request "coba checkout midtrans sandbox sekali lagi")
+
+Context: trial 3 (2026-11-19) PAID end-to-end; afterwards Duitku was removed from the app (commit 236fc39). Trial 4 is
+ONE regression attempt to confirm the Midtrans checkout still works after that change. All v3/v4 rules apply except:
+- New dedicated buyer account with no prior orders/invoices/rights (fresh read-only check).
+- `PRIOR_ATTEMPT_RECONCILED` (engine fact) is truthful for trial 4 only if EVERY earlier attempt on this account is
+  closed by an own disabled head AND has a terminal reconciled outcome: either (a) bound inquiry provider 404 and all
+  its invoices expired (trials 1–2), or (b) settled with durable 200 ACK, invoice paid/fulfilled and bundle evidence
+  recorded (trial 3). No earlier invoice may be unexpired and unpaid.
+- Same 15-minute enable window, ≥105-minute callback budget, separate exact execution approval, mandatory shutdown.

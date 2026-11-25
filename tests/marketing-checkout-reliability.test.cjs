@@ -18,6 +18,7 @@ function harness(o={}){
  maybeSingle:async()=>table==='users'?(o.roleReceipt||{data:{id:USER,role:o.isAdmin?'admin':null},error:null}):table==='checkout_orders'&&Object.hasOwn(o,'orderReadReceipt')?o.orderReadReceipt:table==='checkout_orders'&&o.orderRow?{data:o.orderRow,error:null}:typeof o.programReceipt==='function'?o.programReceipt(filters):o.programReceipt||{data:program,error:null},
  then:(resolve,reject)=>(o.accountDbThrows&&table==='payment_accounts'?Promise.reject(new Error('PRIVATE ACCOUNT DB')):Promise.resolve(table==='payment_accounts'?(Object.hasOwn(o,'accountReadReceipt')?o.accountReadReceipt:{data:[account],error:null}):table==='checkout_order_items'?(o.itemReadReceipt||{data:receipt().data.items.map(i=>({...i,order_id:ORDER})),error:null}):selected.includes('payment_proof_url')?(o.pendingReadReceipt||{data:[],error:null}):(o.paidReadReceipt||{data:[],error:null}))).then(resolve,reject)};return q;},rpc:async(fn,args)=>{calls.push(['rpc',fn,args]);if(o.rpcThrows)throw new Error('PRIVATE TRANSPORT');return Object.hasOwn(o,'rpc')?o.rpc:receipt();}};
  const mocks={
+ ...(o.paymentReaders ? {'@/lib/payments/midtrans-checkout.server':o.paymentReaders} : {}),
  '@/components/marketing/MarketingHeader':{__esModule:true,default:props=>fakeReact.createElement('header',props)},
  '@/components/marketing/sections/FooterSection':{__esModule:true,default:()=>null},
  './actions':{getOwnedLearnerCardsAction:async()=>typeof o.cards==='function'?o.cards():o.cards||{success:false}},
@@ -29,7 +30,7 @@ function harness(o={}){
  '@/utils/supabase/client':{createClient:()=>client},'@/utils/supabase/server':{createClient:async()=>{calls.push(['createClient']);return client;}},
  '@/lib/sensitive-read-auth.server':{verifyAdminSensitiveRead:async()=>o.isAdmin?({ok:true,sessionClient:client,userId:USER,user:{id:USER},role:'admin'}):({ok:false}),isStrictUuid:v=>typeof v==='string'&&/^[0-9a-f-]{36}$/.test(v)},
  'next/cache':{revalidatePath:()=>{throw new Error('Unexpected cache mutation');}},'@/utils/supabase/admin':{createAdminClient:()=>{calls.push(['service-construction']);throw new Error('Unexpected admin client');}},
- '@/lib/access-tier':{TIER_RANK:{junior:1,expert:2,complete:3}},'@/utils/marketing-admin-auth':{verifyMarketingAdmin:async()=>o.isAdmin?({ok:true,user:{id:USER}}):({ok:false})},'@/lib/notifications.server':{sendInAppNotification:async()=>{throw new Error('Unexpected notification');},notifyAdmins:async()=>{throw new Error('Unexpected notification');}},
+ '@/utils/marketing-admin-auth':{verifyMarketingAdmin:async()=>o.isAdmin?({ok:true,user:{id:USER}}):({ok:false})},'@/lib/notifications.server':{sendInAppNotification:async()=>{throw new Error('Unexpected notification');},notifyAdmins:async()=>{throw new Error('Unexpected notification');}},
  '@/components/marketing/data/marketing-data':{formatPrice:v=>String(v),programs:[{id:'p',name:'STATIC FALLBACK',price:999999,tiers:[{type:'junior',price:999999}]}]},
  'qrcode.react':{QRCodeSVG:'svg'},
  '@/app/(lms)/(dashboard)/admin/marketing/bundle-placement-actions':{
@@ -37,10 +38,16 @@ function harness(o={}){
  placeCheckoutBundleAction:async()=>{throw Error('Unexpected canonical placement');},
  },
  '@/app/[locale]/(marketing)/checkout/actions':{
+ getEnabledMidtransCoreMethodsAction:async()=>o.coreEnabled||[],
+ getMidtransCoreCheckoutQuoteAction:async args=>{calls.push(['core-quote',args]);return o.coreQuote||{success:false};},
+ createMidtransCoreCheckoutAction:async args=>{calls.push(['core-create',args]);return o.coreCreate||{success:false};},
+ reconcileOwnedMidtransCorePaymentAction:async id=>{calls.push(['core-reconcile',id]);return o.coreReconcile||{success:false};},
  getMidtransCheckoutQuoteAction:async args=>{calls.push(['midtrans-quote',args]);return typeof o.midtransQuote==='function'?o.midtransQuote(args):o.midtransQuote||{success:false};},
  createMidtransCheckoutAction:async args=>{calls.push(['midtrans-create',args]);return typeof o.midtransCreate==='function'?o.midtransCreate(args):o.midtransCreate||{success:false};},
  getAdminMidtransPaymentAction:async id=>{calls.push(['midtrans-admin-read',id]);return o.midtransRead||{success:false};},
+ getAdminMidtransCoreHistoryAction:async id=>{calls.push(['core-history',id]);return o.coreHistory||{success:false};},
  reconcileMidtransPaymentAction:async id=>{calls.push(['midtrans-reconcile',id]);return typeof o.midtransReconcile==='function'?o.midtransReconcile(id):o.midtransReconcile||{success:false};},
+ cancelMidtransCheckoutAction:async (...args)=>{calls.push(['midtrans-cancel',...args]);return typeof o.midtransCancel==='function'?o.midtransCancel(...args):o.midtransCancel||{success:false};},
  },
  '@/app/(lms)/(dashboard)/admin/marketing/actions':{
  getUserPendingOrder:async()=>typeof o.pendingRead==='function'?o.pendingRead():o.pendingFailure?{success:false,error:'PRIVATE PENDING'}:{success:true,order:Object.hasOwn(o,'pending')?o.pending:null},
@@ -58,7 +65,7 @@ function harness(o={}){
  const body=code+(o.exposeModal&&file.endsWith('/orders/page.tsx')?'\nexports.default=OrderModal;':'');
  new Function('require','module','exports','process','window','React','Date','document','setTimeout','clearTimeout','navigator','return(function(){\n'+body+'\n})()')(req,m,m.exports,{env:{NODE_ENV:'test'}},o.clock?.window||{confirm:()=>true,location:{origin:'https://site.example'},crypto:require('node:crypto').webcrypto,addEventListener(){},removeEventListener(){}},fakeReact,o.clock?.Date||Date,o.clock?.document||{addEventListener(){},removeEventListener(){},visibilityState:'visible'},o.clock?.setTimeout||(()=>0),o.clock?.clearTimeout||(()=>{}),{clipboard:{writeText:async value=>{calls.push(['clipboard',value]);}}});cache.set(file,m.exports);return m.exports;}
  function expand(n){if(n==null||typeof n!=='object')return n;if(Array.isArray(n))return n.map(expand);if(typeof n.type==='function')return expand(n.type(n.props));return {...n,props:{...n.props,children:expand(n.props?.children)}};}
- function render(file='src/app/[locale]/(marketing)/checkout/page.tsx',props={}){cursor=0;effectCursor=0;memoCursor=0;layoutCursor=0;const tree=expand(React.createElement(load(file).default,props));for(const commit of layouts.splice(0))commit();return tree;}
+ function render(file='src/app/[locale]/(marketing)/checkout/page.tsx',props={},exportName='default'){cursor=0;effectCursor=0;memoCursor=0;layoutCursor=0;const tree=expand(React.createElement(load(file)[exportName],props));for(const commit of layouts.splice(0))commit();return tree;}
  async function settle(){for(const e of effects.splice(0))e();for(let i=0;i<30;i++)await Promise.resolve();}
  function flow(){const f=load('src/lib/checkout-flow.ts');assert.equal(typeof f.parseCheckoutQuery,'function','checkout query contract missing');return f;}
  return{load,render,settle,flow,calls,nav,getState:()=>state,emitAuth(event,userId){authReceipt.data.user=userId?{id:userId}:null;for(const fn of authListeners)fn(event,userId?{user:{id:userId}}:null);},setQuery:q=>{params=new URLSearchParams(q);},unmount(){for(const cleanup of [...layoutCleanups,...cleanups])if(typeof cleanup==='function')cleanup();mounted=false;}};
@@ -98,6 +105,17 @@ test('trusted missing-function SQL code is migration-required, not whole-bundle 
 });
 
 async function ready(h){h.render();await h.settle();h.render();await h.settle();return h.render();}
+test('bundle summary shows the sale price when there is no valid original price',async()=>{
+ for(const [original,displayed,discount] of [[0,100000,0],[undefined,100000,0],[150000,150000,50000]]){
+  const tier={...program.tiers[2],original_price:original};
+  const h=harness({query:'program=p&tier=complete',programReceipt:{data:{...program,tiers:[tier]},error:null}});
+  const tree=await ready(h);
+  const line=nodes(tree).filter(n=>n.type==='div').map(text).find(value=>/^Program\s+\(\s*complete\s*\)\s+\d+\s*$/.test(value));
+  assert.equal(line?.trim().split(/\s+/).at(-1),String(displayed),`bundle line: original price ${original}`);
+  assert.match(text(tree),/\btotal\s+100000\b/);
+  if(discount)assert.match(text(tree),/\bdiscount\s+-\s*50000\b/);
+ }
+});
 test('actual checkout handler serializes two clicks before React rerenders',async()=>{
  let release;const promise=new Promise(r=>{release=r;});const h=harness({modular:()=>promise});const tree=await ready(h),button=submit(tree);assert.ok(button);assert.equal(button.props.disabled,false);
  const first=button.props.onClick(),second=button.props.onClick();assert.equal(h.calls.filter(c=>c[0]==='modular').length,1);

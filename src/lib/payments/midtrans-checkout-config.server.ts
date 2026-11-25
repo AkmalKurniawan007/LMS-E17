@@ -46,3 +46,10 @@ export function getMidtransCheckoutConfig(env: Record<string, string | undefined
 export function assertMidtransCheckoutConfig(config: MidtransCheckoutConfig): void {
   if (!config || !issued.has(config)) throw new Error('Trusted Midtrans Sandbox configuration required');
 }
+
+export function midtransCoreConfigIdentity(config: MidtransCheckoutConfig): string {
+  assertMidtransCheckoutConfig(config);
+  return 'midtrans-sandbox-core-v3:' + createHash('sha256').update(JSON.stringify([
+    config.environment, config.gatewayAccountId, config.merchantId, config.serverKey, config.signatureSecretKey,
+  ])).digest('hex');
+}

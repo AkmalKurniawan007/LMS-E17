@@ -141,9 +141,12 @@ export async function updateSession(request: NextRequest) {
       return supabaseResponse
     }
 
+    const isMarketingAuthPage = strippedPath === '/pembeli/login' || strippedPath === '/pembeli/register'
+    // The session cookie is set before the profile action POSTs back to this page.
+    if (isMarketingAuthPage && request.method === 'POST') return supabaseResponse
+
     // Buyer auth can be bypassed by an existing session: reconcile the original
     // outer basket/context here exactly as the page does, before consuming next.
-    const isMarketingAuthPage = strippedPath === '/pembeli/login' || strippedPath === '/pembeli/register'
     const selection = parseMarketingQueryParams(request.nextUrl.searchParams)
     if (isMarketingAuthPage && (selection.next !== null || selection.program !== null || selection.tier !== null || selection.hasSelection)) {
       const target = buildMarketingAuthTarget({ ...selection, locale: currentLocale === 'en' ? 'en' : 'id' })

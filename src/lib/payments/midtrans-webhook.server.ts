@@ -1,12 +1,15 @@
 import 'server-only';
-import { processMidtransNotification, type MidtransDependencies } from './midtrans-checkout.server';
+import { after } from 'next/server';
+import { processMidtransNotification, type MidtransCoreDependencies } from './midtrans-checkout.server';
+import type { MidtransReconcileResult } from './midtrans-fulfillment.server';
 const MAX_BYTES = 65536;
 /** Bounded entrypoint. Deadline is shortened only by server-side tests. */
-export async function handleMidtransWebhook(request: Request, deps: MidtransDependencies & {deadlineMs?: number} = {}): Promise<Response> {
+export async function handleMidtransWebhook(request: Request, deps: MidtransCoreDependencies & {deadlineMs?: number} = {}): Promise<Response> {
   if (request.method !== 'POST') return new Response('Method Not Allowed', {status:405});
   const controller = new AbortController();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let deferredClosure: MidtransReconcileResult['deferredClosure'];
   const work = async () => {
     const length = request.headers.get('content-length');
     if (length !== null && !/^\d+$/.test(length)) return new Response('Malformed payload', {status:400});
@@ -29,14 +32,25 @@ export async function handleMidtransWebhook(request: Request, deps: MidtransDepe
     } catch { return new Response('Malformed payload', {status:400}); }
     if (controller.signal.aborted) return new Response('Retry notification', {status:503});
     try {
-      const result = await processMidtransNotification(payload, {...deps, signal:controller.signal});
+      const result = await processMidtransNotification(payload, {...deps, signal:controller.signal}, true);
       if (controller.signal.aborted) return new Response('Retry notification', {status:503});
+      deferredClosure = result.deferredClosure;
       return new Response(result.status === 200 ? 'OK' : 'Invalid notification', {status:result.status});
     } catch { return new Response('Retry notification', {status:503}); }
   };
   const deadline = new Promise<Response>(resolve => {
     timer = setTimeout(() => { controller.abort(); void reader?.cancel().catch(() => {}); resolve(new Response('Retry notification', {status:503})); }, Math.min(10000, Math.max(1, deps.deadlineMs ?? 10000)));
   });
-  try { return await Promise.race([work(), deadline]); }
-  finally { clearTimeout(timer); controller.abort(); }
+  try {
+    const response = await Promise.race([work(), deadline]);
+    const close = deferredClosure;
+    if (response.status === 200 && close) {
+      try {
+        after(async () => {
+          try { await close(AbortSignal.timeout(5000)); } catch { /* explicit reconcile/cron remains available */ }
+        });
+      } catch { /* No post-response context: never dispatch detached or change the durable ACK. */ }
+    }
+    return response;
+  } finally { clearTimeout(timer); controller.abort(); }
 }

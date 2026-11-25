@@ -409,7 +409,7 @@ export async function createCheckoutOrder(order: {
       // A transactional/idempotent checkout primitive is deferred to the next phase.
       const { data: pendingOrders, error: pendingOrdersError } = await supabase
         .from('checkout_orders')
-        .select('id, program_id, program_name, tier_type, payment_proof_url')
+        .select('id, program_id, program_name, tier_type, payment_proof_url, payment_method, order_kind, intent_id, scope_hash')
         .eq('user_id', user.id)
         .eq('status', 'pending')
         .order('created_at', { ascending: false })
@@ -423,6 +423,10 @@ export async function createCheckoutOrder(order: {
         const sameProgramOrder = pendingOrders.find(o => o.program_id === tierData.program_id)
 
         if (sameProgramOrder) {
+          if (sameProgramOrder.order_kind !== null || sameProgramOrder.intent_id !== null || sameProgramOrder.scope_hash !== null ||
+            !['manual_transfer', 'transfer', 'bank_transfer', 'ewallet'].includes(sameProgramOrder.payment_method)) {
+            return { success: false, outcome: 'requires_review' as const, error: 'Pesanan aktif tidak dapat diganti melalui transfer manual. Periksa pesanan sebelum membayar.' }
+          }
           // Jika sudah upload bukti pembayaran, jangan buat baru
           if (sameProgramOrder.payment_proof_url) {
             return {
@@ -452,6 +456,10 @@ export async function createCheckoutOrder(order: {
             .eq('program_id', tierData.program_id)
             .eq('status', 'pending')
             .is('payment_proof_url', null)
+            .eq('payment_method', sameProgramOrder.payment_method)
+            .is('order_kind', null)
+            .is('intent_id', null)
+            .is('scope_hash', null)
             .select('id')
             .maybeSingle()
 
@@ -575,7 +583,21 @@ export async function getOrderForPayment(orderId: string) {
     }
     if (isCanonicalCheckoutOrder(data)) {
       if (data.payment_method === 'midtrans') {
-        const { getOwnedMidtransPayment } = await import('@/lib/payments/midtrans-checkout.server')
+        const { getOwnedMidtransPayment, getOwnedMidtransCorePayment } = await import('@/lib/payments/midtrans-checkout.server')
+        // The shared v2 learning projection can also describe Core orders; prefer the exact Core payment view.
+        const core = await getOwnedMidtransCorePayment(data.id)
+        if (core.success) {
+          const p = core.payment
+          if (p.orderId !== data.id || p.programId !== data.program_id || p.amount !== data.amount || p.status !== data.status) {
+            return { success: false, error: 'Invoice belum dapat diverifikasi. Jangan melakukan pembayaran baru.' }
+          }
+          return { success: true, order: {
+            id: data.id, program_id: data.program_id, tier_type: data.tier_type, amount: data.amount,
+            status: data.status, payment_method: 'midtrans', order_kind: data.order_kind,
+            program_name: data.program_name, tier_label: data.tier_label,
+            access_granted: false, midtransCorePayment: p,
+          } }
+        }
         const result = await getOwnedMidtransPayment(data.id)
         if (!result.success || result.payment.orderId !== data.id || result.payment.programId !== data.program_id || result.payment.amount !== data.amount) {
           return { success: false, error: 'Invoice belum dapat diverifikasi. Jangan melakukan pembayaran baru.' }

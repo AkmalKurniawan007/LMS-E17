@@ -435,6 +435,45 @@ describe('SUITE 4: Admin Modular Confirmation State & Idempotency Rules', () => 
     assert.equal(res.grantedCount, 2);
   });
 
+  const confirmation = {
+    order_id: orderId, user_id: userId, status: 'confirmed', access_granted: true,
+    already_confirmed: false, granted_items_count: 2,
+  };
+
+  for (const [label, change] of [
+    ['a different order', { order_id: userId }],
+    ['an ungranted order', { access_granted: false }],
+    ['the wrong target status', { status: 'paid' }],
+    ['no grant count', { granted_items_count: undefined }],
+  ]) {
+    test(`4.3 Confirmation does not acknowledge ${label}`, async () => {
+      mockAdminState = { rpcHandler: async () => ({ data: { ...confirmation, ...change }, error: null }) };
+      const res = await modularServer.confirmModularOrderAction({ orderId });
+      assert.equal(res.success, false);
+      assert.equal(res.outcome, 'requires_review');
+    });
+  }
+
+  test('4.3 Fresh matching confirmation acknowledges the committed grant count', async () => {
+    mockAdminState = { rpcHandler: async () => ({ data: confirmation, error: null }) };
+    const res = await modularServer.confirmModularOrderAction({ orderId });
+    assert.equal(res.success, true);
+    assert.equal(res.orderId, orderId);
+    assert.equal(res.grantedCount, 2);
+    assert.equal(res.alreadyConfirmed, false);
+  });
+
+  test('4.3 Terminal replay permits the draft receipt without a count, not a fresh no-count receipt', async () => {
+    mockAdminState = { rpcHandler: async () => ({
+      data: { order_id: orderId, user_id: userId, status: 'paid', access_granted: true, already_confirmed: true },
+      error: null,
+    }) };
+    const res = await modularServer.confirmModularOrderAction({ orderId });
+    assert.equal(res.success, true);
+    assert.equal(res.alreadyConfirmed, true);
+    assert.equal(res.status, 'paid');
+  });
+
   test('4.3 Incomplete prior state fails closed to manual review (outcome: requires_review)', async () => {
     mockAdminState = {
       unauthorized: false,

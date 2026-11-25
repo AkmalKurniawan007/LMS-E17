@@ -59,6 +59,7 @@ test('actual callback rejects API-key signature preDB; authenticated inquiry alo
 for(const rpc of ['record_midtrans_status_observation_v2','settle_midtrans_invoice_v2'])test('separate-secret callback returns 503 on failed durable '+rpc,async()=>{
  const h=harness({handlers:{[rpc]:()=>({data:null,error:{message:'private-dummy-detail'}})}});
  const webhook=load('src/lib/payments/midtrans-webhook.server.ts',{
+  'next/server':{after:()=>{assert.fail('Failed ACK must not schedule work');}},
   '@/utils/supabase/server':{createClient:()=>{throw Error('Real session forbidden');}},
   '@/utils/supabase/admin':{createAdminClient:()=>{throw Error('Real service forbidden');}},
  });

@@ -1,0 +1,217 @@
+diff --git a/supabase/migrations/20261019000009_chat_membership_mutation_security.sql b/supabase/migrations/20261019000009_chat_membership_mutation_security.sql
+index e29a945..7b5b1ab 100644
+--- a/supabase/migrations/20261019000009_chat_membership_mutation_security.sql
++++ b/supabase/migrations/20261019000009_chat_membership_mutation_security.sql
+@@ -336,6 +336,19 @@ BEGIN
+     RAISE EXCEPTION 'PRECHECK GAGAL: SQL role aplikasi tidak sesuai batasan RLS yang direview.' USING ERRCODE = '55000';
+   END IF;
+ 
++  -- B17 draft requires the reviewed native resolver and the same trusted owner.
++  IF current_user <> 'postgres' OR to_regprocedure('public.chat_enrollment_authorized_v1(uuid,boolean)') IS NOT NULL
++    OR NOT EXISTS (
++      SELECT 1 FROM pg_proc p
++      WHERE p.oid = to_regprocedure('public.midtrans_enrollment_authority_v2(uuid)')
++        AND p.proowner = 'postgres'::regrole AND NOT p.prosecdef AND p.prorettype = 'jsonb'::regtype
++        AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
++        AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
++        AND NOT has_function_privilege('service_role', p.oid, 'EXECUTE')
++    ) THEN
++    RAISE EXCEPTION 'PRECHECK GAGAL: Resolver otoritas belajar internal tidak sesuai.' USING ERRCODE = '55000';
++  END IF;
++
+   -- Verify browser roles do not own or inherit table owner role
+   IF EXISTS (
+     SELECT 1 FROM pg_roles r
+@@ -409,6 +422,35 @@ END $$;
+ -- 6. Grant ONLY authenticated UPDATE on last_read_at
+ GRANT UPDATE (last_read_at) ON TABLE public.chat_participants TO authenticated;
+ 
++-- An internal predicate for already-scoped enrollments; never a browser RPC.
++CREATE FUNCTION public.chat_enrollment_authorized_v1(p_enrollment_id uuid, p_for_write boolean)
++RETURNS boolean
++LANGUAGE sql STABLE SECURITY INVOKER
++SET search_path = ''
++AS $function$
++  SELECT COALESCE((
++    SELECT CASE
++      WHEN current_user <> 'postgres' OR p_for_write IS NULL THEN false
++      WHEN en.status = 'aktif' THEN
++        public.midtrans_enrollment_authority_v2(en.id)->>'effective_tier' IN ('expert', 'complete', 'bootcamp')
++      WHEN p_for_write OR en.tier IS NULL OR en.tier NOT IN ('expert', 'complete', 'bootcamp') THEN false
++      WHEN en.checkout_order_id IS NULL THEN true
++      -- Archived legacy enrollment needs the same owned, mapped parent as the active resolver.
++      ELSE EXISTS (
++        SELECT 1 FROM public.checkout_orders o
++        JOIN public.batches b ON b.id = en.batch_id
++        JOIN public.marketing_programs mp ON mp.lms_program_id = b.program_id
++          AND o.program_id IN (mp.id::text, mp.slug)
++        WHERE o.id = en.checkout_order_id AND o.user_id = en.user_id
++          AND o.order_kind IS NULL AND o.intent_id IS NULL AND o.scope_hash IS NULL
++          AND o.status IN ('paid', 'confirmed')
++      )
++    END
++    FROM public.enrollments en WHERE en.id = p_enrollment_id
++  ), false);
++$function$;
++REVOKE ALL ON FUNCTION public.chat_enrollment_authorized_v1(uuid, boolean) FROM PUBLIC, anon, authenticated, service_role;
++
+ -- 7. Guarded SECURITY DEFINER RPC for getting or creating direct room
+ CREATE FUNCTION public.get_or_create_direct_chat_room(p_counterpart_id uuid)
+ RETURNS uuid
+@@ -452,11 +494,9 @@ BEGIN
+     FROM public.enrollments e1
+     JOIN public.enrollments e2 ON e2.batch_id = e1.batch_id
+     WHERE e1.user_id = v_caller_id
+-      AND e1.status = 'aktif'
+-      AND e1.tier IN ('expert', 'complete', 'bootcamp')
++      AND public.chat_enrollment_authorized_v1(e1.id, true)
+       AND e2.user_id = p_counterpart_id
+-      AND e2.status = 'aktif'
+-      AND e2.tier IN ('expert', 'complete', 'bootcamp')
++      AND public.chat_enrollment_authorized_v1(e2.id, true)
+   ) INTO v_is_eligible;
+ 
+   -- Option 2 (student-to-mentor): Caller is active student with canonical tier, counterpart is assigned mentor with role='mentor'
+@@ -467,8 +507,7 @@ BEGIN
+       JOIN public.batch_mentors bm ON bm.batch_id = e.batch_id
+       JOIN public.users mu ON mu.id = bm.mentor_id
+       WHERE e.user_id = v_caller_id
+-        AND e.status = 'aktif'
+-        AND e.tier IN ('expert', 'complete', 'bootcamp')
++        AND public.chat_enrollment_authorized_v1(e.id, true)
+         AND bm.mentor_id = p_counterpart_id
+         AND mu.role = 'mentor'
+     ) INTO v_is_eligible;
+@@ -484,8 +523,7 @@ BEGIN
+       WHERE bm.mentor_id = v_caller_id
+         AND mu.role = 'mentor'
+         AND e.user_id = p_counterpart_id
+-        AND e.status = 'aktif'
+-        AND e.tier IN ('expert', 'complete', 'bootcamp')
++        AND public.chat_enrollment_authorized_v1(e.id, true)
+     ) INTO v_is_eligible;
+   END IF;
+ 
+@@ -533,6 +571,12 @@ DECLARE
+   v_priv text;
+   v_col record;
+ BEGIN
++  IF has_function_privilege('anon', 'public.chat_enrollment_authorized_v1(uuid,boolean)', 'EXECUTE')
++    OR has_function_privilege('authenticated', 'public.chat_enrollment_authorized_v1(uuid,boolean)', 'EXECUTE')
++    OR has_function_privilege('service_role', 'public.chat_enrollment_authorized_v1(uuid,boolean)', 'EXECUTE') THEN
++    RAISE EXCEPTION 'POSTCHECK GAGAL: Predicate otoritas chat harus owner-only.' USING ERRCODE = '55000';
++  END IF;
++
+   -- anon has no table privileges on chat_rooms or chat_participants
+   IF has_table_privilege('anon', 'public.chat_rooms', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+      OR has_table_privilege('anon', 'public.chat_participants', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+diff --git a/supabase/migrations/20261019000010_chat_access_isolation.sql b/supabase/migrations/20261019000010_chat_access_isolation.sql
+index 1604fa4..00fd255 100644
+--- a/supabase/migrations/20261019000010_chat_access_isolation.sql
++++ b/supabase/migrations/20261019000010_chat_access_isolation.sql
+@@ -437,6 +437,22 @@ BEGIN
+     RAISE EXCEPTION 'PRECHECK GAGAL: SQL role aplikasi tidak sesuai batasan RLS yang direview.' USING ERRCODE = '55000';
+   END IF;
+ 
++  -- Require the B17 revision of 000009; do not accept an older membership cohort.
++  IF current_user <> 'postgres' OR NOT EXISTS (
++    SELECT 1 FROM pg_proc p
++    WHERE p.oid = to_regprocedure('public.chat_enrollment_authorized_v1(uuid,boolean)')
++      AND p.proowner = 'postgres'::regrole AND NOT p.prosecdef AND p.prorettype = 'boolean'::regtype
++      AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
++      AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
++      AND NOT has_function_privilege('service_role', p.oid, 'EXECUTE')
++  ) OR NOT EXISTS (
++    SELECT 1 FROM pg_proc p
++    WHERE p.oid = to_regprocedure('public.get_or_create_direct_chat_room(uuid)')
++      AND p.proowner = 'postgres'::regrole AND p.prosrc LIKE '%public.chat_enrollment_authorized_v1(%'
++  ) THEN
++    RAISE EXCEPTION 'PRECHECK GAGAL: Cohort otoritas chat 000009 tidak sesuai.' USING ERRCODE = '55000';
++  END IF;
++
+   -- Verify browser roles do not own or inherit table owner role
+   IF EXISTS (
+     SELECT 1 FROM pg_roles r
+@@ -518,11 +534,9 @@ BEGIN
+         FROM public.enrollments e1
+         JOIN public.enrollments e2 ON e2.batch_id = e1.batch_id
+         WHERE e1.user_id = v_caller_id
+-          AND e1.status = 'aktif'
+-          AND e1.tier IN ('expert', 'complete', 'bootcamp')
++          AND public.chat_enrollment_authorized_v1(e1.id, true)
+           AND e2.user_id = v_other_id
+-          AND e2.status = 'aktif'
+-          AND e2.tier IN ('expert', 'complete', 'bootcamp')
++          AND public.chat_enrollment_authorized_v1(e2.id, true)
+       ) THEN
+         RETURN true;
+       END IF;
+@@ -534,8 +548,7 @@ BEGIN
+         JOIN public.batch_mentors bm ON bm.batch_id = e.batch_id
+         JOIN public.users mu ON mu.id = bm.mentor_id
+         WHERE e.user_id = v_caller_id
+-          AND e.status = 'aktif'
+-          AND e.tier IN ('expert', 'complete', 'bootcamp')
++          AND public.chat_enrollment_authorized_v1(e.id, true)
+           AND bm.mentor_id = v_other_id
+           AND mu.role = 'mentor'
+       ) THEN
+@@ -551,8 +564,7 @@ BEGIN
+         WHERE bm.mentor_id = v_caller_id
+           AND mu.role = 'mentor'
+           AND e.user_id = v_other_id
+-          AND e.status = 'aktif'
+-          AND e.tier IN ('expert', 'complete', 'bootcamp')
++          AND public.chat_enrollment_authorized_v1(e.id, true)
+       ) THEN
+         RETURN true;
+       END IF;
+@@ -566,9 +578,9 @@ BEGIN
+         FROM public.enrollments e1
+         JOIN public.enrollments e2 ON e2.batch_id = e1.batch_id
+         WHERE e1.user_id = v_caller_id
+-          AND e1.tier IN ('expert', 'complete', 'bootcamp')
++          AND public.chat_enrollment_authorized_v1(e1.id, false)
+           AND e2.user_id = v_other_id
+-          AND e2.tier IN ('expert', 'complete', 'bootcamp')
++          AND public.chat_enrollment_authorized_v1(e2.id, false)
+       ) THEN
+         RETURN true;
+       END IF;
+@@ -580,7 +592,7 @@ BEGIN
+         JOIN public.batch_mentors bm ON bm.batch_id = e.batch_id
+         JOIN public.users mu ON mu.id = bm.mentor_id
+         WHERE e.user_id = v_caller_id
+-          AND e.tier IN ('expert', 'complete', 'bootcamp')
++          AND public.chat_enrollment_authorized_v1(e.id, false)
+           AND bm.mentor_id = v_other_id
+           AND mu.role = 'mentor'
+       ) THEN
+@@ -596,7 +608,7 @@ BEGIN
+         WHERE bm.mentor_id = v_caller_id
+           AND mu.role = 'mentor'
+           AND e.user_id = v_other_id
+-          AND e.tier IN ('expert', 'complete', 'bootcamp')
++          AND public.chat_enrollment_authorized_v1(e.id, false)
+       ) THEN
+         RETURN true;
+       END IF;
+@@ -616,8 +628,7 @@ BEGIN
+         SELECT 1 FROM public.enrollments
+         WHERE user_id = v_caller_id
+           AND batch_id = v_batch_id
+-          AND status = 'aktif'
+-          AND tier IN ('expert', 'complete', 'bootcamp')
++          AND public.chat_enrollment_authorized_v1(id, true)
+       ) THEN
+         RETURN true;
+       END IF;
+@@ -639,7 +650,7 @@ BEGIN
+         SELECT 1 FROM public.enrollments
+         WHERE user_id = v_caller_id
+           AND batch_id = v_batch_id
+-          AND tier IN ('expert', 'complete', 'bootcamp')
++          AND public.chat_enrollment_authorized_v1(id, false)
+       ) THEN
+         RETURN true;
+       END IF;

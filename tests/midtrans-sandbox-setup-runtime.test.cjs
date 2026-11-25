@@ -7,6 +7,99 @@ const profile={NEXT_PUBLIC_SUPABASE_URL:'https://qkvjkcakxwiwmevgrgku.supabase.c
 const parsed=()=>require('../scripts/midtrans-sandbox/setup-core.cjs').parseProfile(Object.entries(profile).map(([k,v])=>`${k}=${v}`).join('\n'));
 function fixture(fn){const root=fs.mkdtempSync(path.join(os.tmpdir(),'midtrans-runtime-test-'));const source=path.join(root,'source'),dest=path.join(root,'mirror');fs.chmodSync(root,0o700);fs.mkdirSync(source);for(const d of ['src','public','messages','node_modules'])fs.mkdirSync(path.join(source,d));for(const [f,v] of Object.entries({'package.json':'{"dependencies":{"next":"16.3.3"}}','package-lock.json':'{}','next.config.ts':'export default {};','tsconfig.json':'{}','postcss.config.mjs':'export default {};','next-env.d.ts':'','src/a.ts':'export {};','messages/en.json':'{}','public/a.svg':'<svg/>','.env.local':'ORIGINAL_SECRET_SENTINEL','.ENV.production':'ORIGINAL_SECRET_SENTINEL'}))fs.writeFileSync(path.join(source,f),v);try{const result=fn({source,dest,root});if(result?.then)return result.finally(()=>fs.rmSync(root,{recursive:true}));fs.rmSync(root,{recursive:true});return result;}catch(e){fs.rmSync(root,{recursive:true});throw e;}}
 test('mirror allowlist excludes forbidden names and has source hashes; verifies tampering',()=>fixture(({source,dest})=>{const manifest=runtime.prepareRuntime({source,dest});assert.equal(manifest.kind,'midtrans-sandbox-mirror-v1');assert.equal(fs.existsSync(path.join(dest,'.env.local')),false);assert.equal(fs.existsSync(path.join(dest,'.ENV.production')),false);assert.equal(fs.readlinkSync(path.join(dest,'node_modules')),path.join(source,'node_modules'));assert.equal(runtime.verifyRuntime({source,dest}).kind,'midtrans-sandbox-mirror-v1');fs.writeFileSync(path.join(dest,'src/a.ts'),'tampered');assert.throws(()=>runtime.verifyRuntime({source,dest}));}));
+test('mirror preserves nested and top-level empty allowlisted directories',()=>fixture(({source,dest})=>{
+ fs.mkdirSync(path.join(source,'src/nested/empty'),{recursive:true});
+ fs.unlinkSync(path.join(source,'messages/en.json'));
+ const manifest=runtime.prepareRuntime({source,dest});
+ for(const rel of ['src/nested','src/nested/empty','messages'])assert.ok(fs.statSync(path.join(dest,rel)).isDirectory());
+ assert.deepEqual(manifest.directories,['src','src/nested','src/nested/empty','public','messages']);
+ assert.deepEqual(runtime.verifyRuntime({source,dest}).directories,manifest.directories);
+}));
+for(const side of ['source','mirror']){
+ test(`verifier rejects an added empty directory in the ${side}`,()=>fixture(({source,dest})=>{
+  runtime.prepareRuntime({source,dest});
+  fs.mkdirSync(path.join(side==='source'?source:dest,'src/extra'),{mode:0o700});
+  assert.throws(()=>runtime.verifyRuntime({source,dest}),/MIRROR_CHANGED/);
+ }));
+ test(`verifier rejects a removed empty directory in the ${side}`,()=>fixture(({source,dest})=>{
+  fs.mkdirSync(path.join(source,'src/nested/empty'),{recursive:true});
+  runtime.prepareRuntime({source,dest});
+  fs.rmdirSync(path.join(side==='source'?source:dest,'src/nested/empty'));
+  assert.throws(()=>runtime.verifyRuntime({source,dest}),/MIRROR_CHANGED/);
+ }));
+}
+const mirrorMarker='.midtrans-sandbox-mirror.json';
+test('legacy marker without directory inventory is rejected and not rebaselined',()=>fixture(({source,dest})=>{
+ const manifest=runtime.prepareRuntime({source,dest});
+ delete manifest.directories;
+ const legacy=JSON.stringify(manifest);
+ const marker=path.join(dest,mirrorMarker);
+ fs.writeFileSync(marker,legacy);
+ assert.throws(()=>runtime.verifyRuntime({source,dest}),/MIRROR_MARKER/);
+ assert.equal(fs.readFileSync(marker,'utf8'),legacy);
+}));
+test('pinned launch scan checks directory inventory immediately before spawn',()=>fixture(({source,dest})=>{
+ runtime.prepareRuntime({source,dest});
+ let reads=0;
+ const io=new Proxy(testIO,{get(t,k){
+  if(k==='openSync')return (p,...args)=>{
+   if(String(p).endsWith('/'+mirrorMarker)&&++reads===3)fs.mkdirSync(path.join(dest,'src/extra'),{mode:0o700});
+   return fs.openSync(p,...args);
+  };
+  return t[k];
+ }});
+ const wouldSpawn=()=>assert.fail('unexpected spawn');
+ const verifyDependencies=()=>({nextBin:path.join(source,'node_modules/next/dist/bin/next')});
+ assert.throws(()=>implementation.launchRuntime({source,dest,profile:parsed(),io,spawn:wouldSpawn,verifyDependencies}),/MIRROR_CHANGED/);
+ assert.equal(reads,3);
+ assert.equal(fs.existsSync(path.join(dest,'.midtrans-runtime-start-attempt.json')),false);
+}));
+test('new nested entries sync their containing directory before continuing mirror copy',()=>fixture(({source,dest})=>{
+ fs.mkdirSync(path.join(source,'src/a/b/empty'),{recursive:true});
+ fs.writeFileSync(path.join(source,'src/a/b/file.ts'),'export {};');
+ const events=[];
+ const io=new Proxy(testIO,{get(t,k){
+  if(k==='mkdirSync')return (name,opts)=>{
+   fs.mkdirSync(name,opts);
+   events.push(['mkdir',fs.realpathSync(name)]);
+  };
+  if(k==='fsyncSync')return fd=>{
+   fs.fsyncSync(fd);
+   events.push(['sync',fs.readlinkSync(`/proc/self/fd/${fd}`)]);
+  };
+  return t[k];
+ }});
+ implementation.prepareRuntime({source,dest,io});
+ for(const rel of ['src/a','src/a/b','src/a/b/empty']){
+  const child=path.join(dest,rel),i=events.findIndex(([kind,p])=>kind==='mkdir'&&p===child);
+  assert.notEqual(i,-1,`missing mkdir: ${rel}`);
+  assert.deepEqual(events[i+1],['sync',path.dirname(child)],`parent not synced after mkdir: ${rel}`);
+ }
+ const file=path.join(dest,'src/a/b/file.ts'),fileSync=events.findIndex(([kind,p])=>kind==='sync'&&p===file);
+ assert.notEqual(fileSync,-1);
+ assert.deepEqual(events[fileSync+1],['sync',path.dirname(file)]);
+ assert.deepEqual(events.slice(-3),[['sync',path.join(dest,mirrorMarker)],['sync',dest],['sync',path.dirname(dest)]]);
+}));
+for(const code of ['EIO','EEXIST'])test(`parent fsync failure (${code}) blocks preparation and retains the partial mirror`,()=>fixture(({source,dest})=>{
+ fs.mkdirSync(path.join(source,'src/a/b/empty'),{recursive:true});
+ let faults=0;
+ const io=new Proxy(testIO,{get(t,k){
+  if(k==='fsyncSync')return fd=>{
+   if(fs.readlinkSync(`/proc/self/fd/${fd}`)===path.join(dest,'src/a')){
+    faults++;
+    throw Object.assign(new Error('DUMMY_PARENT_FSYNC_FAILED'),{code});
+   }
+   return fs.fsyncSync(fd);
+  };
+  return t[k];
+ }});
+ assert.throws(()=>implementation.prepareRuntime({source,dest,io}),/MIRROR_PREPARE_REJECTED/);
+ assert.equal(faults,1);
+ assert.ok(fs.statSync(path.join(dest,'src/a/b')).isDirectory());
+ assert.equal(fs.existsSync(path.join(dest,mirrorMarker)),false);
+ assert.throws(()=>runtime.prepareRuntime({source,dest}),/MIRROR_PREPARE_REJECTED/);
+ assert.equal(fs.existsSync(path.join(dest,mirrorMarker)),false);
+}));
 const sourceDataExclusions=['public/data_siswa_a.csv','public/data_siswa_b.xlsx','public/template_siswa.csv','public/template_siswa.xlsx'];
 function denyDataOpen(){let attempts=0;return {get attempts(){return attempts;},io:new Proxy(testIO,{get(t,k){if(k==='openSync')return (p,...args)=>{if(sourceDataExclusions.some(rel=>String(p).endsWith('/'+path.basename(rel)))){attempts++;throw new Error('DUMMY_DATA_MUST_NOT_OPEN');}return fs.openSync(p,...args);};return t[k];}})};}
 test('exact four public data paths omitted before any source open, with unchanged bytes and ordinary assets',()=>fixture(({source,dest})=>{

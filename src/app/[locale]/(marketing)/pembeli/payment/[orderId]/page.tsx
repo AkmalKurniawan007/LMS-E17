@@ -8,6 +8,7 @@ import { resolveManualPaymentAccount, isManualCheckoutMethod, getCheckoutPayment
 import { isValidUuid } from "@/lib/modular-checkout";
 import { canonicalPaymentProvider } from '@/lib/payments/checkout-routing';
 import { MidtransPaymentPanel } from '@/components/marketing/checkout/MidtransPaymentPanel';
+import { MidtransCorePaymentPanel } from '@/components/marketing/checkout/MidtransCorePaymentPanel';
 import { CheckCircle, Building, Wallet, Upload, Loader2, Copy, Clock, XCircle, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -144,6 +145,13 @@ export default function PaymentWaitingPage({ params }: { params: Promise<{ order
 
   const provider = canonicalPaymentProvider(order);
   if (provider === 'midtrans') {
+    const core = order.midtransCorePayment;
+    if (core) {
+      if (order.midtransPayment || core.orderId !== routeOrderId || core.programId !== order.program_id || core.status !== order.status || core.amount !== order.amount) {
+        return <p role="alert">Invoice belum dapat diverifikasi. Jangan membayar ulang; hubungi admin.</p>;
+      }
+      return <MidtransCorePaymentPanel key={routeOrderId} payment={core} summary={{ programName: order.program_name, itemLabel: order.tier_label }} />;
+    }
     return order.midtransPayment ? <div className="px-6 py-12"><MidtransPaymentPanel key={order.id} payment={order.midtransPayment} /></div>
       : <p role="alert">Invoice belum dapat diverifikasi. Jangan membayar ulang; hubungi admin.</p>;
   }

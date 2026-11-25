@@ -119,7 +119,9 @@ function harness(options = {}) {
   }
   const session={auth:{async getUser(){events.push('auth');return wire(options.authResponse || ok({user:{id:id(1),user_metadata:{role:'admin'}}}));}},from:table=>from('session',table),rpc:(name,args)=>rpc('session',name,args)};
   const service={from:table=>from('service',table),rpc:(name,args)=>rpc('service',name,args)};
-  const deps={sessionFactory:async()=>session,serviceFactory:()=>{events.push('service');return service;},config:()=>f.config,create:async()=>{events.push('POST');if(options.createError)throw Error('lost 201');return {token:'snap_token_123',redirect_url:'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap_token_123'};},inquire:async()=>{events.push('GET');return wire(f.observation);}};
+  const deps={sessionFactory:async()=>session,serviceFactory:()=>{events.push('service');return service;},config:()=>f.config,create:async()=>{events.push('POST');if(options.createError)throw Error('lost 201');return {token:'snap_token_123',redirect_url:'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap_token_123'};},inquire:async()=>{events.push('GET');return wire(f.observation);},
+    // Fake-only provider cancellation seams (never network). Default false; tests may override via options.
+    cancelCore:async(...a)=>{events.push('CORE_CANCEL');return options.cancelCore?options.cancelCore(...a):false;},cancelToken:async(...a)=>{events.push('TOKEN_CANCEL');return options.cancelToken?options.cancelToken(...a):false;}};
   const mocks={'@/utils/supabase/server':{createClient:()=>{throw Error('Forbidden real session')}},'@/utils/supabase/admin':{createAdminClient:()=>{throw Error('Forbidden real service')}}};
   const app=()=>load('src/lib/payments/midtrans-checkout.server.ts',mocks);
   const fulfillment=()=>load('src/lib/payments/midtrans-fulfillment.server.ts',mocks);

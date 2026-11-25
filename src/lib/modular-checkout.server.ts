@@ -116,8 +116,9 @@ export async function confirmModularOrderAction(
 
     mutationDispatched = true
 
+    const orderId = input.orderId.trim().toLowerCase()
     const rpcRes = await sessionClient.rpc('confirm_modular_checkout_order', {
-      p_order_id: input.orderId,
+      p_order_id: orderId,
       p_admin_notes: input.adminNotes || null,
       p_expires_at: input.expiresAt || null,
       p_target_status: targetStatus,
@@ -146,7 +147,12 @@ export async function confirmModularOrderAction(
     }
 
     const receipt = rpcRes.data
-    if (!receipt || typeof receipt !== 'object' || !receipt.order_id) {
+    const count = receipt?.granted_items_count
+    if (rpcRes.error !== null || !receipt || typeof receipt !== 'object' || Array.isArray(receipt)
+      || receipt.order_id !== orderId || !isValidUuid(receipt.user_id) || receipt.access_granted !== true
+      || typeof receipt.already_confirmed !== 'boolean'
+      || (receipt.already_confirmed ? !['confirmed', 'paid'].includes(receipt.status) : receipt.status !== targetStatus)
+      || (!(receipt.already_confirmed && count === undefined) && (!Number.isSafeInteger(count) || count < 1 || count > 50))) {
       return {
         success: false,
         outcome: 'requires_review',
@@ -159,9 +165,9 @@ export async function confirmModularOrderAction(
       outcome: 'confirmed',
       orderId: receipt.order_id,
       status: receipt.status,
-      grantedCount: Number(receipt.granted_items_count) || 0,
-      alreadyConfirmed: Boolean(receipt.already_confirmed),
-      warning: receipt.already_confirmed ? receipt.message : undefined,
+      grantedCount: count ?? 0,
+      alreadyConfirmed: receipt.already_confirmed,
+      warning: receipt.already_confirmed && typeof receipt.message === 'string' ? receipt.message : undefined,
     }
   } catch (err: any) {
     if (!mutationDispatched) {
