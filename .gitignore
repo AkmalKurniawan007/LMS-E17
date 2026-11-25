@@ -41,18 +41,17 @@ yarn-error.log*
 next-env.d.ts
 .next-build/
 
-audit_marketing_live_report.json
-test_marketing_full_audit.mjs
-supabase/drafts/
 !.env.example
 
-# graphify knowledge-graph outputs/cache
-graphify-out/
-src/graphify-out/
 
 # local agent tools, python cache, and task logs
-.claude/
 .pi/
 __pycache__/
 *.pyc
 task-*.log
+
+# .claude: allow skills & plugins, ignore sensitive tokens/DB URIs/session state
+.claude/*
+!.claude/skills/
+!.claude/plugins/
+.superpowers/

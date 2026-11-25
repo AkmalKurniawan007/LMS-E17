@@ -1,0 +1,14 @@
+{
+  "absent_candidate_names": [
+    "checkout_intent_keys",
+    "checkout_intent_requests",
+    "checkout_intent_idempotency_keys"
+  ],
+  "capture_role": "supabase_read_only_user",
+  "collector_sql": "SELECT current_user::text AS capture_role, current_setting('transaction_read_only') AS transaction_read_only, current_setting('server_version_num') AS server_version_num, 'qkvjkcakxwiwmevgrgku'::text AS project_ref, (SELECT jsonb_agg(jsonb_build_object('schema',n.nspname,'name',c.relname,'kind',c.relkind) ORDER BY c.relname) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('checkout_intent_keys','checkout_intent_requests','checkout_intent_idempotency_keys')) AS present_candidate_intent_key_relations;",
+  "note": "Supplemental SELECT-only catalog absence capture for a durable alias-key mapping if C1 uses one. Does not alter the original 10-name observed absence manifest or authorize DDL. No business/Auth/customer rows read.",
+  "present_candidate_intent_key_relations": null,
+  "project_ref": "qkvjkcakxwiwmevgrgku",
+  "server_version_num": "170006",
+  "transaction_read_only": "on"
+}

@@ -1,0 +1,116 @@
+'use strict';
+// Disposable, unexposed Podman PostgreSQL. No connection URL, .env, mounts, or network.
+const { spawnSync, execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const { readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
+const { randomBytes } = require('node:crypto');
+const assert = require('node:assert/strict');
+const runAsync = promisify(execFile);
+if (process.argv.length !== 3 || process.argv[2] !== '--local-dummy-only') throw Error('Explicit --local-dummy-only required');
+const env = Object.fromEntries(['PATH', 'HOME', 'XDG_RUNTIME_DIR', 'USER'].filter(k => process.env[k]).map(k => [k, process.env[k]]));
+const suffix = randomBytes(8).toString('hex');
+const container = 'e17-midtrans-core-' + suffix;
+const db = 'e17_midtrans_checkout_core_' + suffix;
+const gw = resolve(__dirname, '../midtrans-gateway');
+const read = (dir, f) => readFileSync(resolve(dir, f), 'utf8');
+function run(args, input, expectedError) {
+  const result = spawnSync('podman', args, { input, env, encoding: 'utf8', timeout: 45000, maxBuffer: 8 * 1024 * 1024 });
+  if (result.error) throw result.error;
+  if (expectedError) {
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, expectedError);
+    return '';
+  }
+  if (result.status !== 0) throw Error(result.stderr || result.stdout);
+  return result.stdout;
+}
+const psql = database => ['exec', '-i', container, 'psql', '-X', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1', '-Atq'];
+async function main() {
+  const image = run(['image', 'inspect', 'docker.io/library/postgres:17', '--format', '{{.Id}}']).trim();
+  assert.match(image, /^(sha256:)?[a-f0-9]{64}$/);
+  run(['run', '--detach', '--pull=never', '--network=none', '--name', container, '--env', 'POSTGRES_HOST_AUTH_METHOD=trust', image, '-c', 'listen_addresses=']);
+  try {
+    const state = JSON.parse(run(['inspect', container]))[0];
+    assert.equal(state.HostConfig.NetworkMode, 'none');
+    assert.equal(Object.keys(state.HostConfig.PortBindings || {}).length, 0);
+    assert.equal(state.Mounts.some(m => m.Type === 'bind'), false);
+    // First init launches a temporary Unix socket; wait for the final server (pid 1) instead.
+    const ready = await Promise.resolve().then(async () => {
+      for (let n = 0; n < 40; n++) {
+        try {
+          if (run(['exec', container, 'sh', '-ec', 'test "$(head -n 1 "$PGDATA/postmaster.pid")" = 1 && pg_isready -q -U postgres']) === '') return true;
+        } catch { /* still initializing */ }
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      return false;
+    });
+    assert.equal(ready, true, 'local PostgreSQL never became ready');
+    assert.match(run(psql('postgres'), 'SHOW server_version;'), /^17\./);
+    run(psql('postgres'), `CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS; CREATE DATABASE ${db} TEMPLATE template0; COMMENT ON DATABASE ${db} IS 'midtrans-task1-local-dummy';`);
+    run(psql(db), read(gw, 'local-fixture.sql'));
+    run(psql(db), 'BEGIN;\n' + ['00_preflight.sql', '01_schema.sql', '02_checkout.sql', '03_settlement.sql', '04_lifecycle.sql'].map(f => read(gw, f)).join('\n') + '\nCOMMIT;');
+    run(psql(db), read(gw, 'local-checkout-tests.sql'));
+    run(psql(db), 'BEGIN;\n' + read(gw, 'local-settlement-tests.sql') + '\nROLLBACK;');
+    console.log('GREEN: existing Snap settlement, rights, and placement before Core installation');
+    const statements = read(__dirname, 'local-prepare-test.sql');
+    const [red, green] = statements.split('-- GREEN FIXTURE');
+    assert.ok(red && green);
+    run(psql(db), red, /function public\.prepare_midtrans_core_invoice_v3\(.*\) does not exist/);
+    console.log('RED: v2 has no Core preparation boundary');
+    run(psql(db), 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon,authenticated,service_role;');
+    run(psql(db), read(__dirname, '01_local_core_preparation.sql'));
+    run(psql(db), `
+      INSERT INTO public.checkout_gateway_accounts(id,provider,merchant_code,environment,is_active,allowed_channels)
+      VALUES ('40000000-0000-0000-0000-000000000003','midtrans','DUMMY_EXPIRED','sandbox',true,ARRAY['qris']);
+      INSERT INTO public.checkout_midtrans_core_approval_v3(gateway_account_id,channel_code,config_identity,enabled,evidence,created_at,approval_expires_at)
+      VALUES ('40000000-0000-0000-0000-000000000003','qris','midtrans-sandbox-core-v3:'||repeat('a',64),true,'LOCAL_DUMMY_EXPIRED',clock_timestamp()-interval '2 minutes',clock_timestamp()-interval '1 minute');
+    `);
+    run(psql(db), read(__dirname, '02_local_core_intent.sql'));
+    run(psql(db), green);
+    const orderId = run(psql(db), `SELECT id FROM public.checkout_orders WHERE program_id='20000000-0000-0000-0000-000000000003';`).trim();
+    assert.match(orderId, /^[a-f0-9-]{36}$/);
+    const expires = run(psql(db), `SELECT to_char((clock_timestamp()+interval '15 minutes') AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') || '+00';`).trim();
+    assert.match(expires, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\+00$/);
+    const stmt = `SET ROLE service_role; SELECT public.prepare_midtrans_core_invoice_v3('${orderId}','E17C-DUMMY-1','${expires}','midtrans-sandbox-core-v3:'||repeat('a',64))->>'created_now';`;
+    const replies = await Promise.all([1, 2].map(() => runAsync('podman', [...psql(db).filter(a => a !== '-i'), '-c', stmt], { env, timeout: 20000 })));
+    assert.deepEqual(replies.map(r => r.stdout.trim()).sort(), ['false','true']);
+    const final = run(psql(db), read(__dirname, 'local-prepare-postconditions.sql'));
+    assert.match(final, /CORE_PREPARE_LOCAL_OK/);
+    console.log('GREEN: Core local preparation checks and two-session dispatch race passed');
+    const creditSeed = read(gw, 'local-chain-tests.sql').split('-- Use already-prepared')[0];
+    assert.ok(creditSeed.includes('CREATE FUNCTION test.seed_paid_node'));
+    const native = run(psql(db), creditSeed + read(__dirname, 'local-intent-test.sql'));
+    assert.match(native, /CORE_INTENT_LOCAL_OK/);
+    console.log('GREEN: Core buyer quote/intent, owner, and cross-method tests passed');
+    const program = '20000000-0000-0000-0000-000000000004';
+    const buyer = '10000000-0000-0000-0000-000000000002';
+    const account = '40000000-0000-0000-0000-000000000002';
+    run(psql(db), `INSERT INTO public.marketing_programs(id,slug,name,short_name) VALUES('${program}','dummy-race','DUMMY Race','DUMMY');
+      INSERT INTO public.marketing_program_tiers(program_id,tier_type,label,price) VALUES('${program}','expert','DUMMY Expert',300000);`);
+    const manual = `INSERT INTO public.checkout_orders(user_id,program_id,program_name,tier_type,tier_label,amount,payment_method,status)
+      VALUES('${buyer}','${program}','DUMMY Race','expert','DUMMY Expert',300000,'manual_transfer','pending');`;
+    const core = `SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${buyer}',false);
+      SELECT public.create_midtrans_core_intent_v3('${program}','bundle','expert','{}','${account}','gopay','dummy-race-native-key',
+        public.quote_midtrans_core_checkout_v3('${program}','bundle','expert','{}','${account}','gopay')->>'quote_hash');`;
+    const competing = await Promise.allSettled([manual, core].map(sql => runAsync('podman', [...psql(db).filter(a => a !== '-i'), '-c', sql], { env, timeout: 20000 })));
+    assert.equal(competing.filter(x => x.status === 'fulfilled').length, 1);
+    assert.match(competing.find(x => x.status === 'rejected').reason.stderr, /Another unfinished order must be resolved/);
+    assert.equal(run(psql(db), `SELECT count(*) FROM public.checkout_orders WHERE user_id='${buyer}' AND program_id='${program}';`).trim(), '1');
+    console.log('GREEN: Core vs manual race permits only one pending order');
+    run(psql(db), read(__dirname, '03_local_core_result.sql'));
+    const results = read(__dirname, 'local-result-test.sql');
+    assert.match(run(psql(db), results), /CORE_RESULT_LOCAL_OK/);
+    console.log('GREEN: durable Core instructions, append-only audit and owner projection');
+    run(psql(db), read(__dirname, '04_local_core_lifecycle.sql'));
+    const lifecycle = read(__dirname, 'local-lifecycle-test.sql');
+    assert.match(run(psql(db), lifecycle), /CORE_LIFECYCLE_LOCAL_OK/);
+    console.log('GREEN: exact Core inquiry, append-only lifecycle, and atomic payment and learning grants');
+    run(psql(db), read(__dirname, '05_local_core_readiness.sql'));
+    assert.match(run(psql(db), read(__dirname, 'local-readiness-test.sql')), /CORE_READINESS_LOCAL_OK/);
+    console.log('GREEN: marked local checkout readiness, exact account, config, and current channel approval');
+  } finally {
+    run(['rm', '--force', '--volumes', container]);
+  }
+}
+main().catch(error => { console.error(error.message); process.exitCode = 1; });

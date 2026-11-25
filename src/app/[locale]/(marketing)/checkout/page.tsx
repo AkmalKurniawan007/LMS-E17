@@ -1309,7 +1309,7 @@ function CheckoutForm() {
                 (isModularPackage && (isLoadingModules || !!modulesError || !!selectionError || !hasExplicitSelection || !!existingPendingOrder)) ||
                 (!!existingPendingOrder && (!!existingPendingOrder.payment_proof_url || existingPendingOrder.program_id !== program?.id))
               }
-              className="w-full bg-white hover:bg-slate-100 text-slate-900 font-bold h-12 text-sm sm:text-base rounded-lg disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
+              className="w-full bg-white hover:bg-slate-100 text-slate-900 font-bold h-auto min-h-12 py-3 whitespace-normal leading-snug text-sm sm:text-base rounded-lg disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 t("processing")

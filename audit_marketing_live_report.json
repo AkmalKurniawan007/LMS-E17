@@ -1,0 +1,360 @@
+{
+  "timestamp": "2026-10-15T07:31:39.299Z",
+  "tableAudits": {
+    "marketing_programs": {
+      "status": "OK",
+      "rowCount": 2,
+      "sampleCols": [
+        "id",
+        "slug",
+        "name",
+        "short_name",
+        "description",
+        "sessions_count",
+        "modules_count",
+        "rating",
+        "students_count",
+        "thumbnail_text",
+        "is_active",
+        "sort_order",
+        "created_at",
+        "updated_at",
+        "updated_by",
+        "is_flagship",
+        "lms_program_id"
+      ]
+    },
+    "marketing_program_tiers": {
+      "status": "OK",
+      "rowCount": 6,
+      "sampleCols": [
+        "id",
+        "program_id",
+        "tier_type",
+        "label",
+        "price",
+        "original_price",
+        "is_popular",
+        "is_active",
+        "sort_order",
+        "features",
+        "excludes",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "marketing_program_curriculum": {
+      "status": "OK",
+      "rowCount": 13,
+      "sampleCols": [
+        "id",
+        "program_id",
+        "title",
+        "description",
+        "duration",
+        "sort_order",
+        "created_at",
+        "updated_at",
+        "video_url",
+        "preview_video_url",
+        "access_tiers",
+        "program_session_id"
+      ]
+    },
+    "marketing_leads": {
+      "status": "OK",
+      "rowCount": 0,
+      "sampleCols": []
+    },
+    "checkout_orders": {
+      "status": "OK",
+      "rowCount": 9,
+      "sampleCols": [
+        "id",
+        "user_id",
+        "program_id",
+        "program_name",
+        "tier_type",
+        "tier_label",
+        "amount",
+        "payment_method",
+        "status",
+        "notes",
+        "admin_notes",
+        "confirmed_by",
+        "confirmed_at",
+        "created_at",
+        "updated_at",
+        "lead_id",
+        "payment_proof_url",
+        "rejected_reason",
+        "access_granted",
+        "access_granted_at"
+      ]
+    },
+    "payment_accounts": {
+      "status": "OK",
+      "rowCount": 2,
+      "sampleCols": [
+        "id",
+        "method_type",
+        "provider_name",
+        "account_number",
+        "account_holder",
+        "instructions",
+        "is_active",
+        "sort_order",
+        "created_at",
+        "updated_at",
+        "created_by"
+      ]
+    },
+    "video_access": {
+      "status": "OK",
+      "rowCount": 3,
+      "sampleCols": [
+        "id",
+        "user_id",
+        "program_id",
+        "tier",
+        "order_id",
+        "granted_by",
+        "granted_at",
+        "is_active",
+        "notes",
+        "expires_at"
+      ]
+    },
+    "marketing_page_views": {
+      "status": "OK",
+      "rowCount": 525,
+      "sampleCols": [
+        "id",
+        "path",
+        "user_id",
+        "session_id",
+        "created_at"
+      ]
+    },
+    "users": {
+      "status": "OK",
+      "rowCount": 39,
+      "sampleCols": [
+        "id",
+        "email",
+        "full_name",
+        "role",
+        "avatar_url",
+        "created_at",
+        "username",
+        "tagline",
+        "bio",
+        "portfolio_status",
+        "phone",
+        "domicile",
+        "birth_date",
+        "institution"
+      ]
+    },
+    "programs": {
+      "status": "OK",
+      "rowCount": 6,
+      "sampleCols": [
+        "id",
+        "name",
+        "description",
+        "is_active",
+        "created_at"
+      ]
+    },
+    "batches": {
+      "status": "OK",
+      "rowCount": 9,
+      "sampleCols": [
+        "id",
+        "program_id",
+        "name",
+        "start_date",
+        "end_date",
+        "timezone",
+        "quiz_weight",
+        "task_weight",
+        "created_at",
+        "status",
+        "certificate_template_url"
+      ]
+    },
+    "enrollments": {
+      "status": "OK",
+      "rowCount": 59,
+      "sampleCols": [
+        "id",
+        "user_id",
+        "batch_id",
+        "status",
+        "status_reason",
+        "final_grade",
+        "attendance_percentage",
+        "created_at",
+        "enrollment_source",
+        "checkout_order_id"
+      ]
+    }
+  },
+  "rpcAudits": {
+    "confirm_checkout_order": {
+      "status": "NOT_FOUND",
+      "error": "Could not find the function public.confirm_checkout_order(p_admin_id, p_order_id) in the schema cache"
+    },
+    "create_checkout_order": {
+      "status": "NOT_FOUND",
+      "error": "Could not find the function public.create_checkout_order(p_amount, p_guest_email, p_guest_name, p_guest_phone, p_program_id, p_tier, p_user_id) in the schema cache"
+    },
+    "attach_payment_proof": {
+      "status": "NOT_FOUND",
+      "error": "Could not find the function public.attach_payment_proof(p_order_id, p_path) in the schema cache"
+    },
+    "ensure_marketing_profile": {
+      "status": "EXISTS",
+      "code": "P0001",
+      "message": "Not authenticated"
+    },
+    "sync_curriculum_lms_and_marketing": {
+      "status": "SUCCESS",
+      "result": {
+        "error": "Program marketing belum dipetakan ke program LMS (lms_program_id kosong)",
+        "success": false
+      }
+    }
+  },
+  "storageAudits": {
+    "buckets": [
+      "task-submissions",
+      "materials",
+      "avatars",
+      "certificates",
+      "bulk-imports",
+      "portfolio-assets",
+      "certificate-templates",
+      "payment-proofs"
+    ]
+  },
+  "businessLogicAudits": {
+    "recentOrders": [
+      {
+        "id": "75937566-0f95-4277-8058-e09cec4069c7",
+        "status": "paid",
+        "user_id": "0f930f54-a3cf-4f3f-8824-f9f4ebb86552",
+        "lead_id": null,
+        "access_granted": false,
+        "payment_proof_url": "0f930f54-a3cf-4f3f-8824-f9f4ebb86552/75937566-0f95-4277-8058-e09cec4069c7_1791792892465.png",
+        "created_at": "2026-10-12T07:56:31.998489+00:00"
+      },
+      {
+        "id": "0b5214a4-cff9-4569-8b80-b90ab9c9783c",
+        "status": "cancelled",
+        "user_id": "0f930f54-a3cf-4f3f-8824-f9f4ebb86552",
+        "lead_id": null,
+        "access_granted": false,
+        "payment_proof_url": null,
+        "created_at": "2026-10-12T07:56:21.755138+00:00"
+      },
+      {
+        "id": "9dbd2fdc-1e84-4900-9ae2-100dd96ec560",
+        "status": "paid",
+        "user_id": "0f930f54-a3cf-4f3f-8824-f9f4ebb86552",
+        "lead_id": null,
+        "access_granted": false,
+        "payment_proof_url": "0f930f54-a3cf-4f3f-8824-f9f4ebb86552/9dbd2fdc-1e84-4900-9ae2-100dd96ec560_1791778571532.png",
+        "created_at": "2026-10-12T03:58:55.988627+00:00"
+      },
+      {
+        "id": "aaf0295a-d925-4540-93d2-2081527145e3",
+        "status": "paid",
+        "user_id": "fc459033-165f-4001-99d1-9365a0a1ab99",
+        "lead_id": null,
+        "access_granted": false,
+        "payment_proof_url": null,
+        "created_at": "2026-10-08T02:48:45.142377+00:00"
+      },
+      {
+        "id": "c9a3a95a-c6fa-4fdc-95bf-b29a9a8d3fce",
+        "status": "pending",
+        "user_id": "fa1106cb-6bd9-4c5e-a720-66b9fc1633c8",
+        "lead_id": null,
+        "access_granted": false,
+        "payment_proof_url": null,
+        "created_at": "2026-10-06T06:16:04.054597+00:00"
+      }
+    ],
+    "sampleVideoAccess": [
+      {
+        "id": "c8da70f2-722e-4686-a26a-8e94b7d7c3a7",
+        "user_id": "bc0dac57-7449-430c-89ff-72598919c68a",
+        "program_id": "8e6755ce-3e29-4042-aa63-c35559e57c03",
+        "tier": "expert",
+        "order_id": "23ad3958-8c51-4675-96f4-c13593ee2702",
+        "granted_by": "bc0dac57-7449-430c-89ff-72598919c68a",
+        "granted_at": "2026-10-06T07:54:53.312+00:00",
+        "is_active": true,
+        "notes": "Diberikan secara manual oleh Admin melalui form",
+        "expires_at": "2026-10-07T00:00:00+00:00"
+      },
+      {
+        "id": "73502f80-8128-4e90-9266-4448c80a498a",
+        "user_id": "fc459033-165f-4001-99d1-9365a0a1ab99",
+        "program_id": "8e6755ce-3e29-4042-aa63-c35559e57c03",
+        "tier": "complete",
+        "order_id": "aaf0295a-d925-4540-93d2-2081527145e3",
+        "granted_by": "bc0dac57-7449-430c-89ff-72598919c68a",
+        "granted_at": "2026-10-08T04:28:55.4+00:00",
+        "is_active": true,
+        "notes": "Diberikan secara manual oleh Admin melalui form",
+        "expires_at": "2026-10-10T00:00:00+00:00"
+      },
+      {
+        "id": "3e028e5f-9102-4682-88e5-f563da957bf6",
+        "user_id": "0f930f54-a3cf-4f3f-8824-f9f4ebb86552",
+        "program_id": "8e6755ce-3e29-4042-aa63-c35559e57c03",
+        "tier": "expert",
+        "order_id": "75937566-0f95-4277-8058-e09cec4069c7",
+        "granted_by": "bc0dac57-7449-430c-89ff-72598919c68a",
+        "granted_at": "2026-10-12T09:57:04.756+00:00",
+        "is_active": true,
+        "notes": "Auto-granted when order status updated to paid",
+        "expires_at": "2027-01-12T00:00:00+00:00"
+      }
+    ]
+  },
+  "criticalIssues": [],
+  "warnings": [
+    "RPC Function confirm_checkout_order belum terpasang di database (PGRST202).",
+    "RPC Function create_checkout_order belum terpasang di database (PGRST202).",
+    "RPC Function attach_payment_proof belum terpasang di database (PGRST202).",
+    "Storage Bucket 'payment_proofs' TIDAK DITEMUKAN. Upload bukti bayar mungkin gagal jika bucket ini belum dibuat!",
+    "Storage Bucket 'assignments' TIDAK DITEMUKAN. Upload bukti bayar mungkin gagal jika bucket ini belum dibuat!"
+  ],
+  "workingFeatures": [
+    "Tabel marketing_programs aktif dan dapat diakses (Total 2 baris).",
+    "Tabel marketing_program_tiers aktif dan dapat diakses (Total 6 baris).",
+    "Tabel marketing_program_curriculum aktif dan dapat diakses (Total 13 baris).",
+    "Tabel marketing_leads aktif dan dapat diakses (Total 0 baris).",
+    "Tabel checkout_orders aktif dan dapat diakses (Total 9 baris).",
+    "Tabel payment_accounts aktif dan dapat diakses (Total 2 baris).",
+    "Tabel video_access aktif dan dapat diakses (Total 3 baris).",
+    "Tabel marketing_page_views aktif dan dapat diakses (Total 525 baris).",
+    "Tabel users aktif dan dapat diakses (Total 39 baris).",
+    "Tabel programs aktif dan dapat diakses (Total 6 baris).",
+    "Tabel batches aktif dan dapat diakses (Total 9 baris).",
+    "Tabel enrollments aktif dan dapat diakses (Total 59 baris).",
+    "RPC Function ensure_marketing_profile terpasang di database.",
+    "RPC Function sync_curriculum_lms_and_marketing sukses dieksekusi.",
+    "Storage Bucket 'avatars' tersedia.",
+    "Ditemukan 2 program marketing.",
+    "Program \"OutSystems Developer\" terhubung ke LMS Program ID: 4d7ebc5e-81db-4fca-81d5-f6ad8f7646c2",
+    "Program \"Frontend Development - React.JS\" terhubung ke LMS Program ID: 210ddb52-8803-4861-885f-05de6ebfa857",
+    "Ditemukan 2 akun pembayaran aktif (Bank Syariah Indonesia (BSI) - 7277720207, Gopay - 0813 9927 1717).",
+    "View 'marketing_leads_crm' aktif dan siap dipakai CRM.",
+    "Tabel tracking pengunjung marketing_page_views mencatat 525 page views."
+  ]
+}
