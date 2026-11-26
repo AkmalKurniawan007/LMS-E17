@@ -7,9 +7,9 @@ import { ArrowLeft, Clock, AlertCircle, CheckCircle, XCircle, Trophy, Loader2 } 
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
-import { logAction } from "@/utils/logger-actions"
 
 import { getBnspQuizQuestions, submitBnspQuiz } from "../bnsp-actions"
+import { getRegularQuizQuestions, submitQuizAttempt } from "../quiz-actions"
 import { getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 import { isEnrollmentTier, hasCapability } from '@/lib/access-tier'
 
@@ -25,7 +25,6 @@ export default function SiswaQuizEnginePage({
   const [answers, setAnswers] = React.useState<string[]>([])
   const [score, setScore] = React.useState(0)
   const [attemptCount, setAttemptCount] = React.useState(0)
-  const [isSaved, setIsSaved] = React.useState(false)
   const [isSaving, setIsSaving] = React.useState(false)
   
   const [currentQuestion, setCurrentQuestion] = React.useState(0)
@@ -76,24 +75,18 @@ export default function SiswaQuizEnginePage({
         return
       }
     } else {
-      const { data: questionsData, error: qError } = await supabase
-        .from('quiz_questions')
-        .select('*')
-        .eq('quiz_id', quizId)
-        .order('order_number', { ascending: true })
-
-      if (!qError && questionsData) {
-        setQuiz({
-          ...quizData,
-          sessionTitle: quizData.sessions?.title || 'Sesi',
-          questions: questionsData.map((q: any) => ({
-            id: q.id,
-            text: q.question_text,
-            options: q.options || [],
-            correctAnswer: q.correct_answer
-          }))
-        })
+      // Soal reguler dimuat dari server tanpa kunci jawaban.
+      const regularRes = await getRegularQuizQuestions(quizId)
+      if (!regularRes.success) {
+        toast.error(regularRes.error)
+        setIsLoading(false)
+        return
       }
+      setQuiz({
+        ...quizData,
+        sessionTitle: quizData.sessions?.title || 'Sesi',
+        questions: regularRes.questions,
+      })
     }
 
     // Check attempts
@@ -110,7 +103,6 @@ export default function SiswaQuizEnginePage({
       if (bestScore === 100 || attemptData.length >= quizData.max_retries) {
         setScore(bestScore)
         setIsSubmitted(true)
-        setIsSaved(true)
       }
     }
 
@@ -123,37 +115,6 @@ export default function SiswaQuizEnginePage({
     const newAnswers = [...answers]
     newAnswers[currentQuestion] = quiz.questions[currentQuestion].options[idx].id
     setAnswers(newAnswers)
-  }
-
-  const saveScore = async (finalScore: number, currentAttempts: number) => {
-    setIsSaving(true)
-    const { data: userData } = await supabase.auth.getUser()
-    
-    const authority = await getOwnedClassEnrollment(quiz?.sessions?.batch_id)
-    if (authority.error || authority.data?.user_id !== userData.user?.id || !isEnrollmentTier(authority.data?.tier) || (quiz.is_bnsp && !hasCapability(authority.data.tier,'bnsp_exam'))) {
-      setIsSaving(false);return toast.error('Hak kuis pada batch ini tidak tersedia.')
-    }
-    const isPassed = finalScore >= quiz.passing_grade
-
-    const { error } = await supabase.from('quiz_attempts').insert({
-      quiz_id: quiz.id,
-      user_id: userData.user?.id,
-      score: finalScore,
-      is_passed: isPassed,
-      attempt_number: currentAttempts + 1
-    })
-
-    if (error) {
-      toast.error("Gagal menyimpan nilai: " + error.message)
-    } else {
-      if (userData.user) {
-        await logAction('siswa', 'Pengerjaan Kuis', `Menyelesaikan kuis "${quiz.title}" dengan nilai ${finalScore}`, { user_id: userData.user.id, target_id: quiz.id })
-      }
-      toast.success("Nilai berhasil disimpan!")
-      setIsSaved(true)
-      setAttemptCount(prev => prev + 1)
-    }
-    setIsSaving(false)
   }
 
   const handleNext = async () => {
@@ -169,7 +130,6 @@ export default function SiswaQuizEnginePage({
           if (res.success) {
             setScore(res.score)
             setIsSubmitted(true)
-            setIsSaved(true)
             setAttemptCount(res.attemptNumber)
             toast.success("Ujian BNSP berhasil dikumpulkan!")
           }
@@ -179,20 +139,26 @@ export default function SiswaQuizEnginePage({
           setIsSaving(false)
         }
       } else {
-        // Calculate score jalur non-BNSP reguler
-        let correctCount = 0
-        quiz.questions.forEach((q: any, i: number) => {
-           if (answers[i] === String(q.correctAnswer)) {
-             correctCount++
-           }
-        })
-        const calculatedScore = quiz.questions.length > 0 ? Math.round((correctCount / quiz.questions.length) * 100) : 0
-        setScore(calculatedScore)
-        setIsSubmitted(true)
-
-        // Auto save if score is 100 or max retries reached
-        if (calculatedScore === 100 || attemptCount + 1 >= quiz.max_retries) {
-           await saveScore(calculatedScore, attemptCount)
+        // Jalur reguler: dinilai dan disimpan di server, tiap submit = satu percobaan.
+        setIsSaving(true)
+        try {
+          const answerMap: Record<string, string> = {}
+          quiz.questions.forEach((q: { id: string }, i: number) => {
+            if (answers[i]) answerMap[q.id] = answers[i]
+          })
+          const res = await submitQuizAttempt(quiz.id, answerMap)
+          if (!res.success) {
+            toast.error(res.error)
+            return
+          }
+          setScore(res.score)
+          setIsSubmitted(true)
+          setAttemptCount(res.attemptNumber)
+          toast.success("Nilai berhasil disimpan!")
+        } catch {
+          toast.error("Gagal mengirim kuis. Coba lagi.")
+        } finally {
+          setIsSaving(false)
         }
       }
     }
@@ -255,7 +221,7 @@ export default function SiswaQuizEnginePage({
         </div>
         
         <div className="flex gap-4 w-full max-w-md mt-6">
-           {!isSaved && score < 100 && attemptCount < quiz.max_retries && (
+           {!quiz.is_bnsp && score < 100 && (!quiz.max_retries || attemptCount < quiz.max_retries) && (
              <Button variant="outline" className="flex-1 border-slate-300 h-12 font-bold" onClick={() => {
                 setCurrentQuestion(0)
                 setAnswers([])
@@ -264,17 +230,11 @@ export default function SiswaQuizEnginePage({
              }}>Ulangi Kuis</Button>
            )}
            
-           {!isSaved ? (
-             <Button variant="orange" className="flex-1 h-12 font-bold shadow-md" disabled={isSaving} onClick={() => saveScore(score, attemptCount)}>
-               {isSaving ? <Loader2 className="animate-spin w-4 h-4 mr-2" /> : null} Selesai (Simpan Nilai)
+           <Link href="/siswa/courses" className="flex-1">
+             <Button variant="orange" className="w-full h-12 font-bold shadow-md">
+               Kembali ke Daftar Sesi
              </Button>
-           ) : (
-             <Link href="/siswa/courses" className="w-full">
-               <Button variant="orange" className="w-full h-12 font-bold shadow-md">
-                 Kembali ke Daftar Sesi
-               </Button>
-             </Link>
-           )}
+           </Link>
         </div>
       </div>
     )
@@ -356,9 +316,10 @@ export default function SiswaQuizEnginePage({
               variant="orange" 
               size="lg" 
               className="font-bold shadow-md px-8"
-              disabled={selectedOption === null}
+              disabled={selectedOption === null || isSaving}
               onClick={handleNext}
             >
+              {isSaving ? <Loader2 className="animate-spin w-4 h-4 mr-2" /> : null}
               {currentQuestion < quiz.questions.length - 1 ? "Soal Selanjutnya" : "Submit Jawaban"}
             </Button>
          </div>

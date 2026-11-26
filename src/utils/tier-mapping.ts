@@ -1,5 +1,9 @@
-export type MarketingTier = 'junior' | 'expert' | 'complete';
-export type AccessTier = 'junior' | 'expert' | 'complete';
+import type { Tier } from '@/lib/access-tier'
+
+// Tier marketing dan tier akses LMS memakai 4 nilai yang sama (lihat src/lib/access-tier.ts):
+// junior = belajar mandiri, expert = kelas tanpa BNSP, complete = kelas + BNSP, bootcamp = program bootcamp.
+export type MarketingTier = Tier
+export type AccessTier = Tier
 
 /**
  * Maps a tier name from the marketing database (`marketing_program_tiers`) 
@@ -13,8 +17,8 @@ export function mapMarketingTierToAccessTier(marketingTier: string): AccessTier 
     'junior': 'junior',
     'expert': 'expert',
     'complete': 'complete',
-    // Fallback for old hardcoded values just in case
-    'bootcamp': 'complete', 
+    // Bootcamp adalah tier tersendiri, tidak lagi digabung ke complete.
+    'bootcamp': 'bootcamp',
   };
 
   const normalized = (marketingTier || '').trim().toLowerCase();

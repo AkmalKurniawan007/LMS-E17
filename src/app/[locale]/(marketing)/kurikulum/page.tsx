@@ -1,4 +1,5 @@
 import React from "react";
+import Image from "next/image";
 import MarketingHeader from "@/components/marketing/MarketingHeader";
 import FooterSection from "@/components/marketing/sections/FooterSection";
 import CurriculumTabsSection from "@/components/marketing/sections/CurriculumTabsSection";
@@ -7,6 +8,7 @@ import { Target, Lightbulb, TrendingUp, CheckCircle2 } from "lucide-react";
 import { getMarketingSession } from "@/utils/marketing-auth";
 
 import { getTranslations } from "next-intl/server";
+import { localizedAlternates } from "@/lib/seo";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const resolvedParams = await params;
@@ -14,6 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return {
     title: t("title"),
     description: t("desc"),
+    alternates: localizedAlternates("/kurikulum", resolvedParams.locale),
   };
 }
 
@@ -77,7 +80,7 @@ export default async function KurikulumPage({ params }: { params: Promise<{ loca
             </span>
           </h1>
           
-          <p className="text-[17px] lg:text-[20px] text-[var(--color-muted)] leading-relaxed font-medium max-w-3xl mx-auto mb-10 text-balance">
+          <p className="text-[17px] lg:text-[20px] text-[var(--color-muted-light)] leading-relaxed font-medium max-w-3xl mx-auto mb-10 text-balance">
             {t("hero_desc")}
           </p>
         </div>
@@ -90,7 +93,7 @@ export default async function KurikulumPage({ params }: { params: Promise<{ loca
             <h2 className="font-display italic uppercase font-extrabold text-[36px] md:text-[48px] lg:text-[56px] text-[var(--color-ink)] tracking-tight leading-[1] mb-6">
               {t("why_title")}
             </h2>
-            <p className="text-[17px] text-[var(--color-muted-light)] font-medium leading-relaxed">
+            <p className="text-[17px] text-[var(--color-muted)] font-medium leading-relaxed">
               {t("why_subtitle")}
             </p>
           </div>
@@ -104,7 +107,7 @@ export default async function KurikulumPage({ params }: { params: Promise<{ loca
                 <h3 className="text-[20px] lg:text-[22px] font-extrabold text-[var(--color-ink)] mb-3 leading-snug">
                   {item.title}
                 </h3>
-                <p className="text-[15px] text-[var(--color-muted-light)] leading-relaxed font-medium">
+                <p className="text-[15px] text-[var(--color-muted)] leading-relaxed font-medium">
                   {item.desc}
                 </p>
               </div>
@@ -116,16 +119,16 @@ export default async function KurikulumPage({ params }: { params: Promise<{ loca
             
             <div className="max-w-2xl relative z-10">
               <h3 className="font-display italic uppercase text-[32px] lg:text-[40px] font-black text-white mb-6 leading-tight">
-                Validasi dari Praktisi Industri
+                {t("validation_title")}
               </h3>
-              <p className="text-[var(--color-muted)] text-[16px] lg:text-[18px] leading-relaxed font-medium mb-8">
-                Setiap batch, silabus kami direview oleh panel profesional dari perusahaan teknologi terkemuka untuk memastikan tidak ada materi yang kadaluarsa.
+              <p className="text-[var(--color-muted-light)] text-[16px] lg:text-[18px] leading-relaxed font-medium mb-8">
+                {t("validation_desc")}
               </p>
               <ul className="space-y-4">
                 {[
-                  "Fokus pada best-practice penulisan kode",
-                  "Mengajarkan kolaborasi tim (Git, Agile)",
-                  "Persiapan teknikal interview yang mendalam"
+                  t("vp1"),
+                  t("vp2"),
+                  t("vp3")
                 ].map((point, i) => (
                   <li key={i} className="flex items-center gap-4">
                     <CheckCircle2 className="w-6 h-6 text-[var(--color-signal)] shrink-0" strokeWidth={2.5} />
@@ -136,11 +139,13 @@ export default async function KurikulumPage({ params }: { params: Promise<{ loca
             </div>
             
             <div className="w-full md:w-[40%] relative z-10 shrink-0">
-              <div className="aspect-[4/3] rounded-2xl overflow-hidden shadow-2xl border border-white/10">
-                <img 
-                  src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?q=80&w=2071&auto=format&fit=crop" 
-                  alt="Validasi Industri"
-                  className="w-full h-full object-cover"
+              <div className="relative aspect-[4/3] rounded-2xl overflow-hidden shadow-2xl border border-white/10">
+                <Image
+                  src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?q=80&w=2071&auto=format&fit=crop"
+                  alt={t("validation_alt")}
+                  fill
+                  sizes="(min-width: 768px) 40vw, 100vw"
+                  className="object-cover"
                 />
               </div>
             </div>

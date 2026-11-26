@@ -43,3 +43,14 @@ export interface BuyerProfileActionResult {
   error?: string
   receipt?: BuyerProfileUpdateReceipt
 }
+
+/** Login facts for the account page; read from Supabase Auth, never from the form. */
+export interface AccountAuthInfo {
+  userId: string
+  email: string
+  /** Address waiting for email-change verification, if any. */
+  pendingEmail: string | null
+  /** Has an email+password identity (can confirm the current password). */
+  hasPasswordLogin: boolean
+  hasGoogleLogin: boolean
+}

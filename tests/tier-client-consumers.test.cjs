@@ -110,6 +110,8 @@ function harness(page) {
     if (name === './bnsp-actions' || name === '@/app/(lms)/(dashboard)/siswa/assignments/bnsp-actions') return { submitBnspTask: async () => h.writes.push({ table: 'bnspRPC' }) };
     if (name === '@/utils/logger-actions') return { logAction: async () => {} };
     if (name === '@/app/(lms)/(dashboard)/admin/marketing/actions') return { cancelCheckoutOrder: async () => ({ success: true }) };
+    if (name === 'next-intl') return require('./intl-test-messages.cjs').nextIntlMock(() => 'id');
+    if (name === '@/i18n/routing') return { Link: 'a' };
     throw Error(`Unexpected dependency ${name}`);
   });
   function expand(node) {

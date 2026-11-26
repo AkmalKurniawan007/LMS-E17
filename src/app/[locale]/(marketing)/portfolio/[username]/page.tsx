@@ -4,6 +4,7 @@ import { connection } from "next/server"
 import { Award, CheckCircle, ExternalLink, User, AlertCircle, Calendar, Hash } from "lucide-react"
 import { getPublicPortfolio } from "@/lib/public-portfolio.server"
 import { formatCertificateDate } from "@/lib/public-certificate"
+import { getTranslations } from "next-intl/server"
 
 export default async function PublicPortfolioPage({
   params,
@@ -11,6 +12,7 @@ export default async function PublicPortfolioPage({
   params: Promise<{ locale: string; username: string }>
 }) {
   const { locale, username } = await params
+  const t = await getTranslations({ locale, namespace: "PublicPortfolio" })
   await connection()
   const result = await getPublicPortfolio(username)
 
@@ -21,17 +23,17 @@ export default async function PublicPortfolioPage({
       <div className="min-h-screen bg-[var(--color-bg)] flex items-center justify-center px-4 font-sans pt-28 pb-16">
         <div className="bg-white rounded-2xl border border-[var(--color-cream-line)] shadow-sm p-12 flex flex-col items-center text-center max-w-sm w-full">
           <div className="h-20 w-20 bg-[var(--color-bg-soft)] rounded-full flex items-center justify-center mb-6">
-            <User className="h-10 w-10 text-[var(--color-muted-light)]" />
+            <User className="h-10 w-10 text-[var(--color-muted)]" />
           </div>
-          <h1 className="text-xl font-bold text-[var(--color-ink)] mb-2">Profil Tidak Ditemukan</h1>
+          <h1 className="text-xl font-bold text-[var(--color-ink)] mb-2">{t("not_found")}</h1>
           <p className="text-sm text-[var(--color-muted)] mb-6">
-            Portofolio yang Anda cari tidak tersedia atau berstatus privat.
+            {t("not_found_desc")}
           </p>
           <Link
             href={homeHref}
             className="text-sm font-semibold text-[var(--color-signal-hover)] hover:text-[var(--color-signal-active)] transition-colors"
           >
-            Kembali ke Beranda
+            {t("back_home")}
           </Link>
         </div>
       </div>
@@ -45,15 +47,15 @@ export default async function PublicPortfolioPage({
           <div className="h-20 w-20 bg-[var(--color-bg-soft)] rounded-full flex items-center justify-center mb-6">
             <AlertCircle className="h-10 w-10 text-amber-500" />
           </div>
-          <h1 className="text-xl font-bold text-[var(--color-ink)] mb-2">Layanan Tidak Tersedia</h1>
+          <h1 className="text-xl font-bold text-[var(--color-ink)] mb-2">{t("unavailable")}</h1>
           <p className="text-sm text-[var(--color-muted)] mb-6">
-            Terjadi kendala saat memuat portofolio. Silakan coba beberapa saat lagi.
+            {t("unavailable_desc")}
           </p>
           <Link
             href={homeHref}
             className="text-sm font-semibold text-[var(--color-signal-hover)] hover:text-[var(--color-signal-active)] transition-colors"
           >
-            Kembali ke Beranda
+            {t("back_home")}
           </Link>
         </div>
       </div>
@@ -71,10 +73,10 @@ export default async function PublicPortfolioPage({
             href={homeHref}
             className="text-sm font-semibold text-[var(--color-signal-hover)] hover:text-[var(--color-signal-active)] flex items-center gap-1.5 transition-colors"
           >
-            Kembali ke Beranda
+            {t("back_home")}
           </Link>
           <span className="text-xs text-slate-500 font-medium bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
-            Portofolio Publik
+            {t("public_badge")}
           </span>
         </div>
 
@@ -99,12 +101,12 @@ export default async function PublicPortfolioPage({
         {/* Certificates Section */}
         <div className="space-y-4">
           <h2 className="text-lg font-bold text-[var(--color-ink)] flex items-center gap-2">
-            <Award className="h-5 w-5 text-[var(--color-signal)]" /> Sertifikat
+            <Award className="h-5 w-5 text-[var(--color-signal)]" /> {t("certificates")}
           </h2>
 
           {certificates.length === 0 ? (
             <div className="bg-white border border-[var(--color-cream-line)] rounded-2xl p-8 text-center text-sm text-[var(--color-muted)] shadow-sm">
-              Belum ada sertifikat valid yang tercatat untuk portofolio ini.
+              {t("no_certs")}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -119,7 +121,7 @@ export default async function PublicPortfolioPage({
                       <p className="text-[var(--color-muted-light)] text-sm">{cert.batchName}</p>
                     </div>
                     <span className="flex items-center gap-1 bg-emerald-500/20 text-emerald-400 text-xs font-bold px-2 py-1 rounded-full border border-emerald-500/30 shrink-0">
-                      <CheckCircle className="h-3 w-3" /> Status tercatat: Valid
+                      <CheckCircle className="h-3 w-3" /> {t("status_valid")}
                     </span>
                   </div>
 
@@ -127,7 +129,7 @@ export default async function PublicPortfolioPage({
                     <div className="space-y-2 text-sm">
                       <div>
                         <p className="text-xs text-[var(--color-muted)] font-medium flex items-center gap-1">
-                          <Hash className="h-3 w-3" /> Nomor Sertifikat
+                          <Hash className="h-3 w-3" /> {t("cert_number")}
                         </p>
                         <p className="font-mono text-xs text-[var(--color-ink)] bg-[var(--color-bg-soft)] px-2 py-1 rounded border border-[var(--color-cream-line)] mt-1">
                           {cert.certificateNumber}
@@ -135,7 +137,7 @@ export default async function PublicPortfolioPage({
                       </div>
                       <div>
                         <p className="text-xs text-[var(--color-muted)] font-medium flex items-center gap-1">
-                          <Calendar className="h-3 w-3" /> Tanggal Terbit
+                          <Calendar className="h-3 w-3" /> {t("issued_date")}
                         </p>
                         <p className="font-medium text-xs text-[var(--color-ink)] mt-0.5">
                           {formatCertificateDate(cert.issuedAt)}
@@ -148,7 +150,7 @@ export default async function PublicPortfolioPage({
                       prefetch={false}
                       className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl border border-[var(--color-cream-line)] text-xs font-bold text-[var(--color-muted)] hover:border-[var(--color-signal)] hover:text-[var(--color-signal-hover)] hover:bg-[var(--color-signal)]/10 transition-all"
                     >
-                      <ExternalLink className="h-3.5 w-3.5" /> Lihat status sertifikat
+                      <ExternalLink className="h-3.5 w-3.5" /> {t("view_status")}
                     </Link>
                   </div>
                 </div>
@@ -159,7 +161,7 @@ export default async function PublicPortfolioPage({
       </main>
 
       <footer className="border-t border-[var(--color-cream-line)] bg-white py-4 text-center mt-10">
-        <p className="text-xs text-[var(--color-muted)]">Portofolio publik E17 Course — dapat diakses tanpa login</p>
+        <p className="text-xs text-[var(--color-muted)]">{t("footer")}</p>
       </footer>
     </div>
   )

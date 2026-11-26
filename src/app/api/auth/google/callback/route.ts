@@ -7,6 +7,7 @@ import {
   isSessionValid,
 } from '@/lib/marketing-auth-flow'
 import { sanitizeMarketingReturnPath } from '@/lib/marketing-return-path'
+import { recordVerifiedSignupLead } from '@/lib/marketing-signup-lead.server'
 import {
   isLmsProfileReceiptValid,
   resolveLmsCallbackOrigin,
@@ -190,6 +191,9 @@ export async function GET(request: NextRequest) {
       if (!isProfileReceiptValid(profileRes, userId)) {
         return buildErrorRedirect('profile_unavailable', verifiedTx)
       }
+
+      // New Google registrants become web_register leads (best effort, never blocks; old accounts skipped).
+      await recordVerifiedSignupLead(supabase)
 
       const destination = sanitizeMarketingReturnPath(verifiedTx.next, {
         defaultPath: verifiedTx.locale === 'en' ? '/en' : '/',

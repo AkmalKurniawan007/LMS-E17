@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, ChevronRight, BookOpen, Clock, Code, Layout, Database } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
+import { Link } from "@/i18n/routing";
 
 export default function CurriculumTabsSection({ programs = [] }: { programs?: any[] }) {
   const [activeTab, setActiveTab] = useState(programs[0]?.id || "");
@@ -29,9 +29,9 @@ export default function CurriculumTabsSection({ programs = [] }: { programs?: an
         
         <div className="text-center max-w-3xl mx-auto mb-16 lg:mb-20">
           <h2 className="font-display italic uppercase text-[36px] md:text-[48px] lg:text-[56px] font-extrabold text-[var(--color-ink)] tracking-tight leading-[1] mb-6">
-            {t("tabs_title1")} <span className="text-[var(--color-signal)]">{t("tabs_title2")}</span>
+            {t("tabs_title1")} <span className="text-[var(--color-signal-deep)]">{t("tabs_title2")}</span>
           </h2>
-          <p className="text-[17px] text-[var(--color-muted-light)] font-medium leading-relaxed">
+          <p className="text-[17px] text-[var(--color-muted)] font-medium leading-relaxed">
             {t("tabs_subtitle")}
           </p>
         </div>
@@ -73,13 +73,13 @@ export default function CurriculumTabsSection({ programs = [] }: { programs?: an
               <div className="col-span-1 lg:col-span-5 p-8 lg:p-12 border-b lg:border-b-0 lg:border-r border-[var(--color-cream-line)] flex flex-col bg-[var(--color-bg)]">
                 <div className="inline-block mb-4">
                   <span className="bg-[var(--color-signal)] text-[var(--color-ink)] text-[11px] font-extrabold tracking-widest uppercase px-3 py-1 rounded-full">
-                    Kurikulum Terpilih
+                    {t("selected")}
                   </span>
                 </div>
                 <h3 className="text-[28px] lg:text-[36px] font-bold text-[var(--color-ink)] leading-tight mb-4 tracking-tight">
                   {activeProgram.name}
                 </h3>
-                <p className="text-[var(--color-muted-light)] text-[16px] leading-relaxed font-medium mb-8">
+                <p className="text-[var(--color-muted)] text-[16px] leading-relaxed font-medium mb-8">
                   {activeProgram.description}
                 </p>
                 
@@ -89,14 +89,14 @@ export default function CurriculumTabsSection({ programs = [] }: { programs?: an
                       <BookOpen className="w-5 h-5 text-[var(--color-ink)]" strokeWidth={2.5} />
                     </div>
                     <div>
-                      <p className="text-[12px] font-extrabold text-[var(--color-muted)] uppercase tracking-wider mb-0.5">Total Materi</p>
-                      <p className="text-[18px] font-black text-[var(--color-ink)]">{activeProgram.curriculum?.length || 0} Sesi Pembelajaran</p>
+                      <p className="text-[12px] font-extrabold text-[var(--color-muted)] uppercase tracking-wider mb-0.5">{t("total_materials")}</p>
+                      <p className="text-[18px] font-black text-[var(--color-ink)]">{t("sessions_count", { count: activeProgram.curriculum?.length || 0 })}</p>
                     </div>
                   </div>
                   
                   {activeProgram.features && activeProgram.features.length > 0 && (
                     <div className="pt-6 border-t border-[var(--color-cream-line)]">
-                      <p className="text-[12px] font-extrabold text-[var(--color-muted)] uppercase tracking-wider mb-4">Fokus Pembelajaran</p>
+                      <p className="text-[12px] font-extrabold text-[var(--color-muted)] uppercase tracking-wider mb-4">{t("learning_focus")}</p>
                       <ul className="space-y-3">
                         {activeProgram.features.slice(0, 3).map((feat: string, idx: number) => (
                           <li key={idx} className="flex items-start gap-3">
@@ -116,7 +116,7 @@ export default function CurriculumTabsSection({ programs = [] }: { programs?: an
                     href={`/program/${activeProgram.id}`}
                     className="inline-flex items-center justify-center w-full py-4 px-6 bg-[var(--color-ink)] hover:bg-[var(--color-ink-2)] text-white font-bold text-[15px] rounded-full transition-all group focus:outline-none focus:ring-2 focus:ring-[var(--color-ink)] focus:ring-offset-2"
                   >
-                    Lihat Program Detail
+                    {t("see_detail")}
                     <ChevronRight className="w-5 h-5 ml-2 group-hover:translate-x-1 transition-transform" strokeWidth={2.5} />
                   </Link>
                 </div>
@@ -126,9 +126,9 @@ export default function CurriculumTabsSection({ programs = [] }: { programs?: an
               <div className="col-span-1 lg:col-span-7 bg-[var(--color-paper)]">
                 <div className="p-8 lg:p-12">
                   <h4 className="text-[20px] font-black text-[var(--color-ink)] mb-8 flex items-center">
-                    Daftar Materi Pembelajaran
+                    {t("material_list")}
                     <span className="ml-3 bg-[var(--color-signal)] text-[var(--color-ink)] text-[12px] font-bold px-3 py-1 rounded-full">
-                      {activeProgram.curriculum?.length || 0} Bab
+                      {t("chapters", { count: activeProgram.curriculum?.length || 0 })}
                     </span>
                   </h4>
 
@@ -144,7 +144,7 @@ export default function CurriculumTabsSection({ programs = [] }: { programs?: an
                           <div className="bg-[var(--color-bg)] rounded-[16px] p-6 border border-[var(--color-cream-line)] group-hover:border-[var(--color-signal)] group-hover:shadow-[0_4px_12px_rgba(28,26,20,0.03)] transition-all">
                             <h5 className="font-extrabold text-[17px] text-[var(--color-ink)] mb-2">{item.title}</h5>
                             {item.description && (
-                              <p className="text-[15px] text-[var(--color-muted-light)] leading-relaxed mb-4 font-medium">
+                              <p className="text-[15px] text-[var(--color-muted)] leading-relaxed mb-4 font-medium">
                                 {item.description}
                               </p>
                             )}
@@ -159,7 +159,7 @@ export default function CurriculumTabsSection({ programs = [] }: { programs?: an
                       ))
                     ) : (
                       <div className="bg-[var(--color-bg)] rounded-2xl p-8 border border-[var(--color-cream-line)] text-center">
-                        <p className="text-[var(--color-muted-light)] font-medium">Silabus untuk program ini sedang diperbarui.</p>
+                        <p className="text-[var(--color-muted)] font-medium">{t("syllabus_updating")}</p>
                       </div>
                     )}
                   </div>

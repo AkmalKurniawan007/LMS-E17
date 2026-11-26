@@ -1,26 +1,31 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, MapPin, Phone, Clock, Mail } from "lucide-react";
 import { getWhatsAppUrl } from "../data/marketing-data";
 import { Link } from "@/i18n/routing";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 function MobileFooterAccordion({ title, children }: { title: string, children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
+  const panelId = useId();
   return (
     <div className="border-b border-white/10 md:hidden">
       <button 
+        type="button"
+        aria-expanded={isOpen}
+        aria-controls={panelId}
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between py-4 text-left font-bold text-white focus:outline-none"
+        className="w-full flex items-center justify-between py-4 text-left font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-signal)] rounded"
       >
         {title}
-        <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${isOpen ? "rotate-180 text-[var(--color-signal)]" : "text-[var(--color-muted)]"}`} />
+        <ChevronDown aria-hidden className={`w-4 h-4 transition-transform duration-300 ${isOpen ? "rotate-180 text-[var(--color-signal)]" : "text-[var(--color-muted-light)]"}`} />
       </button>
       <AnimatePresence>
         {isOpen && (
           <motion.div 
+            id={panelId}
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -39,6 +44,7 @@ function MobileFooterAccordion({ title, children }: { title: string, children: R
 export default function FooterSection({ dbPrograms = [] }: { dbPrograms?: any[] }) {
   const currentYear = new Date().getFullYear();
   const t = useTranslations("Footer");
+  const locale = useLocale();
 
   const email = "hello@e17course.com";
   const copyrightText = "PT Edukasi Tujuh Belas. All rights reserved.";
@@ -59,7 +65,7 @@ export default function FooterSection({ dbPrograms = [] }: { dbPrograms?: any[] 
                 <img src="/assets/logo-wide.png" alt="E17 Course" className="h-9 md:h-10 object-contain" />
               </div>
               <h4 className="font-mono text-[11px] tracking-widest uppercase font-bold text-white mb-4">
-                SOSIAL MEDIA KAMI
+                {t("social")}
               </h4>
               <div className="flex items-center gap-3">
                 <a href="https://www.facebook.com/e17course" target="_blank" rel="noopener noreferrer" title="Facebook" className="w-10 h-10 rounded-full bg-white/10 hover:bg-[var(--color-signal)] text-white hover:text-[var(--color-ink)] flex items-center justify-center transition-colors">
@@ -85,25 +91,25 @@ export default function FooterSection({ dbPrograms = [] }: { dbPrograms?: any[] 
               <ul className="space-y-5">
                 <li className="flex items-start gap-3">
                   <MapPin className="w-5 h-5 text-[var(--color-signal)] shrink-0 mt-0.5" />
-                  <span className="text-[var(--color-muted)] text-[14px] leading-relaxed">
+                  <span className="text-[var(--color-muted-light)] text-[14px] leading-relaxed">
                     Jl. Basoka Raya No.8, Joglo, Kembangan, Kota Jakarta Barat, DKI Jakarta 11640
                   </span>
                 </li>
                 <li className="flex items-center gap-3">
                   <Phone className="w-5 h-5 text-[var(--color-signal)] shrink-0" />
-                  <a href={getWhatsAppUrl()} target="_blank" rel="noopener noreferrer" className="text-[var(--color-muted)] hover:text-white text-[14px] transition-colors">
+                  <a href={getWhatsAppUrl(undefined, locale)} target="_blank" rel="noopener noreferrer" className="text-[var(--color-muted-light)] hover:text-white text-[14px] transition-colors">
                     0813-9927-1717
                   </a>
                 </li>
                 <li className="flex items-center gap-3">
                   <Clock className="w-5 h-5 text-[var(--color-signal)] shrink-0" />
-                  <span className="text-[var(--color-muted)] text-[14px] bg-white/5 px-3 py-1 rounded-full">
-                    Buka · Tutup Jam 18:00 WIB
+                  <span className="text-[var(--color-muted-light)] text-[14px] bg-white/5 px-3 py-1 rounded-full">
+                    {t("hours")}
                   </span>
                 </li>
                 <li className="flex items-center gap-3">
                   <Mail className="w-5 h-5 text-[var(--color-signal)] shrink-0" />
-                  <a href={`mailto:${email}`} className="text-[var(--color-muted)] hover:text-white text-[14px] transition-colors">
+                  <a href={`mailto:${email}`} className="text-[var(--color-muted-light)] hover:text-white text-[14px] transition-colors">
                     {email}
                   </a>
                 </li>
@@ -113,36 +119,34 @@ export default function FooterSection({ dbPrograms = [] }: { dbPrograms?: any[] 
             {/* Col 3: Navigation (2 cols) */}
             <div className="md:col-span-3 lg:col-span-2">
               <h4 className="font-bold text-white mb-6 uppercase tracking-wider text-sm">
-                NAVIGASI BOOTCAMP
+                {t("nav_title")}
               </h4>
               <ul className="space-y-4">
-                <li><Link href="/" className="text-[var(--color-muted)] hover:text-white text-[14px] transition-colors">Beranda</Link></li>
-                <li><Link href="/programs" className="text-[var(--color-muted)] hover:text-white text-[14px] transition-colors">Semua Program</Link></li>
-                <li><Link href="/kurikulum" className="text-[var(--color-muted)] hover:text-white text-[14px] transition-colors">Kurikulum & Silabus</Link></li>
-                <li><Link href="/tentang-kami" className="text-[var(--color-muted)] hover:text-white text-[14px] transition-colors">Tentang Kami</Link></li>
-                <li><Link href="/#faq" className="text-[var(--color-muted)] hover:text-white text-[14px] transition-colors">FAQ / Bantuan</Link></li>
+                <li><Link href="/" className="text-[var(--color-muted-light)] hover:text-white text-[14px] transition-colors">{t("nav_home")}</Link></li>
+                <li><Link href="/programs" className="text-[var(--color-muted-light)] hover:text-white text-[14px] transition-colors">{t("nav_programs")}</Link></li>
+                <li><Link href="/kurikulum" className="text-[var(--color-muted-light)] hover:text-white text-[14px] transition-colors">{t("nav_curriculum")}</Link></li>
+                <li><Link href="/tentang-kami" className="text-[var(--color-muted-light)] hover:text-white text-[14px] transition-colors">{t("nav_about")}</Link></li>
+                <li><Link href="/#faq" className="text-[var(--color-muted-light)] hover:text-white text-[14px] transition-colors">{t("nav_faq")}</Link></li>
               </ul>
             </div>
 
             {/* Col 4: Programs (3 cols) */}
             <div className="md:col-span-3 lg:col-span-3">
               <h4 className="font-bold text-white mb-6 uppercase tracking-wider text-sm">
-                PROGRAM UNGGULAN
+                {t("featured_title")}
               </h4>
               <ul className="space-y-4">
                 {displayPrograms.length > 0 ? (
                   displayPrograms.map((p: any) => (
                     <li key={p.id}>
-                      <Link href={`/program/${p.id}`} className="text-[var(--color-muted)] hover:text-white text-[14px] transition-colors block truncate pr-4">
+                      <Link href={`/program/${p.id}`} className="text-[var(--color-muted-light)] hover:text-white text-[14px] transition-colors block truncate pr-4">
                         {p.name}
                       </Link>
                     </li>
                   ))
                 ) : (
                   <>
-                    <li><Link href="/" className="text-[var(--color-muted)] hover:text-white text-[14px] transition-colors">Bootcamp</Link></li>
-                    <li><a href="#" className="text-[var(--color-muted)] hover:text-white text-[14px] transition-colors">Sertifikasi</a></li>
-                    <li><a href="#" className="text-[var(--color-muted)] hover:text-white text-[14px] transition-colors">Corporate Training</a></li>
+                    <li><Link href="/programs" className="text-[var(--color-muted-light)] hover:text-white text-[14px] transition-colors">{t("nav_programs")}</Link></li>
                   </>
                 )}
               </ul>
@@ -157,12 +161,10 @@ export default function FooterSection({ dbPrograms = [] }: { dbPrograms?: any[] 
             &copy; {currentYear} {copyrightText}
           </p>
           <div className="flex items-center gap-6 text-[13px] font-medium">
-            <a href="#" className="text-[var(--color-muted-light)] hover:text-white transition-colors">
-              Kebijakan Privasi
-            </a>
-            <a href="#" className="text-[var(--color-muted-light)] hover:text-white transition-colors">
-              Syarat & Ketentuan
-            </a>
+            <Link href="/kebijakan-privasi" className="text-[var(--color-muted-light)] hover:text-white transition-colors">
+              {t("privacy")}
+            </Link>
+            {/* Syarat & Ketentuan disembunyikan sampai isinya (termasuk aturan refund) disiapkan. */}
           </div>
         </div>
 

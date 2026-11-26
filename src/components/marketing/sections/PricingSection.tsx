@@ -100,7 +100,7 @@ function PricingSectionInner({ isLoggedIn = false, dynamicPrograms }: { isLogged
               PILIH CARA BELAJAR <br className="hidden md:block"/>
               <span className="text-[var(--color-signal)]">YANG COCOK UNTUK ANDA</span>
             </h2>
-            <p className="text-[var(--color-muted-light)] text-[17px] font-medium leading-relaxed">
+            <p className="text-[var(--color-muted)] text-[17px] font-medium leading-relaxed">
               Paket 1 memberikan akses mandiri ke modul yang Anda pilih, sedangkan Paket 2 dan 3 menyertakan seluruh materi video kurikulum serta pendampingan mentor dan sertifikasi sesuai kebutuhan Anda.
             </p>
           </motion.div>
@@ -224,7 +224,7 @@ function PricingCard({ tier, discount, originalPrice, price, i, handleCheckoutCl
               <div className={`mt-0.5 p-1 rounded-full shrink-0 ${isPopular ? "bg-[var(--color-signal)]" : "bg-[var(--color-paper)]"}`}>
                 <Check className={`w-3.5 h-3.5 ${isPopular ? "text-[var(--color-ink)]" : "text-[var(--color-ink)]"}`} strokeWidth={3} />
               </div>
-              <span className={`text-[15px] font-medium leading-relaxed ${isPopular ? "text-white/90" : "text-[var(--color-muted-light)]"}`}>
+              <span className={`text-[15px] font-medium leading-relaxed ${isPopular ? "text-white/90" : "text-[var(--color-muted)]"}`}>
                 {f}
               </span>
             </li>

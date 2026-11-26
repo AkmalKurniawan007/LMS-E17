@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, Archivo, JetBrains_Mono } from "next/font/google";
 import { Toaster } from "sonner";
-import PageTracker from "@/components/marketing/PageTracker";
+import { getLocale } from "next-intl/server";
+import { getSiteUrl } from "@/lib/seo";
 import IdleSessionWatcher from "@/components/session/IdleSessionWatcher";
 import "./globals.css";
 
@@ -24,19 +25,21 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getSiteUrl()),
   title: "E17 Course | Learning Management System",
   description: "Platform manajemen pembelajaran terpadu untuk bootcamp E17 Course — pelatihan berstandar nasional.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Locale dari next-intl (marketing /en -> "en"); halaman LMS jatuh ke default "id".
+  const locale = await getLocale();
   return (
     <html
-      lang="id"
+      lang={locale}
       suppressHydrationWarning
       className={`${plusJakarta.variable} ${archivo.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body suppressHydrationWarning className="min-h-full flex flex-col font-sans">
-        <PageTracker />
         <IdleSessionWatcher />
         {children}
         <Toaster position="top-right" richColors />

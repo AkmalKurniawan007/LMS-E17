@@ -108,6 +108,8 @@ export async function startMidtransCheckout(input:unknown,deps:MidtransDependenc
 export type MidtransCoreDependencies = MidtransDependencies & {
   charge?: typeof createBoundMidtransCoreCharge;
   inquireCore?: typeof inquireBoundMidtransCoreCharge;
+  /** Called once per webhook when a payment is recorded for the first time (used for e-mail notifications). */
+  onPaymentRecorded?: (orderId: string) => void;
 };
 const coreMethod = (value: unknown): value is MidtransCoreMethod => value === 'qris' || value === 'bni_va' || value === 'gopay';
 const coreAmount = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
@@ -160,7 +162,7 @@ async function reconcileBoundCorePayment(service: any, config: MidtransCheckoutC
       p_response_digest:observed.responseDigest,p_instructions:observed.instructions,
     },deps.signal);
     ensure(typeof saved === 'boolean');
-    return {b,outcome:'pending' as const};
+    return {b,outcome:'pending' as const,replayed:false};
   }
   const receipt = await coreStatusRpc(service,'apply_midtrans_core_observation_v3',{ p_invoice_id:b.invoice_id,p_evidence:{
     order_id:orderId,scope_hash:b.scope_hash,merchant_order_id:b.merchant_order_id,merchant_code:b.merchant_code,
@@ -171,7 +173,7 @@ async function reconcileBoundCorePayment(service: any, config: MidtransCheckoutC
   const outcome = receipt?.outcome;
   if (receipt?.invoice_id !== b.invoice_id || receipt?.order_id !== orderId || typeof receipt.replayed !== 'boolean' ||
     (outcome !== 'pending' && outcome !== 'paid' && outcome !== 'closed' && outcome !== 'needs_review')) throw new Error('Unverified Core commit');
-  return {b,outcome};
+  return {b,outcome,replayed:receipt.replayed as boolean};
 }
 /** Server-only status path; reads the existing charge and never creates or replaces it. */
 export async function reconcileOwnedMidtransCorePayment(orderId: unknown, deps: MidtransCoreDependencies = {}) {
@@ -359,6 +361,10 @@ export async function cancelMidtransCheckout(orderId:unknown,deps:MidtransDepend
     return {success:true as const,cancelled:result.cancelled as boolean,outcome:result.outcome as 'cancelled'|'requires_review',payment:await safePayment(s,row,true,deps)};
   }catch{return failure();}
 }
+/** Optional hook: tells the caller (webhook route) which order was paid for the first time. Never throws. */
+function notifyPaid(deps: MidtransCoreDependencies, orderId: string) {
+  try { deps.onPaymentRecorded?.(orderId); } catch { /* notification hook never affects payment processing */ }
+}
 /** Signature is entry authentication only. Callback state never reaches settlement. */
 export async function processMidtransNotification(payload:unknown,deps:MidtransCoreDependencies={},deferClosure=false) {
   const config=(deps.config??getMidtransCheckoutConfig)();
@@ -370,7 +376,8 @@ export async function processMidtransNotification(payload:unknown,deps:MidtransC
   if (typeof p.order_id === 'string' && p.order_id.startsWith('mt3_')) {
     const orderId = p.order_id.slice(4);
     if (!uuid(orderId) || !coreAmount(amount)) return {status:400};
-    await reconcileBoundCorePayment(service,config,orderId,deps,{callbackAmount:amount});
+    const core = await reconcileBoundCorePayment(service,config,orderId,deps,{callbackAmount:amount});
+    if (core.outcome === 'paid' && core.replayed === false) notifyPaid(deps,orderId);
     return {status:200};
   }
   let query=service.from('payment_invoices').select('id').eq('merchant_order_id',p.order_id).eq('payment_method','midtrans').eq('contract_version',2).eq('gateway_account_id',config.gatewayAccountId).eq('merchant_code',config.merchantId).eq('environment','sandbox');
@@ -381,5 +388,6 @@ export async function processMidtransNotification(payload:unknown,deps:MidtransC
   if(deps.signal&&typeof bindingQuery?.abortSignal==='function')bindingQuery=bindingQuery.abortSignal(deps.signal);
   const b=midtransConfiguredBinding(midtransRpcData(await bindingQuery),config,{invoice_id:invoice.id,merchant_order_id:p.order_id,amount});
   const result=await reconcileMidtransInvoice(service,config,b,deps.inquire,deps.signal,{closure:deferClosure?'deferred':false,now:deps.now});
+  if(result.newlyRecordedOrderId)notifyPaid(deps,result.newlyRecordedOrderId);
   return result.deferredClosure ? {status:200,deferredClosure:result.deferredClosure} : {status:200};
 }

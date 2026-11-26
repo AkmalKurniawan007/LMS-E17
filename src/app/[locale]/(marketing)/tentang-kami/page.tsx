@@ -1,10 +1,12 @@
 import React from "react";
+import Image from "next/image";
 import MarketingHeader from "@/components/marketing/MarketingHeader";
 import FooterSection from "@/components/marketing/sections/FooterSection";
 import { getMarketingSession } from "@/utils/marketing-auth";
 import { Users, Target, Zap, Rocket } from "lucide-react";
 
 import { getTranslations } from "next-intl/server";
+import { localizedAlternates } from "@/lib/seo";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const resolvedParams = await params;
@@ -12,6 +14,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return {
     title: t("title"),
     description: t("desc"),
+    alternates: localizedAlternates("/tentang-kami", resolvedParams.locale),
   };
 }
 
@@ -62,7 +65,7 @@ export default async function TentangKamiPage({ params }: { params: Promise<{ lo
             </span>
           </h1>
           
-          <p className="text-[17px] lg:text-[20px] text-[var(--color-muted)] leading-relaxed font-medium max-w-3xl mx-auto mb-10 text-balance">
+          <p className="text-[17px] lg:text-[20px] text-[var(--color-muted-light)] leading-relaxed font-medium max-w-3xl mx-auto mb-10 text-balance">
             {t("hero_desc")}
           </p>
         </div>
@@ -75,10 +78,12 @@ export default async function TentangKamiPage({ params }: { params: Promise<{ lo
             <div className="order-2 md:order-1 relative">
               <div className="absolute inset-0 bg-[var(--color-signal)]/10 rounded-[32px] blur-3xl -z-10 translate-x-4 translate-y-4"></div>
               <div className="aspect-[4/5] rounded-[32px] overflow-hidden border border-[var(--color-cream-line)] shadow-xl relative z-10">
-                <img 
-                  src="https://images.unsplash.com/photo-1552664730-d307ca884978?q=80&w=2070&auto=format&fit=crop" 
-                  alt="Tim E17 Course"
-                  className="w-full h-full object-cover"
+                <Image
+                  src="https://images.unsplash.com/photo-1552664730-d307ca884978?q=80&w=2070&auto=format&fit=crop"
+                  alt={t("team_alt")}
+                  fill
+                  sizes="(min-width: 768px) 50vw, 100vw"
+                  className="object-cover"
                 />
               </div>
             </div>
@@ -86,7 +91,7 @@ export default async function TentangKamiPage({ params }: { params: Promise<{ lo
               <h2 className="font-display italic uppercase font-extrabold text-[36px] md:text-[48px] text-[var(--color-ink)] tracking-tight leading-[1] mb-8">
                 {t("why_title")}
               </h2>
-              <div className="space-y-6 text-[17px] text-[var(--color-muted-light)] leading-relaxed font-medium">
+              <div className="space-y-6 text-[17px] text-[var(--color-muted)] leading-relaxed font-medium">
                 <p>
                   {t("why_p1")}
                 </p>
@@ -109,7 +114,7 @@ export default async function TentangKamiPage({ params }: { params: Promise<{ lo
             <h2 className="font-display italic uppercase font-extrabold text-[32px] md:text-[40px] text-[var(--color-ink)] tracking-tight leading-[1] mb-6">
               {t("val_title")}
             </h2>
-            <p className="text-[17px] text-[var(--color-muted-light)] font-medium leading-relaxed">
+            <p className="text-[17px] text-[var(--color-muted)] font-medium leading-relaxed">
               {t("val_subtitle")}
             </p>
           </div>
@@ -123,7 +128,7 @@ export default async function TentangKamiPage({ params }: { params: Promise<{ lo
                 <h3 className="text-[18px] font-extrabold text-[var(--color-ink)] mb-3 leading-snug">
                   {item.title}
                 </h3>
-                <p className="text-[14px] text-[var(--color-muted-light)] leading-relaxed font-medium">
+                <p className="text-[14px] text-[var(--color-muted)] leading-relaxed font-medium">
                   {item.desc}
                 </p>
               </div>

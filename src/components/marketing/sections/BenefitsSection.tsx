@@ -78,7 +78,7 @@ const BenefitCard = ({
         <h3 className={`font-bold text-white mb-3 leading-snug ${featured ? "text-2xl md:text-[32px] font-display italic uppercase tracking-tight max-w-md" : "text-xl"}`}>
           {benefit.title}
         </h3>
-        <p className="text-[15px] text-[var(--color-muted)] leading-relaxed mt-auto max-w-md">{benefit.description}</p>
+        <p className="text-[15px] text-[var(--color-muted-light)] leading-relaxed mt-auto max-w-md">{benefit.description}</p>
       </div>
     </motion.div>
   );
@@ -128,12 +128,12 @@ export default function BenefitsSection() {
         >
           <div>
             <h2 className="font-display italic uppercase font-extrabold text-[36px] md:text-[48px] lg:text-[56px] leading-[1] tracking-tight text-white">
-              Kenapa Kamu Harus <br className="hidden md:block" />
-              Belajar di <span className="text-[var(--color-signal)]">E17?</span>
+              {t("why1")} <br className="hidden md:block" />
+              {t("why2")} <span className="text-[var(--color-signal)]">E17?</span>
             </h2>
           </div>
-          <p className="text-[var(--color-muted)] max-w-sm text-[15px] leading-relaxed">
-            Dari panduan terstruktur hingga proyek nyata, kami merancang pengalaman belajar agar kamu siap direkrut.
+          <p className="text-[var(--color-muted-light)] max-w-sm text-[15px] leading-relaxed">
+            {t("why_desc")}
           </p>
         </motion.div>
 
@@ -143,7 +143,7 @@ export default function BenefitsSection() {
           <BenefitCard benefit={benefits[1]} index={1} className="md:col-span-3" />
           <BenefitCard benefit={benefits[2]} index={2} className="md:col-span-3" />
         </div>
-        <p className="md:hidden mt-4 font-mono text-[11px] uppercase tracking-widest text-[var(--color-muted)]">Geser →</p>
+        <p className="md:hidden mt-4 font-mono text-[11px] uppercase tracking-widest text-[var(--color-muted-light)]">{t("swipe")}</p>
       </div>
     </section>
   );

@@ -179,6 +179,7 @@ function createClientHarness(locale = 'id') {
       if (dep === '@/components/marketing/MarketingHeader') return { default: 'MarketingHeader' };
       if (dep === '@/components/marketing/sections/FooterSection') return { default: 'Footer' };
       if (dep === './actions') return mockActions;
+      if (dep === 'next-intl') return require('./intl-test-messages.cjs').nextIntlMock(() => 'id');
       throw new Error(`Unexpected dependency in client test: ${dep}`);
     }
   );
@@ -1662,6 +1663,8 @@ describe('SUITE 5: Kelas Saya Link Integration & Source Isolation (KelasSayaPage
         if(name==='@/lib/initial-owner-context')return loadModule('src/lib/initial-owner-context.ts',boundary);
         if(name==='./actions')return loadModule('src/app/[locale]/(marketing)/pembeli/kelas-saya/actions.ts',boundary);
         if(name==='@/lib/payments/midtrans-presentation')return loadModule('src/lib/payments/midtrans-presentation.ts',boundary);
+        if (name === 'next-intl') return require('./intl-test-messages.cjs').nextIntlMock(() => 'id');
+        if (name === '@/i18n/routing') return { Link: 'a' };
         throw new Error(`Unexpected dependency in KelasSaya test: ${name}`);
       }
     );

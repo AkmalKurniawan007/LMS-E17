@@ -4,6 +4,9 @@ import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { verifyMarketingAdmin } from "@/utils/marketing-admin-auth";
+import { headers } from "next/headers";
+import { validateLeadInput } from "@/lib/lead-validation";
+import { allowPageView } from "@/lib/page-view-guard";
 
 export type MarketingLead = {
   id: string;
@@ -35,6 +38,11 @@ export type MarketingLeadCrm = MarketingLead & {
 // PUBLIC ACTIONS (Form Register Marketing)
 // ==========================================
 
+// Sumber yang boleh dipilih pemanggil publik. 'whatsapp_form' punya aksi sendiri (lead-actions.ts),
+// 'imported' hanya untuk admin.
+const PUBLIC_LEAD_SOURCES = new Set(["web_register", "web_checkout_guest"]);
+const PUBLIC_LEADS_PER_IP_PER_MINUTE = 5;
+
 export async function submitMarketingLead(data: {
   fullName: string;
   email: string;
@@ -42,15 +50,35 @@ export async function submitMarketingLead(data: {
   programInterest?: string;
   source?: string;
 }) {
+  // Validasi di server: nama, format email, nomor WhatsApp, dan slug program (batas panjang ikut diperiksa).
+  const parsed = validateLeadInput({
+    fullName: data?.fullName,
+    email: data?.email,
+    phone: data?.phone,
+    programInterest: data?.programInterest ?? "",
+  });
+  if (!parsed.ok) return { success: false as const };
+
+  let ip = "unknown";
+  try {
+    const headerStore = await headers();
+    ip = headerStore.get("x-forwarded-for")?.split(",")[0]?.trim() || headerStore.get("x-real-ip") || "unknown";
+  } catch {
+    // Di luar request (mis. tes), batas laju tetap memakai kunci "unknown".
+  }
+  if (!allowPageView(`lead:${ip}`, "", PUBLIC_LEADS_PER_IP_PER_MINUTE, false)) return { success: false as const };
+
+  const lead = parsed.data;
+  const source = typeof data.source === "string" && PUBLIC_LEAD_SOURCES.has(data.source) ? data.source : "web_register";
   const supabase = await createClient();
 
   // Write-only intake: never look up, update, or return an existing contact.
   const { error } = await supabase.from("marketing_leads").insert({
-    full_name: data.fullName,
-    email: data.email,
-    phone: data.phone,
-    program_interest: data.programInterest || null,
-    source: data.source || "web_register",
+    full_name: lead.fullName,
+    email: lead.email,
+    phone: lead.phone,
+    program_interest: lead.programInterest,
+    source,
   });
   if (error && error.code !== "23505") throw new Error("Gagal mengirim formulir.");
   return { success: true };

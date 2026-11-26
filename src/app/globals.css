@@ -10,6 +10,8 @@
   --color-signal: #DCA204;
   --color-signal-hover: #D4A200;
   --color-signal-soft: #FFCA28;
+  /* Emas gelap untuk TEKS di latar terang (kontras >= 4.5:1). Emas biasa tetap untuk aksen dan latar gelap. */
+  --color-signal-deep: #7F5D00;
   --color-bronze: #D4A200;
   --color-butter: #FEE685;
   --color-mint: #A4F4CF;
@@ -18,8 +20,10 @@
   --color-subtle: #99A1AF;
   --color-paper: #F3F4F6;
   --color-cream-line: #E5E7EB;
-  --color-muted: #6A7282;
-  --color-muted-light: #6A7282;
+  /* Teks abu-abu di latar terang. */
+  --color-muted: #626B7A;
+  /* Teks abu-abu di latar gelap (ink). */
+  --color-muted-light: #A3ACBA;
   /* Legacy/Compatibility colors */
   --color-bg: #FFFFFF;
   --color-bg-soft: #F3F4F6;
@@ -139,4 +143,42 @@ html {
   .animate-shimmer {
     animation: shimmer 1.5s infinite;
   }
+}
+
+/* === Animasi marketing (CSS murni, tanpa JavaScript) === */
+@keyframes mk-rise {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes mk-pop {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes mk-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes mk-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+
+@keyframes mk-pulse-soft {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+@layer utilities {
+  .mk-rise { animation: mk-rise 0.7s ease-out both; }
+  .mk-pop { animation: mk-pop 0.8s ease-out 0.2s both; }
+  .mk-spin-slow { animation: mk-spin 40s linear infinite; }
+  .mk-float { animation: mk-float 6s ease-in-out infinite; }
+  .mk-pulse-soft { animation: mk-pulse-soft 4s ease-in-out infinite; }
+}
+
+/* Hormati pengaturan "kurangi gerakan" di perangkat pengguna. */
+@media (prefers-reduced-motion: reduce) {
+  .mk-rise, .mk-pop, .mk-spin-slow, .mk-float, .mk-pulse-soft { animation: none; }
 }

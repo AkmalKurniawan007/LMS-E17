@@ -2,7 +2,9 @@
 
 import { initialOwnerContext } from '@/lib/initial-owner-context';
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import NativeLink from "next/link";
+import { Link } from "@/i18n/routing";
+import { useLocale, useTranslations } from "next-intl";
 import { createClient } from "@/utils/supabase/client";
 import { 
   PlayCircle, 
@@ -45,6 +47,9 @@ interface OrderItem {
 }
 
 export default function KelasSayaPage() {
+  const t = useTranslations("MyClasses");
+  const locale = useLocale();
+  const dateLocale = locale === "en" ? "en-US" : "id-ID";
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [hasLmsEnrollment, setHasLmsEnrollment] = useState(false);
   const [hasPendingVerificationEnrollment, setHasPendingVerificationEnrollment] = useState(false);
@@ -56,7 +61,7 @@ export default function KelasSayaPage() {
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const handleCancelOrder = async (orderId: string) => {
-    if (!window.confirm("Apakah Anda yakin ingin membatalkan pesanan ini? Pesanan yang dibatalkan tidak akan menumpuk di akun Anda.")) {
+    if (!window.confirm(t("confirm_cancel"))) {
       return;
     }
     const epoch = readEpoch.current;
@@ -67,7 +72,7 @@ export default function KelasSayaPage() {
       if (res.success) {
         await fetchMyClasses();
       } else {
-        alert(res.error || "Gagal membatalkan pesanan.");
+        alert(locale === "en" ? t("err_cancel") : res.error || t("err_cancel"));
       }
     } finally {
       if (epoch === readEpoch.current) setCancellingId(null);
@@ -165,9 +170,9 @@ export default function KelasSayaPage() {
           orderList.push({
             id: o.id,
             program_id: o.program_id,
-            program_name: o.program_name || "Program Pelatihan",
+            program_name: o.program_name || t("fallback_training_program"),
             tier_type: o.tier_type || "junior",
-            tier_label: o.tier_label || (o.tier_type === "junior" ? "Self Paced (Video Only)" : o.tier_type === "expert" ? "Mentoring Plus (4 Sesi)" : "Pro Bootcamp (BNSP + 4 Sesi)"),
+            tier_label: o.tier_label || (o.tier_type === "junior" ? t("tier_junior_video") : o.tier_type === "expert" ? t("tier_expert_sessions") : t("tier_complete_sessions")),
             status: o.status,
             payment_proof_url: o.payment_proof_url,
             rejected_reason: o.rejected_reason,
@@ -190,9 +195,9 @@ export default function KelasSayaPage() {
             orderList.push({
               id: "va-" + va.program_id,
               program_id: va.program_id,
-              program_name: mp?.name || "Program Pembelajaran",
+              program_name: mp?.name || t("fallback_learning_program"),
               tier_type: va.tier || "junior",
-              tier_label: va.tier === "junior" ? "Self Paced (Video Only)" : va.tier === "expert" ? "Mentoring Plus (Video)" : "Pro Bootcamp (Video)",
+              tier_label: va.tier === "junior" ? t("tier_junior_video") : va.tier === "expert" ? t("tier_expert_video") : t("tier_complete_video"),
               status: "confirmed",
               created_at: va.granted_at || new Date().toISOString(),
               expires_at: va.expires_at ?? null,
@@ -246,9 +251,9 @@ export default function KelasSayaPage() {
           orderList.push({
             id: `modular-${progId}`,
             program_id: progId,
-            program_name: mp?.name || "Program Pembelajaran",
+            program_name: mp?.name || t("fallback_learning_program"),
             tier_type: "modular",
-            tier_label: `Modul Mandiri (${uniqueModuleIds.size} Modul)`,
+            tier_label: t("tier_modular", { count: uniqueModuleIds.size }),
             status: "confirmed",
             created_at: new Date().toISOString(),
             expires_at: grants[0]?.expires_at ?? null,
@@ -330,21 +335,21 @@ export default function KelasSayaPage() {
       <main className="flex-1 w-full max-w-6xl mx-auto px-6 py-12 lg:py-24">
         {canonicalOrders.map(order => <section key={order.id} className="border rounded-xl p-5 mb-4 space-y-2">
           <h2>{order.program_name} — {order.tier_label}</h2>
-          <p>{order.canonicalPayment ? midtransPaymentMessage(order.canonicalPayment) : 'Status pembayaran, materi, dan kelas belum terverifikasi. Hubungi admin; jangan membayar ulang.'}</p>
-          {order.canonicalPayment?.materialState === 'available' && <Link href={`/belajar-mandiri/${encodeURIComponent(order.program_id)}`}>Buka materi sesuai hak tervalidasi</Link>}
-          {order.canonicalPayment?.placementState === 'active' && <Link href="/dashboard">Buka kelas aktif</Link>}
-          <Link href={`/pembeli/payment/${order.id}`}>Periksa pesanan yang sama</Link>
+          <p>{order.canonicalPayment ? midtransPaymentMessage(order.canonicalPayment, locale) : t("canonical_unverified")}</p>
+          {order.canonicalPayment?.materialState === 'available' && <Link href={`/belajar-mandiri/${encodeURIComponent(order.program_id)}`}>{t("open_material")}</Link>}
+          {order.canonicalPayment?.placementState === 'active' && <NativeLink href="/dashboard">{t("open_active_class")}</NativeLink>}
+          <Link href={`/pembeli/payment/${order.id}`}>{t("check_same_order")}</Link>
         </section>)}
         {/* Header Section */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10 pb-6 border-b border-[var(--color-line-subtle)]">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--color-signal)]/15 text-[var(--color-ink)] text-xs font-bold mb-3 border border-[var(--color-signal)]/30">
               <Sparkles className="w-3.5 h-3.5 text-[var(--color-signal)]" />
-              Area Belajar & Status Pesanan
+              {t("badge")}
             </div>
-            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">Kelas Saya</h1>
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">{t("title")}</h1>
             <p className="text-[var(--color-ink-muted)] text-base md:text-lg mt-2">
-              Pantau status verifikasi pembayaran, tonton materi video, dan akses sesi mentoring.
+              {t("subtitle")}
             </p>
           </div>
 
@@ -352,10 +357,10 @@ export default function KelasSayaPage() {
             onClick={fetchMyClasses}
             disabled={loading}
             className="self-start md:self-auto inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-xl bg-white border border-[var(--color-line-subtle)] hover:bg-slate-50 transition-colors shadow-sm"
-            title="Muat Ulang Status"
+            title={t("reload_status")}
           >
             <RefreshCw className={`w-4 h-4 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
-            Perbarui Status
+            {t("refresh_status")}
           </button>
         </div>
 
@@ -366,9 +371,9 @@ export default function KelasSayaPage() {
                 <MessageCircle className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Riwayat Chat Kelas</h2>
+                <h2 className="text-sm font-bold text-slate-900">{t("chat_title")}</h2>
                 <p className="text-xs text-slate-500">
-                  Lihat riwayat percakapan dan diskusi dari kelas atau mentoring yang pernah Anda ikuti (hanya baca).
+                  {t("chat_desc")}
                 </p>
               </div>
             </div>
@@ -378,7 +383,7 @@ export default function KelasSayaPage() {
               className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 shadow-xs transition-colors shrink-0"
             >
               <MessageCircle className="w-4 h-4 text-sky-600" />
-              Buka Riwayat Chat
+              {t("open_chat")}
             </Link>
           </div>
         )}
@@ -390,9 +395,9 @@ export default function KelasSayaPage() {
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Publikasi Portofolio</h2>
+                <h2 className="text-sm font-bold text-slate-900">{t("portfolio_title")}</h2>
                 <p className="text-xs text-slate-500">
-                  Kelola persetujuan publikasi profil dan sertifikat Anda untuk portofolio publik.
+                  {t("portfolio_desc")}
                 </p>
               </div>
             </div>
@@ -402,7 +407,7 @@ export default function KelasSayaPage() {
               className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 shadow-xs transition-colors shrink-0"
             >
               <ShieldCheck className="w-4 h-4 text-purple-600" />
-              Pengaturan Portofolio
+              {t("portfolio_settings")}
             </Link>
           </div>
         )}
@@ -410,7 +415,7 @@ export default function KelasSayaPage() {
         {loading ? (
           <div className="flex flex-col justify-center items-center py-28 text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--color-primary)] mb-4"></div>
-            <p className="text-sm text-[var(--color-ink-muted)]">Memuat daftar kelas & status pembayaran...</p>
+            <p className="text-sm text-[var(--color-ink-muted)]">{t("loading")}</p>
           </div>
         ) : orders.length === 0 ? (
           /* Empty State */
@@ -419,10 +424,10 @@ export default function KelasSayaPage() {
               <div className="bg-amber-50 border-2 border-amber-300 rounded-[24px] p-6 sm:p-8">
                 <div className="flex items-center gap-3 mb-2">
                   <Clock className="w-6 h-6 text-amber-600 shrink-0" />
-                  <h2 className="text-xl font-bold text-amber-950">Pendaftaran Kelas Sedang Diverifikasi</h2>
+                  <h2 className="text-xl font-bold text-amber-950">{t("pending_enroll_title")}</h2>
                 </div>
                 <p className="text-sm text-amber-800 leading-relaxed">
-                  Pendaftaran kelas Anda telah tercatat dan sedang menunggu verifikasi hak tier oleh tim admin. Akun Anda tetap aktif. Hak akses ke sesi tatap muka interaktif dan tugas akan otomatis aktif setelah tier diverifikasi oleh admin.
+                  {t("pending_enroll_desc")}
                 </p>
               </div>
             )}
@@ -430,15 +435,15 @@ export default function KelasSayaPage() {
               <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
                 <PlayCircle className="w-10 h-10 text-gray-400" />
               </div>
-              <h3 className="text-2xl font-bold mb-3">Belum Ada Kelas atau Pesanan</h3>
+              <h3 className="text-2xl font-bold mb-3">{t("empty_title")}</h3>
               <p className="text-gray-500 mb-8 max-w-md mx-auto leading-relaxed">
-                Anda belum melakukan pembelian paket apapun. Pilih program yang Anda minati untuk mulai belajar bersama mentor profesional!
+                {t("empty_desc")}
               </p>
               <Link 
                 href="/programs" 
                 className="inline-flex items-center justify-center px-8 py-3.5 rounded-full bg-[var(--color-primary)] text-[var(--color-primary-ink)] font-bold hover:brightness-110 transition-all shadow-[var(--shadow-btn)]"
               >
-                Jelajahi Program Sekarang
+                {t("explore_programs")}
               </Link>
             </div>
           </div>
@@ -449,10 +454,10 @@ export default function KelasSayaPage() {
               <div className="bg-amber-50 border-2 border-amber-300 rounded-[24px] p-6 sm:p-8">
                 <div className="flex items-center gap-3 mb-2">
                   <Clock className="w-6 h-6 text-amber-600 shrink-0" />
-                  <h2 className="text-xl font-bold text-amber-950">Pendaftaran Kelas Sedang Diverifikasi</h2>
+                  <h2 className="text-xl font-bold text-amber-950">{t("pending_enroll_title")}</h2>
                 </div>
                 <p className="text-sm text-amber-800 leading-relaxed">
-                  Pendaftaran kelas Anda telah tercatat dan sedang menunggu verifikasi hak tier oleh tim admin. Akun Anda tetap aktif. Hak akses ke sesi tatap muka interaktif dan tugas akan otomatis aktif setelah tier diverifikasi oleh admin.
+                  {t("pending_enroll_desc")}
                 </p>
               </div>
             )}
@@ -462,13 +467,13 @@ export default function KelasSayaPage() {
               <section className="bg-rose-50/70 border-2 border-rose-300 rounded-[24px] p-6 sm:p-8">
                 <div className="flex items-center gap-2 mb-4">
                   <XCircle className="w-5 h-5 text-rose-600" />
-                  <h2 className="text-xl font-bold text-rose-950">Pembayaran Perlu Perhatian</h2>
+                  <h2 className="text-xl font-bold text-rose-950">{t("attention_title")}</h2>
                   <span className="px-2.5 py-0.5 text-xs font-bold bg-rose-200 text-rose-800 rounded-full">
-                    {rejectedOrders.length} Ditolak Admin
+                    {t("rejected_count", { count: rejectedOrders.length })}
                   </span>
                 </div>
                 <p className="text-xs text-rose-700 mb-6">
-                  Pembayaran untuk pesanan berikut belum dapat kami terima karena alasan di bawah. Silakan periksa dan unggah bukti transfer yang sesuai.
+                  {t("attention_desc")}
                 </p>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -481,7 +486,7 @@ export default function KelasSayaPage() {
                         <div className="flex flex-wrap items-center gap-2 mb-3">
                           <span className="px-3 py-1 bg-rose-100 text-rose-800 text-xs font-bold rounded-full uppercase tracking-wider flex items-center gap-1.5 border border-rose-300">
                             <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-                            Bukti Ditolak
+                            {t("proof_rejected")}
                           </span>
                           <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full border ${getTierBadgeStyle(order.tier_type)}`}>
                             {order.tier_label}
@@ -493,16 +498,16 @@ export default function KelasSayaPage() {
                         </h3>
 
                         <p className="text-xs text-slate-500 mb-4">
-                          Dipesan: {new Date(order.created_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
+                          {t("ordered_at")}: {new Date(order.created_at).toLocaleString(dateLocale, { dateStyle: "medium", timeStyle: "short" })}
                         </p>
 
                         <div className="p-4 bg-rose-50 border border-rose-200/80 rounded-xl text-xs text-rose-950 leading-relaxed mb-4">
-                          <p className="font-bold text-rose-900 mb-1">Alasan Penolakan dari Admin:</p>
+                          <p className="font-bold text-rose-900 mb-1">{t("reject_reason_admin")}</p>
                           <p className="italic font-medium text-slate-800">
-                            &ldquo;{order.rejected_reason || "Bukti transfer tidak sesuai nominal atau kurang terbaca."}&rdquo;
+                            &ldquo;{order.rejected_reason || t("default_reject_reason")}&rdquo;
                           </p>
                           <p className="mt-2 text-rose-700 text-[11px]">
-                            Silakan lakukan transfer ulang atau unggah bukti pembayaran yang valid.
+                            {t("retransfer_hint")}
                           </p>
                         </div>
                       </div>
@@ -513,7 +518,7 @@ export default function KelasSayaPage() {
                           className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-bold text-sm bg-rose-600 hover:bg-rose-700 text-white transition-all shadow-sm"
                         >
                           <ArrowRight className="w-4 h-4" />
-                          Unggah Ulang Bukti Pembayaran
+                          {t("reupload_proof")}
                         </Link>
                         <button
                           type="button"
@@ -521,7 +526,7 @@ export default function KelasSayaPage() {
                           disabled={cancellingId === order.id}
                           className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                         >
-                          Batalkan Pesanan Ini
+                          {t("cancel_this_order")}
                         </button>
                       </div>
                     </div>
@@ -535,7 +540,7 @@ export default function KelasSayaPage() {
               <section>
                 <div className="flex items-center gap-2 mb-5">
                   <Clock className="w-5 h-5 text-amber-600" />
-                  <h2 className="text-xl font-bold">Menunggu Konfirmasi & Pembayaran</h2>
+                  <h2 className="text-xl font-bold">{t("pending_section")}</h2>
                   <span className="px-2 py-0.5 text-xs font-bold bg-amber-100 text-amber-800 rounded-full">
                     {pendingOrders.length}
                   </span>
@@ -557,12 +562,12 @@ export default function KelasSayaPage() {
                             {hasProof ? (
                               <span className="px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full uppercase tracking-wider flex items-center gap-1.5 border border-amber-300">
                                 <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
-                                Menunggu Verifikasi Admin
+                                {t("waiting_admin")}
                               </span>
                             ) : (
                               <span className="px-3 py-1 bg-rose-100 text-rose-800 text-xs font-bold rounded-full uppercase tracking-wider flex items-center gap-1.5 border border-rose-300">
                                 <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-                                Belum Upload Bukti
+                                {t("no_proof")}
                               </span>
                             )}
                             <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full border ${getTierBadgeStyle(order.tier_type)}`}>
@@ -575,19 +580,19 @@ export default function KelasSayaPage() {
                           </h3>
 
                           <p className="text-xs text-slate-500 mb-4">
-                            Dibuat: {new Date(order.created_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
+                            {t("created_at")}: {new Date(order.created_at).toLocaleString(dateLocale, { dateStyle: "medium", timeStyle: "short" })}
                           </p>
 
                           {/* Penjelasan Status */}
                           {hasProof ? (
                             <div className="p-3.5 bg-amber-50/70 border border-amber-200/60 rounded-xl text-xs text-amber-900 leading-relaxed mb-6">
-                              <p className="font-semibold mb-1">Bukti pembayaran telah berhasil dikirim!</p>
-                              Tim admin kami sedang memverifikasi transfer Anda. Setelah di-ACC oleh admin, akses kelas akan otomatis aktif di sini.
+                              <p className="font-semibold mb-1">{t("proof_sent")}</p>
+                              {t("proof_sent_desc")}
                             </div>
                           ) : (
                             <div className="p-3.5 bg-rose-50/70 border border-rose-200/60 rounded-xl text-xs text-rose-900 leading-relaxed mb-6">
-                              <p className="font-semibold mb-1">Pesanan Anda telah dibuat.</p>
-                              Silakan selesaikan pembayaran dan upload bukti transfer agar admin dapat mengonfirmasi pesanan Anda.
+                              <p className="font-semibold mb-1">{t("order_created")}</p>
+                              {t("order_created_desc")}
                             </div>
                           )}
                         </div>
@@ -605,12 +610,12 @@ export default function KelasSayaPage() {
                             {hasProof ? (
                               <>
                                 <Clock className="w-4 h-4" />
-                                Cek Rincian Bukti Pembayaran
+                                {t("check_proof")}
                               </>
                             ) : (
                               <>
                                 <ArrowRight className="w-4 h-4" />
-                                Upload Bukti Pembayaran Sekarang
+                                {t("upload_now")}
                               </>
                             )}
                           </Link>
@@ -626,7 +631,7 @@ export default function KelasSayaPage() {
                             ) : (
                               <XCircle className="w-3.5 h-3.5" />
                             )}
-                            Batalkan Pesanan Ini
+                            {t("cancel_this_order")}
                           </button>
                         </div>
                       </div>
@@ -640,7 +645,7 @@ export default function KelasSayaPage() {
             <section>
               <div className="flex items-center gap-2 mb-5">
                 <CheckCircle className="w-5 h-5 text-emerald-600" />
-                <h2 className="text-xl font-bold">Kelas Aktif & Siap Belajar</h2>
+                <h2 className="text-xl font-bold">{t("active_section")}</h2>
                 <span className="px-2 py-0.5 text-xs font-bold bg-emerald-100 text-emerald-800 rounded-full">
                   {activeOrders.length}
                 </span>
@@ -648,10 +653,10 @@ export default function KelasSayaPage() {
 
               {activeOrders.length === 0 ? (
                 <div className="bg-white rounded-2xl p-8 border border-slate-200 text-center text-slate-500">
-                  <p className="text-sm">Belum ada kelas yang berstatus aktif saat ini.</p>
+                  <p className="text-sm">{t("no_active")}</p>
                   {pendingOrders.length > 0 && (
                     <p className="text-xs text-slate-400 mt-1">
-                      Pesanan Anda di atas sedang menunggu konfirmasi verifikasi dari admin.
+                      {t("pending_above")}
                     </p>
                   )}
                 </div>
@@ -671,7 +676,7 @@ export default function KelasSayaPage() {
                           <div className="flex flex-wrap items-center gap-2 mb-4">
                             <span className="px-3 py-1 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-full uppercase tracking-wider flex items-center gap-1 border border-emerald-300">
                               <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
-                              Aktif
+                              {t("active")}
                             </span>
                             <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full border ${getTierBadgeStyle(order.tier_type)}`}>
                               {order.tier_label}
@@ -683,7 +688,7 @@ export default function KelasSayaPage() {
                           </h3>
 
                           <p className="text-xs text-slate-500 mb-3">
-                            Aktif sejak: {new Date(order.created_at).toLocaleDateString("id-ID", { dateStyle: "medium" })}
+                            {t("active_since")}: {new Date(order.created_at).toLocaleDateString(dateLocale, { dateStyle: "medium" })}
                           </p>
 
                           {/* Masa Aktif Akses Video */}
@@ -691,13 +696,13 @@ export default function KelasSayaPage() {
                             <div className="flex items-center gap-2 text-xs text-amber-800 bg-amber-50/80 border border-amber-200/80 px-3 py-2 rounded-xl mb-4 font-medium">
                               <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                               <span>
-                                Masa Aktif: Hingga <strong>{new Date(order.expires_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</strong>
+                                {t("active_until")} <strong>{new Date(order.expires_at).toLocaleDateString(dateLocale, { day: "numeric", month: "long", year: "numeric" })}</strong>
                               </span>
                             </div>
                           ) : (
                             <div className="flex items-center gap-2 text-xs text-emerald-800 bg-emerald-50/80 border border-emerald-200/80 px-3 py-2 rounded-xl mb-4 font-medium">
                               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                              <span>Masa Aktif: <strong>Selamanya (Lifetime Access)</strong></span>
+                              <span>{t("active_period")}: <strong>{t("lifetime")}</strong></span>
                             </div>
                           )}
 
@@ -707,16 +712,16 @@ export default function KelasSayaPage() {
                               <div className="flex items-start gap-2">
                                 <Video className="w-4 h-4 text-purple-600 mt-0.5 flex-shrink-0" />
                                 <span>
-                                  <strong>Akses Modul Belajar Mandiri:</strong> Anda memiliki hak akses penuh ke modul dan materi video yang telah dibeli.
+                                  <strong>{t("modular_access_title")}</strong> {t("modular_access_desc")}
                                 </span>
                               </div>
                               <div className="pt-2.5 border-t border-purple-200/80 flex items-center justify-between">
-                                <span className="text-[11px] font-semibold text-purple-700">Tambah modul lain?</span>
+                                <span className="text-[11px] font-semibold text-purple-700">{t("add_module")}</span>
                                 <Link
                                   href={`/belajar-mandiri/${order.program_id}`}
                                   className="text-xs font-bold text-purple-700 hover:text-purple-900 hover:underline"
                                 >
-                                  Katalog Modul &rarr;
+                                  {t("module_catalog")} &rarr;
                                 </Link>
                               </div>
                             </div>
@@ -727,16 +732,16 @@ export default function KelasSayaPage() {
                               <div className="flex items-start gap-2">
                                 <Video className="w-4 h-4 text-slate-500 mt-0.5 flex-shrink-0" />
                                 <span>
-                                  <strong>Paket Self Paced (Video Only):</strong> Anda memiliki akses penuh ke seluruh video materi pembelajaran.
+                                  <strong>{t("selfpaced_title")}</strong> {t("selfpaced_desc")}
                                 </span>
                               </div>
                               <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between">
-                                <span className="text-[11px] font-semibold text-violet-700">Ingin bimbingan mentor?</span>
+                                <span className="text-[11px] font-semibold text-violet-700">{t("want_mentor")}</span>
                                 <Link
                                   href={`/checkout?program=${order.program_id}&tier=expert`}
                                   className="text-xs font-bold text-violet-600 hover:text-violet-800 hover:underline"
                                 >
-                                  Upgrade ke Mentoring &rarr;
+                                  {t("upgrade_mentoring")} &rarr;
                                 </Link>
                               </div>
                             </div>
@@ -753,16 +758,16 @@ export default function KelasSayaPage() {
                                 <div className="flex items-center justify-between mb-1.5">
                                   <div className="flex items-center gap-1.5 font-bold">
                                     <span className={`w-2 h-2 rounded-full ${order.hasLmsBatch ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
-                                    <span>{order.hasLmsBatch ? "Batch LMS Aktif & Terdaftar" : "Penjadwalan Batch Sedang Diproses"}</span>
+                                    <span>{order.hasLmsBatch ? t("batch_active") : t("batch_processing")}</span>
                                   </div>
                                   <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/80 border border-current/20">
-                                    4 Sesi Live
+                                    {t("live_4")}
                                   </span>
                                 </div>
                                 <p className="text-slate-600 text-[11px] leading-relaxed">
                                   {order.hasLmsBatch 
-                                    ? "Akun Anda telah terdaftar dalam batch pembelajaran. Jadwal pertemuan Zoom, modul tugas, dan absensi dapat diakses langsung melalui portal LMS Siswa."
-                                    : "Tim admin sedang mengalokasikan batch live mentoring terdekat untuk Anda. Hubungi admin atau gabung ke grup koordinasi untuk konfirmasi jadwal."}
+                                    ? t("batch_active_desc")
+                                    : t("batch_processing_desc")}
                                 </p>
                               </div>
 
@@ -771,30 +776,30 @@ export default function KelasSayaPage() {
                                 <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-200 font-semibold text-slate-800">
                                   <span className="flex items-center gap-1.5">
                                     <Calendar className="w-3.5 h-3.5 text-sky-600" />
-                                    Roadmap 4 Sesi Live Mentoring
+                                    {t("roadmap")}
                                   </span>
-                                  <span className="text-[10px] text-slate-500 font-normal">Interaktif via Zoom</span>
+                                  <span className="text-[10px] text-slate-500 font-normal">{t("via_zoom")}</span>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                                   <div className="bg-white p-2 rounded-lg border border-slate-200/70 shadow-xs">
-                                    <span className="font-bold text-sky-700 block text-[10px] uppercase">Sesi 1</span>
-                                    <p className="text-slate-700 font-semibold">Kickoff & Roadmap Project</p>
-                                    <p className="text-[10px] text-slate-500">Orientasi materi & setup environment</p>
+                                    <span className="font-bold text-sky-700 block text-[10px] uppercase">{t("s1")}</span>
+                                    <p className="text-slate-700 font-semibold">{t("s1_title")}</p>
+                                    <p className="text-[10px] text-slate-500">{t("s1_desc")}</p>
                                   </div>
                                   <div className="bg-white p-2 rounded-lg border border-slate-200/70 shadow-xs">
-                                    <span className="font-bold text-sky-700 block text-[10px] uppercase">Sesi 2</span>
-                                    <p className="text-slate-700 font-semibold">Deep Dive Architecture</p>
-                                    <p className="text-[10px] text-slate-500">Bedah modul inti & best practice</p>
+                                    <span className="font-bold text-sky-700 block text-[10px] uppercase">{t("s2")}</span>
+                                    <p className="text-slate-700 font-semibold">{t("s2_title")}</p>
+                                    <p className="text-[10px] text-slate-500">{t("s2_desc")}</p>
                                   </div>
                                   <div className="bg-white p-2 rounded-lg border border-slate-200/70 shadow-xs">
-                                    <span className="font-bold text-sky-700 block text-[10px] uppercase">Sesi 3</span>
-                                    <p className="text-slate-700 font-semibold">Hands-on Live Coding</p>
-                                    <p className="text-[10px] text-slate-500">Live review & studi kasus industri</p>
+                                    <span className="font-bold text-sky-700 block text-[10px] uppercase">{t("s3")}</span>
+                                    <p className="text-slate-700 font-semibold">{t("s3_title")}</p>
+                                    <p className="text-[10px] text-slate-500">{t("s3_desc")}</p>
                                   </div>
                                   <div className="bg-white p-2 rounded-lg border border-slate-200/70 shadow-xs">
-                                    <span className="font-bold text-sky-700 block text-[10px] uppercase">Sesi 4</span>
-                                    <p className="text-slate-700 font-semibold">Final Review & Q&A</p>
-                                    <p className="text-[10px] text-slate-500">Evaluasi portfolio & konsultasi karir</p>
+                                    <span className="font-bold text-sky-700 block text-[10px] uppercase">{t("s4")}</span>
+                                    <p className="text-slate-700 font-semibold">{t("s4_title")}</p>
+                                    <p className="text-[10px] text-slate-500">{t("s4_desc")}</p>
                                   </div>
                                 </div>
                               </div>
@@ -802,14 +807,14 @@ export default function KelasSayaPage() {
                               {/* WhatsApp Koordinasi Group Button */}
                               <a
                                 href={`https://wa.me/6281399271717?text=${encodeURIComponent(
-                                  `Halo Admin E17 Course! Saya sudah terdaftar di ${order.program_name} (${order.tier_label}). Saya ingin konfirmasi jadwal 4 sesi live mentoring dan link grup koordinasi batch.`
+                                  t("wa_batch_message", { program: order.program_name, tier: order.tier_label })
                                 )}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold transition-colors"
                               >
                                 <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>Gabung Grup WhatsApp Koordinasi Batch</span>
+                                <span>{t("join_wa")}</span>
                               </a>
                             </div>
                           )}
@@ -819,13 +824,13 @@ export default function KelasSayaPage() {
                         <div className="pt-4 border-t border-slate-100 space-y-2.5">
                           {/* Tombol Portal LMS untuk Paket 2 & 3 jika sudah punya batch */}
                           {isMentoringOrBootcamp && order.hasLmsBatch && (
-                            <Link
+                            <NativeLink
                               href="/siswa"
                               className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-sky-600 text-white font-bold hover:bg-sky-700 transition-colors shadow-sm text-sm"
                             >
                               <GraduationCap className="w-4 h-4 text-white" />
-                              Masuk Portal LMS (Jadwal 4 Sesi & Zoom)
-                            </Link>
+                              {t("enter_lms")}
+                            </NativeLink>
                           )}
 
                           {/* Tombol Video Rekaman Mandiri (Semua paket dapat video) */}
@@ -838,7 +843,7 @@ export default function KelasSayaPage() {
                             }`}
                           >
                             <PlayCircle className="w-4 h-4 text-[var(--color-signal)]" />
-                            {isMentoringOrBootcamp && order.hasLmsBatch ? "Tonton Video Rekaman Mandiri" : "Lanjutkan Belajar (Video)"}
+                            {isMentoringOrBootcamp && order.hasLmsBatch ? t("watch_recordings") : t("continue_video")}
                           </Link>
                         </div>
                       </div>
@@ -855,7 +860,7 @@ export default function KelasSayaPage() {
                   <summary className="flex items-center justify-between cursor-pointer list-none font-bold text-slate-700 text-sm">
                     <span className="flex items-center gap-2">
                       <XCircle className="w-4 h-4 text-rose-500" />
-                      Riwayat Pesanan Dibatalkan ({cancelledOrders.length})
+                      {t("cancelled_history", { count: cancelledOrders.length })}
                     </span>
                     <span className="text-xs text-slate-400 group-open:rotate-180 transition-transform">▼</span>
                   </summary>
@@ -865,17 +870,17 @@ export default function KelasSayaPage() {
                         <div>
                           <div className="flex items-center gap-2 mb-1">
                             <span className="font-bold text-slate-800 text-sm">{co.program_name}</span>
-                            <span className="px-2 py-0.5 bg-rose-100 text-rose-700 rounded-full font-semibold">Dibatalkan</span>
+                            <span className="px-2 py-0.5 bg-rose-100 text-rose-700 rounded-full font-semibold">{t("cancelled")}</span>
                           </div>
                           <p className="text-slate-500">
-                            {co.tier_label} • Dibatalkan pada {new Date(co.created_at).toLocaleDateString("id-ID", { dateStyle: "medium" })}
+                            {co.tier_label} • {t("cancelled_on")} {new Date(co.created_at).toLocaleDateString(dateLocale, { dateStyle: "medium" })}
                           </p>
                         </div>
                         <Link
                           href={`/checkout?program=${co.program_id}&tier=${co.tier_type}`}
                           className="inline-flex items-center gap-1 font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 px-3.5 py-1.5 rounded-lg transition-colors w-fit shadow-xs"
                         >
-                          Pesan Ulang
+                          {t("reorder")}
                         </Link>
                       </div>
                     ))}

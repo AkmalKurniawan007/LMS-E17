@@ -142,6 +142,7 @@ const origResolve = Module._resolveFilename;
 Module._resolveFilename = function(request, parent, isMain, options) {
   if (request === 'server-only') return 'mock-server-only';
   if (request === '@/utils/supabase/server') return 'mock-supabase-server';
+  if (request === '@/utils/supabase/public') return 'mock-supabase-public';
   if (request === '@/utils/supabase/admin') return 'mock-supabase-admin';
   if (request === 'next/cache') return 'mock-next-cache';
   if (request.startsWith('@/')) {
@@ -153,8 +154,10 @@ Module._resolveFilename = function(request, parent, isMain, options) {
 };
 
 require.cache['mock-server-only'] = { id: 'mock-server-only', exports: {} };
-require.cache['mock-next-cache'] = { id: 'mock-next-cache', exports: { revalidatePath: () => {} } };
+// Katalog publik di-cache lintas request; di tes, cache diteruskan langsung ke fungsi aslinya.
+require.cache['mock-next-cache'] = { id: 'mock-next-cache', exports: { revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: fn => fn } };
 require.cache['mock-supabase-server'] = { id: 'mock-supabase-server', exports: { createClient: async () => mockSessionSupabase } };
+require.cache['mock-supabase-public'] = { id: 'mock-supabase-public', exports: { createPublicClient: () => mockSessionSupabase } };
 require.cache['mock-supabase-admin'] = { id: 'mock-supabase-admin', exports: { createAdminClient: () => mockAdminSupabase } };
 
 // 5. Load modules under test

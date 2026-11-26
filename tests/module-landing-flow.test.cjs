@@ -43,6 +43,7 @@ function loadTsModule(relativePath) {
     if (id === '@/lib/module-selection') {
       return loadTsModule('src/lib/module-selection.ts')
     }
+    if (id === 'next-intl') return require('./intl-test-messages.cjs').nextIntlMock(() => 'id')
     if (id === '@/i18n/routing') {
       return {
         Link: (props) => React.createElement('a', { href: props.href, className: props.className }, props.children),
@@ -363,6 +364,8 @@ test('SUITE 4: Routing Destination & Marketing Sections Invariants', async (t) =
 
 test('SUITE 5: Checkout Invariants & Backend Gap Security Shielding', async (t) => {
   const checkoutSource = fs.readFileSync('src/app/[locale]/(marketing)/checkout/page.tsx', 'utf8')
+  // Visible copy lives in the message catalog; the source only references keys.
+  const checkoutCopy = checkoutSource + fs.readFileSync('src/messages/id.json', 'utf8')
 
   await t.test('5.1 Checkout page has NO ModulePicker component rendered (selection belongs on landing page)', () => {
     assert.strictEqual(checkoutSource.includes('<ModulePicker'), false)
@@ -374,7 +377,7 @@ test('SUITE 5: Checkout Invariants & Backend Gap Security Shielding', async (t) 
     assert.match(checkoutSource, /const modResult = await createModularOrder/)
     assert.match(checkoutSource, /modResult\.outcome === "not_started" \|\| modResult\.outcome === "rejected"/)
     assert.match(checkoutSource, /isCheckoutCreated\(modResult\)/)
-    assert.match(checkoutSource, /Pembaruan database diperlukan sebelum pembelian modul tersedia/)
+    assert.match(checkoutCopy, /Pembaruan database diperlukan sebelum pembelian modul tersedia/)
     assert.match(checkoutSource, /checkoutUncertain \|\| checkoutCompleted \|\| checkoutQuery\.invalidSelection/)
     const start = checkoutSource.indexOf('if (isModularPackage) {', checkoutSource.indexOf('const handleCreateOrder'))
     const end = checkoutSource.indexOf('const result = await createCheckoutOrder', start)
@@ -384,8 +387,8 @@ test('SUITE 5: Checkout Invariants & Backend Gap Security Shielding', async (t) 
   })
 
   await t.test('5.3 Checkout handles tier=junior with NO modules by showing prompt to visit landing (no full tier fallback)', () => {
-    assert.match(checkoutSource, /Belum Ada Modul yang Dipilih/)
-    assert.match(checkoutSource, /Pilih Modul di Halaman Belajar Mandiri/)
+    assert.match(checkoutCopy, /Belum Ada Modul yang Dipilih/)
+    assert.match(checkoutCopy, /Pilih Modul di Halaman Belajar Mandiri/)
     // Price for modular without selection evaluates strictly to 0, NEVER whole tier price
     assert.match(checkoutSource, /const price = isModularPackage\s*\?\s*\(?hasExplicitSelection\s*\?\s*dynamicModulesPrice\s*:\s*0\)?/)
   })
@@ -395,7 +398,7 @@ test('SUITE 5: Checkout Invariants & Backend Gap Security Shielding', async (t) 
   })
 
   await t.test('5.5 Selected modules summary renders "Ubah pilihan modul" link preserving query IDs', () => {
-    assert.match(checkoutSource, /Ubah pilihan modul/)
+    assert.match(checkoutCopy, /Ubah pilihan modul/)
     assert.match(checkoutSource, /\/belajar-mandiri\/\${encodeURIComponent\(programIdentifier\)}\?modules=/)
   })
 

@@ -31,7 +31,7 @@ import {
   type PaymentAccount,
 } from "@/app/(lms)/(dashboard)/admin/marketing/actions";
 import { cancelMidtransCheckoutAction, createMidtransCheckoutAction, getMidtransCheckoutQuoteAction, getEnabledMidtransCoreMethodsAction, getMidtransCoreCheckoutQuoteAction, createMidtransCoreCheckoutAction } from '@/app/[locale]/(marketing)/checkout/actions';
-import { isMidtransPaymentClosed, isMidtransPaymentFor, MIDTRANS_CANCEL_PENDING, MIDTRANS_CANCEL_REVIEW, MIDTRANS_CANCEL_UNKNOWN, MIDTRANS_CORE_METHOD_LABELS } from '@/lib/payments/midtrans-presentation';
+import { isMidtransPaymentClosed, isMidtransPaymentFor, midtransCancelMessage, MIDTRANS_CORE_METHOD_LABELS } from '@/lib/payments/midtrans-presentation';
 import type { MidtransCoreMethod } from '@/lib/payments/midtrans-core-instructions.server';
 import { createModularOrder } from "@/app/(lms)/(dashboard)/admin/marketing/modular-checkout-actions";
 import { getPublicModulesAction } from "@/app/(lms)/(dashboard)/admin/marketing/module-actions";
@@ -225,7 +225,7 @@ function CheckoutForm() {
           setUserPaidOrders(paid.data.filter(o => o.order_kind !== 'modular') as UserPaidOrder[]);
         }
       } catch {
-        if (current()) setLoadError("Status akun atau pesanan belum dapat diperiksa. Muat ulang sebelum melanjutkan checkout.");
+        if (current()) setLoadError(t("err_load_status"));
       } finally {
         if (current()) setIsCheckingAuth(false);
       }
@@ -248,13 +248,13 @@ function CheckoutForm() {
           setModulesError(null);
         } else {
           setProgramModules([]);
-          setModulesError("Katalog modul belum dapat dimuat. Silakan coba lagi nanti.");
+          setModulesError(t("err_catalog"));
         }
       })
       .catch(() => {
         if (isCancelled) return;
         setProgramModules([]);
-        setModulesError("Katalog modul belum dapat dimuat. Silakan coba lagi nanti.");
+        setModulesError(t("err_catalog"));
       })
       .finally(() => {
         if (!isCancelled) setLoadedCatalogProgramId(program.id);
@@ -273,7 +273,7 @@ function CheckoutForm() {
       setPaymentAccounts(result.accounts);
       setSelectedAccountId(result.accounts[0]?.id || "");
     }).catch(() => {
-      if (!cancelled) setManualAccountsError("Rekening pembayaran belum dapat diperiksa. Silakan coba lagi nanti.");
+      if (!cancelled) setManualAccountsError(t("err_accounts"));
     }).finally(() => { if (!cancelled) setAccountsLoading(false); });
     return () => { cancelled = true; };
   }, []);
@@ -328,7 +328,9 @@ function CheckoutForm() {
   }, [isLoadingModules, parsedUrlSelection, programModules, program?.id]);
 
   const selectedModulesList = validatedSelection.selectedModules;
-  const selectionError = checkoutQuery.invalidSelection ? "Pilihan checkout tidak valid. Pilih kembali modul atau paket dari halaman program." : !isLoadingModules ? parsedUrlSelection.error || validatedSelection.error || null : null;
+  const rawSelectionError = !isLoadingModules ? parsedUrlSelection.error || validatedSelection.error || null : null;
+  // module-selection errors are Indonesian-only diagnostics; show a localized summary on /en.
+  const selectionError = checkoutQuery.invalidSelection ? t("err_invalid_selection") : rawSelectionError && locale === "en" ? t("err_module_selection") : rawSelectionError;
   const hasExplicitSelection = !isLoadingModules && parsedUrlSelection.validIds.length > 0 && !selectionError;
 
   // Live dynamic safe integer sum for selected modules
@@ -429,7 +431,7 @@ function CheckoutForm() {
       setCoreQuote(null);
       setIsAuthenticated(false);
       setOwnerId('');
-      setLoadError('Sesi berubah. Muat ulang untuk memverifikasi akun dan pesanan.');
+      setLoadError(t("err_session_changed"));
     });
     authIdentity.current = identity;
     const subscription = client.auth.onAuthStateChange(identity.event);
@@ -473,7 +475,7 @@ function CheckoutForm() {
 
   const handleCancelPending = async () => {
     if (!isCurrentIntent() || !existingPendingOrder || submitLock.current || checkoutUncertain || checkoutCompleted) return;
-    if (!window.confirm("Batalkan pesanan? Jika sudah membayar, jangan membayar ulang dan hubungi admin.")) return;
+    if (!window.confirm(t("confirm_cancel"))) return;
     submitLock.current = true;
     setIsCancellingPending(true);
     let cancelled = false;
@@ -500,18 +502,18 @@ function CheckoutForm() {
       }
       setCheckoutUncertain(true);
       if (next?.paymentState === 'received') {
-        setSubmitError('Pembayaran sudah tercatat. Periksa status pesanan yang sama; jangan membayar ulang.');
+        setSubmitError(t("err_already_paid"));
       } else if (result?.success === true && next?.paymentState === 'awaiting_payment' && next.reviewReason === null && result.cancelled === false && result.outcome === 'cancel_pending') {
-        setSubmitError(MIDTRANS_CANCEL_PENDING);
+        setSubmitError(midtransCancelMessage('pending', locale));
       } else if (result?.success === true && next && (result.outcome === 'requires_review' || next.paymentState === 'needs_review' || next.reviewReason)) {
-        setSubmitError(MIDTRANS_CANCEL_REVIEW);
+        setSubmitError(midtransCancelMessage('review', locale));
       } else {
-        setSubmitError(MIDTRANS_CANCEL_UNKNOWN);
+        setSubmitError(midtransCancelMessage('unknown', locale));
       }
     } catch {
       if (activeIntent.current !== null) {
         setCheckoutUncertain(true);
-        setSubmitError("Hasil pembatalan untuk pilihan sebelumnya perlu diperiksa. Periksa pesanan sebelum membuat pembayaran baru.");
+        setSubmitError(t("err_cancel_check"));
       }
     } finally {
       if (activeIntent.current !== null) setIsCancellingPending(false);
@@ -538,15 +540,15 @@ function CheckoutForm() {
     // State alone cannot serialize two clicks captured before React rerenders.
     if (!isCurrentIntent() || submitLock.current || checkoutUncertain || checkoutCompleted) return;
     if (isCheckingAuth || (paymentMethodType === 'manual_transfer' && accountsLoading) || !isAuthenticated || loadError || isLoadingProgram || !isQueryCurrent || !isProgramCurrent || !program) {
-      setSubmitError("Data akun dan program belum dapat diperiksa.");
+      setSubmitError(t("err_data_unchecked"));
       return;
     }
     if (!selectedTier || isUnknownTier || checkoutQuery.invalidSelection || selectionError) {
-      setSubmitError("Paket atau pilihan modul tidak valid. Pilih kembali dari halaman program.");
+      setSubmitError(t("err_invalid_tier"));
       return;
     }
     if (paymentMethodType === 'manual_transfer' && isUpgrade) {
-      setSubmitError('Kredit upgrade memerlukan verifikasi admin. Jangan membuat pembayaran baru.');
+      setSubmitError(t("err_upgrade_admin"));
       return;
     }
     if (paymentMethodType === 'manual_transfer' && (manualAccountsError || !paymentAccounts.some(a => a.id === selectedAccountId && a.is_active === true))) {
@@ -554,29 +556,29 @@ function CheckoutForm() {
       return;
     }
     if (existingPendingOrder && (isModularPackage || existingPendingOrder.payment_proof_url || existingPendingOrder.program_id !== program.id)) {
-      setSubmitError("Selesaikan atau periksa pesanan sebelumnya terlebih dahulu.");
+      setSubmitError(t("err_finish_previous"));
       return;
     }
     if (isModularPackage && (isLoadingModules || modulesError || !hasExplicitSelection || selectedModulesList.length === 0)) {
-      setSubmitError("Pilih minimal satu modul dari katalog yang berhasil dimuat.");
+      setSubmitError(t("err_min_module"));
       return;
     }
     submitLock.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
     let release = true;
-    const uncertain = (message = "Hasil pembuatan pesanan belum dapat dipastikan. Jangan membuat pesanan atau pembayaran baru. Periksa daftar pesanan Anda atau hubungi admin.") => {
+    const uncertain = (message = t("err_uncertain")) => {
       release = false;
       if (activeIntent.current !== null) {
         setCheckoutUncertain(true);
         setSubmitError(message);
       }
     };
-    const changedMessage = "Pilihan checkout berubah saat pesanan diproses. Jangan membuat pembayaran baru. Periksa daftar pesanan atau hubungi admin.";
+    const changedMessage = t("err_changed");
     try {
       if (nativeMethod) {
         if (!activeCoreQuote || existingPendingOrder || !requestKeyRef.current) {
-          setSubmitError('Harga belum terverifikasi atau masih ada pesanan yang perlu diperiksa.'); return;
+          setSubmitError(t("err_price_unverified")); return;
         }
         const result = await createMidtransCoreCheckoutAction({
           programId:program.id,orderKind:isModularPackage ? 'modular' : 'bundle',tierType:actualTierType as 'junior' | 'expert' | 'complete',
@@ -593,7 +595,7 @@ function CheckoutForm() {
         return;
       }
       if (paymentMethodType === 'midtrans') {
-        if (!midtransReady || !midtransQuote || existingPendingOrder) { setSubmitError('Periksa quote dan pesanan sebelumnya; persetujuan harga baru diperlukan.'); return; }
+        if (!midtransReady || !midtransQuote || existingPendingOrder) { setSubmitError(t("err_quote_consent")); return; }
         const result = await createMidtransCheckoutAction({
           programId: program.id, orderKind: midtransQuote.orderKind, tierType: midtransQuote.tierType,
           moduleIds: midtransQuote.moduleIds, expectedQuoteHash: midtransQuote.quoteHash,
@@ -611,7 +613,7 @@ function CheckoutForm() {
       if (isModularPackage) {
         const modResult = await createModularOrder({ programId: program.id, moduleIds: selectedModulesList.map(m => m.id), paymentMethod: "manual_transfer", paymentAccountId: selectedAccountId, requestKey: requestKeyRef.current });
         if (modResult?.success === false && (modResult.outcome === "not_started" || modResult.outcome === "rejected")) {
-          if (isCurrentIntent()) setSubmitError(modResult.code === "DB_MIGRATION_REQUIRED" ? "Pembaruan database diperlukan sebelum pembelian modul tersedia." : "Pesanan belum dapat diproses. Periksa akun, pilihan, atau pesanan sebelumnya.");
+          if (isCurrentIntent()) setSubmitError(modResult.code === "DB_MIGRATION_REQUIRED" ? t("err_db_migration") : t("err_order_not_processed"));
           return;
         }
         if (!isCurrentIntent()) { uncertain(changedMessage); return; }
@@ -626,7 +628,7 @@ function CheckoutForm() {
       }
       const result = await createCheckoutOrder({ programId: program.id, tierType: selectedTier.tier_type, paymentMethod: "manual_transfer", notes: `Selected account: ${selectedAccountId}` });
       if (result?.success === false && "outcome" in result && result.outcome === "not_started") {
-        if (isCurrentIntent()) setSubmitError("Pesanan belum dimulai. Periksa akun, paket, dan rekening pembayaran sebelum mencoba kembali.");
+        if (isCurrentIntent()) setSubmitError(t("err_order_not_started"));
         return;
       }
       if (!isCurrentIntent()) { uncertain(changedMessage); return; }
@@ -655,7 +657,7 @@ function CheckoutForm() {
   }
 
   if (loadError) {
-    return <div className="max-w-xl mx-auto p-8 text-center"><p role="alert">{loadError}</p><Button className="mt-4" onClick={() => window.location.reload()}>Muat Ulang</Button></div>;
+    return <div className="max-w-xl mx-auto p-8 text-center"><p role="alert">{loadError}</p><Button className="mt-4" onClick={() => window.location.reload()}>{t("reload")}</Button></div>;
   }
 
   if (!isAuthenticated) {
@@ -718,14 +720,14 @@ function CheckoutForm() {
   return (
     <div className="max-w-5xl mx-auto px-6 py-12 md:py-20 min-h-screen">
       {checkoutQuery.invalidSelection && <div role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">
-        <p>Pilihan checkout tidak valid. Pilih kembali modul atau paket dari halaman program.</p>
-        <Link href={`/belajar-mandiri/${encodeURIComponent(programIdentifier)}`} className="underline">Pilih Kembali dari Halaman Program</Link>
+        <p>{t("invalid_selection")}</p>
+        <Link href={`/belajar-mandiri/${encodeURIComponent(programIdentifier)}`} className="underline">{t("choose_again")}</Link>
       </div>}
       <Link
         href="/"
         className="inline-flex items-center text-sm font-medium text-slate-500 hover:text-slate-900 mb-8 transition-colors"
       >
-        <ArrowLeft className="w-4 h-4 mr-2" /> Kembali ke Beranda
+        <ArrowLeft className="w-4 h-4 mr-2" /> {t("back_home")}
       </Link>
 
       {/* Existing Pending Order Warning Banner */}
@@ -736,20 +738,20 @@ function CheckoutForm() {
             <div className="flex-1">
               <h3 className="font-bold text-amber-900 text-sm md:text-base">
                 {existingPendingOrder.payment_proof_url
-                  ? "Bukti Pembayaran Sedang Diverifikasi Admin"
-                  : "Anda Memiliki Pesanan yang Belum Selesai"}
+                  ? t("pending_proof_title")
+                  : t("pending_title")}
               </h3>
               <p className="text-xs md:text-sm text-amber-800 mt-1 leading-relaxed">
                 {checkoutUncertain || isCancellingPending ? (
-                  "Periksa status pesanan yang sama sebelum membuat pembayaran baru."
+                  t("pending_check")
                 ) : existingPendingOrder.program_id === program.id ? (
                   existingPendingOrder.payment_proof_url ? (
-                    "Anda telah mengunggah bukti transfer untuk program ini. Admin kami sedang memverifikasinya. Anda dapat memantau statusnya di halaman pembayaran atau Kelas Saya."
+                    t("pending_proof_desc")
                   ) : (
-                    "Anda sudah memiliki pesanan pending untuk program ini. Anda dapat melanjutkan pembayaran tersebut atau membatalkannya jika ingin mengganti pilihan tier/paket."
+                    t("pending_desc")
                   )
                 ) : (
-                  `Anda masih memiliki tagihan yang belum selesai untuk program "${existingPendingOrder.program_name}". Agar pembayaran tidak menumpuk, harap selesaikan atau batalkan pesanan tersebut terlebih dahulu sebelum memesan program lain.`
+                  t("pending_other", { program: existingPendingOrder.program_name ?? "" })
                 )}
               </p>
 
@@ -760,8 +762,8 @@ function CheckoutForm() {
                 >
                   <Clock className="w-4 h-4" />
                   {existingPendingOrder.payment_proof_url || checkoutUncertain || isCancellingPending
-                    ? "Lihat Status Pesanan"
-                    : "Lanjutkan Pembayaran"}
+                    ? t("view_order_status")
+                    : t("continue_payment")}
                 </Link>
 
                 <button
@@ -775,7 +777,7 @@ function CheckoutForm() {
                   ) : (
                     <XCircle className="w-4 h-4" />
                   )}
-                  Batalkan Pesanan Ini
+                  {t("cancel_this_order")}
                 </button>
               </div>
             </div>
@@ -841,7 +843,7 @@ function CheckoutForm() {
                           {tier.tier_type === "junior"
                             ? hasExplicitSelection
                               ? formatPrice(dynamicModulesPrice)
-                              : "Modular (Pilih Modul)"
+                              : t("modular_pick")
                             : formatPrice(tier.price)}
                         </span>
                       </div>
@@ -869,24 +871,24 @@ function CheckoutForm() {
                     <Layers className="w-3.5 h-3.5" />
                   </span>
                   <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                    Daftar Modul yang Dipilih
+                    {t("selected_modules_title")}
                   </h2>
                 </div>
                 <span className="text-[11px] font-semibold text-orange-600 bg-orange-50 px-2.5 py-0.5 rounded-full border border-orange-200">
-                  Paket 1: Self Paced
+                  {t("package1_badge")}
                 </span>
               </div>
 
               {/* Catalog Error Notice */}
               {modulesError && (
                 <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs">
-                  <p className="font-semibold">Pemberitahuan Katalog Modul:</p>
+                  <p className="font-semibold">{t("catalog_notice")}</p>
                   <p className="mt-0.5">{modulesError}</p>
                 </div>
               )}
 
               {isLoadingModules && (
-                <p role="status" className="text-sm text-slate-500">Memuat katalog modul...</p>
+                <p role="status" className="text-sm text-slate-500">{t("loading_catalog")}</p>
               )}
 
               {/* Case A: Completed catalog request without a selection */}
@@ -895,17 +897,17 @@ function CheckoutForm() {
                   <AlertCircle className="w-8 h-8 text-amber-600 mx-auto" />
                   <div>
                     <h3 className="font-bold text-amber-900 text-sm">
-                      Belum Ada Modul yang Dipilih
+                      {t("no_module_title")}
                     </h3>
                     <p className="text-xs text-amber-800 mt-1 max-w-md mx-auto leading-relaxed">
-                      Paket Belajar Mandiri (Self Paced) memerlukan Anda untuk memilih modul materi yang diinginkan terlebih dahulu di halaman Belajar Mandiri.
+                      {t("no_module_desc")}
                     </p>
                   </div>
                   <Link
                     href={`/belajar-mandiri/${encodeURIComponent(programIdentifier)}`}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold transition-colors shadow-sm"
                   >
-                    <span>Pilih Modul di Halaman Belajar Mandiri</span>
+                    <span>{t("pick_modules_page")}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -918,7 +920,7 @@ function CheckoutForm() {
                     <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
                     <div>
                       <h3 className="font-bold text-sm text-rose-900">
-                        Pilihan Modul dari URL Tidak Valid
+                        {t("invalid_url_modules")}
                       </h3>
                       <p className="text-xs text-rose-700 mt-1 leading-relaxed">
                         {selectionError}
@@ -929,7 +931,7 @@ function CheckoutForm() {
                     href={`/belajar-mandiri/${encodeURIComponent(programIdentifier)}`}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors"
                   >
-                    <span>Pilih Ulang Modul di Belajar Mandiri</span>
+                    <span>{t("repick_modules")}</span>
                     <ArrowLeft className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -939,7 +941,7 @@ function CheckoutForm() {
               {hasExplicitSelection && selectedModulesList.length > 0 && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between text-xs text-slate-500 pb-1">
-                    <span>{selectedModulesList.length} modul terpilih untuk pembelian mandiri:</span>
+                    <span>{t("modules_selected", { count: selectedModulesList.length })}</span>
                     <Link
                       href={`/belajar-mandiri/${encodeURIComponent(programIdentifier)}?modules=${encodeURIComponent(
                         parsedUrlSelection.validIds.join(",")
@@ -947,7 +949,7 @@ function CheckoutForm() {
                       className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700 transition-colors"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
-                      Ubah pilihan modul
+                      {t("change_modules")}
                     </Link>
                   </div>
 
@@ -973,9 +975,9 @@ function CheckoutForm() {
                   <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-900 text-xs leading-relaxed flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-semibold">Informasi Transaksi Modul Mandiri:</p>
+                      <p className="font-semibold">{t("modular_info_title")}</p>
                       <p className="text-amber-800 mt-0.5">
-                        Pembayaran otomatis diverifikasi melalui Midtrans. Transfer manual diperiksa admin; pengiriman bukti tidak langsung membuka akses.
+                        {t("modular_info_desc")}
                       </p>
                     </div>
                   </div>
@@ -993,10 +995,10 @@ function CheckoutForm() {
                 </div>
                 <div className="flex-1">
                   <h3 className="font-bold text-slate-900 text-sm">
-                    Akses Penuh: Full Program Bundle ({selectedTier?.label})
+                    {t("full_bundle", { tier: selectedTier?.label ?? "" })}
                   </h3>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                    Seluruh modul + manfaat sesuai paket yang dipilih:
+                    {t("bundle_benefits")}
                   </p>
                   <ul className="mt-2 space-y-1">
                     {selectedTier?.features?.map((feat: string, i: number) => (
@@ -1014,22 +1016,22 @@ function CheckoutForm() {
           {/* Payment Method Selector */}
           <div className="bg-white rounded-[28px] border border-[var(--color-cream-line)] p-5 sm:p-7 shadow-sm">
             <h2 className="font-display text-xl font-black italic uppercase tracking-tight text-[var(--color-ink)]">
-              Pilih Metode Pembayaran
+              {t("choose_method")}
             </h2>
-            <p className="mt-1 mb-5 text-sm text-[var(--color-muted)]">Pilih satu cara bayar. Total akhir tampil di metode yang kamu pilih.</p>
+            <p className="mt-1 mb-5 text-sm text-[var(--color-muted)]">{t("choose_method_sub")}</p>
 
             <fieldset className="mb-5 space-y-5">
-              <legend className="sr-only">Metode pembayaran</legend>
+              <legend className="sr-only">{t("method_legend")}</legend>
               <div>
-                <p className="mb-2 text-sm font-bold text-[var(--color-ink-2)]">Transfer Manual</p>
+                <p className="mb-2 text-sm font-bold text-[var(--color-ink-2)]">{t("manual_transfer")}</p>
                 <label className={methodCardClass(paymentMethodType === "manual_transfer")}>
                   <span className="row-span-2 flex h-11 w-11 shrink-0 items-center justify-center self-start rounded-xl bg-[var(--color-paper)] text-[var(--color-ink)] sm:row-span-1 sm:self-center" aria-hidden="true">
                     <Building className="w-5 h-5" />
                   </span>
                   <span className="col-start-2 row-start-1 min-w-0">
-                    <span className="block text-[15px] font-bold text-[var(--color-ink)]">Transfer Manual</span>
+                    <span className="block text-[15px] font-bold text-[var(--color-ink)]">{t("manual_transfer")}</span>
                     <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">
-                      BCA, Mandiri, BSI, atau E-Wallet admin. Konfirmasi via upload bukti transfer.
+                      {t("manual_desc")}
                     </span>
                   </span>
                   {paymentMethodType === "manual_transfer" && <strong className="col-start-2 row-start-2 font-mono text-sm text-[var(--color-ink)] sm:col-start-3 sm:row-start-1">{formatPrice(finalPrice)}</strong>}
@@ -1046,8 +1048,8 @@ function CheckoutForm() {
 
               {coreMethods.length > 0 && ([
                 // One QRIS code is payable from every e-wallet and m-banking app, so no separate e-wallet choice is offered.
-                ['qris', 'QRIS', 'Bisa dibayar dari GoPay, DANA, OVO, ShopeePay, LinkAja, atau m-banking.', QrCode],
-                ['bni_va', 'Virtual Account', 'Transfer ke nomor VA BNI dari m-banking, internet banking, atau ATM.', Landmark],
+                ['qris', 'QRIS', t("hint_qris"), QrCode],
+                ['bni_va', 'Virtual Account', t("hint_va"), Landmark],
               ] as const).filter(([method]) => coreMethods.includes(method)).map(([method, group, hint, Icon]) => (
                 <div key={method}>
                   <p className="mb-2 text-sm font-bold text-[var(--color-ink-2)]">{group}</p>
@@ -1057,7 +1059,7 @@ function CheckoutForm() {
                     </span>
                     <span className="col-start-2 row-start-1 min-w-0">
                       <span className="block text-[15px] font-bold text-[var(--color-ink)]">{MIDTRANS_CORE_METHOD_LABELS[method]}</span>
-                      <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">{hint} Status diperbarui otomatis.</span>
+                      <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">{hint} {t("status_auto")}</span>
                     </span>
                     {nativeMethod === method && activeCoreQuote && <strong className="col-start-2 row-start-2 font-mono text-sm text-[var(--color-ink)] sm:col-start-3 sm:row-start-1">{formatPrice(activeCoreQuote.amount)}</strong>}
                     <input type="radio" name="paymentMethodType" value={method} checked={nativeMethod === method} onChange={() => setPaymentMethodType(method)} className={methodRadioClass} />
@@ -1071,7 +1073,7 @@ function CheckoutForm() {
                 </span>
                 <span className="col-start-2 row-start-1 min-w-0">
                   <span className="block text-[15px] font-bold text-[var(--color-ink)]">Midtrans Snap</span>
-                  <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">Untuk uji coba, bukan pembayaran dengan uang sungguhan. Jika tersedia, langkah berikutnya membuka halaman Midtrans.</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">{t("snap_desc")}</span>
                 </span>
                 <input
                   type="radio"
@@ -1092,11 +1094,11 @@ function CheckoutForm() {
                 </h3>
                 {manualAccountsError && <p role="alert" className="text-sm text-red-700">{manualAccountsError}</p>}
                 {accountsLoading ? (
-                  <p className="text-slate-500 text-sm">Memuat rekening pembayaran...</p>
+                  <p className="text-slate-500 text-sm">{t("loading_accounts")}</p>
                 ) : paymentAccounts.length === 0 ? (
                   <div role="status" className="text-slate-600 text-sm">
-                    <p>Belum ada rekening pembayaran aktif yang dapat digunakan. Hubungi admin atau coba lagi nanti.</p>
-                    <Button onClick={() => window.location.reload()} className="mt-2">Muat Ulang Rekening</Button>
+                    <p>{t("no_accounts")}</p>
+                    <Button onClick={() => window.location.reload()} className="mt-2">{t("reload_accounts")}</Button>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -1207,7 +1209,7 @@ function CheckoutForm() {
                 <div className="pt-2 border-t border-white/10 space-y-2">
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-orange-300 font-bold uppercase tracking-wider text-[11px]">
-                      Modul Dipilih ({selectedModulesList.length}):
+                      {t("modules_chosen", { count: selectedModulesList.length })}
                     </span>
                     <span className="font-mono text-slate-300 font-bold">
                       {formatPrice(dynamicModulesPrice)}
@@ -1217,13 +1219,13 @@ function CheckoutForm() {
                   {!hasExplicitSelection ? (
                     <div className="p-2.5 rounded-lg bg-amber-500/20 border border-amber-500/30 text-amber-300 text-[11px] space-y-1.5">
                       <p className="font-semibold">
-                        {isLoadingModules ? "Memuat katalog modul..." : modulesError ? "Katalog modul gagal dimuat." : "Belum ada modul yang dipilih."}
+                        {isLoadingModules ? t("loading_catalog") : modulesError ? t("catalog_failed") : t("no_module_yet")}
                       </p>
                       <Link
                         href={`/belajar-mandiri/${encodeURIComponent(programIdentifier)}`}
                         className="inline-flex items-center gap-1 text-orange-300 hover:text-white underline font-bold"
                       >
-                        Pilih modul di Belajar Mandiri
+                        {t("pick_module_selfpaced")}
                       </Link>
                     </div>
                   ) : (
@@ -1246,7 +1248,7 @@ function CheckoutForm() {
                           )}`}
                           className="text-[11px] text-orange-300 hover:text-white underline inline-flex items-center gap-1"
                         >
-                          <Edit3 className="w-3 h-3" /> Ubah pilihan modul
+                          <Edit3 className="w-3 h-3" /> {t("change_modules")}
                         </Link>
                       </div>
                     </div>
@@ -1257,7 +1259,7 @@ function CheckoutForm() {
               {/* Full bundle note for Package 2 & 3 */}
               {!isModularPackage && (
                 <div className="text-[11px] text-slate-400 bg-white/5 p-2.5 rounded-lg border border-white/10 leading-relaxed">
-                  Seluruh modul + manfaat sesuai paket yang dipilih ({selectedTier?.label}).
+                  {t("bundle_note", { tier: selectedTier?.label ?? "" })}
                 </div>
               )}
 
@@ -1272,14 +1274,13 @@ function CheckoutForm() {
 
               {activeCoreQuote && activeCoreQuote.creditAmount > 0 && (
                 <div className="flex justify-between gap-3 text-emerald-300">
-                  <span>Kredit paket</span><span>-{formatPrice(activeCoreQuote.creditAmount)}</span>
+                  <span>{t("package_credit")}</span><span>-{formatPrice(activeCoreQuote.creditAmount)}</span>
                 </div>
               )}
               {isUpgrade && upgradeDiscount > 0 && (
                 <div className="flex justify-between items-center text-emerald-300 bg-emerald-950/40 p-2.5 rounded-lg border border-emerald-500/30">
                   <span className="text-xs font-semibold">
-                    Potongan Upgrade (
-                    {highestPaid.tier_type === "junior" ? "Self Paced" : "Mentoring"})
+                    {t("upgrade_discount", { tier: highestPaid.tier_type === "junior" ? "Self Paced" : "Mentoring" })}
                   </span>
                   <span className="font-bold text-sm font-mono">
                     -{formatPrice(upgradeDiscount)}
@@ -1298,7 +1299,7 @@ function CheckoutForm() {
             {submitError && (
               <div className="bg-red-500/20 border border-red-500/30 rounded-lg px-4 py-3 mb-4">
                 <p role="alert" className="text-red-300 text-xs sm:text-sm leading-relaxed">{submitError}</p>
-                {checkoutUncertain && <Link href="/pembeli/kelas-saya" className="text-white underline mt-2 inline-block">Periksa Daftar Pesanan</Link>}
+                {checkoutUncertain && <Link href="/pembeli/kelas-saya" className="text-white underline mt-2 inline-block">{t("check_orders")}</Link>}
               </div>
             )}
 
@@ -1318,54 +1319,54 @@ function CheckoutForm() {
               {isSubmitting ? (
                 t("processing")
               ) : existingPendingOrder?.payment_proof_url ? (
-                "Menunggu Verifikasi Admin"
+                t("btn_waiting_admin")
               ) : existingPendingOrder && existingPendingOrder.program_id !== program.id ? (
-                "Selesaikan Pesanan Sebelumnya Dahulu"
+                t("btn_finish_previous")
               ) : existingPendingOrder && existingPendingOrder.program_id === program.id ? (
-                "Perbarui & Lanjutkan Pembayaran"
+                t("btn_update_continue")
               ) : nativeMethod ? (
-                activeCoreQuote ? `Lanjut dengan ${MIDTRANS_CORE_METHOD_LABELS[nativeMethod]} (${formatPrice(activeCoreQuote.amount)})` : 'Harga pembayaran belum terverifikasi'
+                activeCoreQuote ? t("btn_continue_with", { method: MIDTRANS_CORE_METHOD_LABELS[nativeMethod], price: formatPrice(activeCoreQuote.amount) }) : t("btn_price_unverified")
               ) : paymentMethodType === 'midtrans' ? (
                 !midtransReady && (coreMethods.length > 0 || !midtransQuote || quotedSelection !== quoteSelection || !midtransQuote.eligible)
-                  ? "Pembayaran otomatis belum siap"
+                  ? t("btn_auto_not_ready")
                   : isModularPackage
-                  ? `Beli ${selectedModulesList.length} Modul via Midtrans (${formatPrice(finalPrice)})`
+                  ? t("btn_buy_modules_midtrans", { count: selectedModulesList.length, price: formatPrice(finalPrice) })
                   : isUpgrade
-                  ? `Bayar Selisih Upgrade via Midtrans (${formatPrice(finalPrice)})`
-                  : `Bayar via Midtrans (${formatPrice(finalPrice)})`
+                  ? t("btn_pay_upgrade_midtrans", { price: formatPrice(finalPrice) })
+                  : t("btn_pay_midtrans", { price: formatPrice(finalPrice) })
               ) : isModularPackage ? (
                 !hasExplicitSelection
-                  ? "Pilih Modul Terlebih Dahulu"
+                  ? t("btn_pick_modules")
                   : !selectedAccountId
-                  ? "Pilih Rekening Tujuan"
-                  : `Beli ${selectedModulesList.length} Modul (${formatPrice(finalPrice)})`
+                  ? t("btn_pick_account")
+                  : t("btn_buy_modules", { count: selectedModulesList.length, price: formatPrice(finalPrice) })
               ) : isUpgrade ? (
-                'Upgrade memerlukan verifikasi admin'
+                t("btn_upgrade_admin")
               ) : (
                 t("checkout_btn")
               )}
             </Button>
 
-            {paymentMethodType === 'manual_transfer' && isUpgrade && <p role="alert">Kredit upgrade memerlukan verifikasi admin. Harga selisih belum tersedia; jangan membuat pembayaran baru.</p>}
+            {paymentMethodType === 'manual_transfer' && isUpgrade && <p role="alert">{t("upgrade_manual_alert")}</p>}
             {nativeMethod && <p role="status" className="mt-3 text-sm text-slate-300">{activeCoreQuote
-              ? 'Uji coba Sandbox. Instruksi pembayaran akan tampil di E17Course.'
-              : 'Pembayaran otomatis belum bisa dilanjutkan. Periksa pesanan sebelum mencoba lagi.'}</p>}
+              ? t("sandbox_note")
+              : t("auto_cannot_continue")}</p>}
             {paymentMethodType === 'midtrans' && coreMethods.length === 0 && <div className="mt-3 space-y-2">
               {midtransQuote && quotedSelection === quoteSelection ? <>
-                <p>Harga katalog: {formatPrice(midtransQuote.pricing.catalogAmount)}</p>
-                <p>Kredit paket tervalidasi: {formatPrice(midtransQuote.pricing.creditAmount)}</p>
-                <p>Total: {formatPrice(midtransQuote.amount)} · {midtransQuote.pricing.ruleVersion}</p>
-                {midtransQuote.eligible ? <label><input type="checkbox" checked={quoteConsent === midtransQuote.quoteHash} onChange={event => setQuoteConsent(event.target.checked ? midtransQuote.quoteHash : '')} /> Saya menyetujui rincian harga ini.</label> : <p>Kredit upgrade memerlukan verifikasi admin. Jangan membayar ulang.</p>}
-              </> : <p role="status">Harga belum terverifikasi. <Link href="/pembeli/kelas-saya" className="underline">Periksa pesananmu</Link> sebelum mencoba lagi.</p>}
+                <p>{t("catalog_price")}: {formatPrice(midtransQuote.pricing.catalogAmount)}</p>
+                <p>{t("validated_credit")}: {formatPrice(midtransQuote.pricing.creditAmount)}</p>
+                <p>{t("total_label")}: {formatPrice(midtransQuote.amount)} · {midtransQuote.pricing.ruleVersion}</p>
+                {midtransQuote.eligible ? <label><input type="checkbox" checked={quoteConsent === midtransQuote.quoteHash} onChange={event => setQuoteConsent(event.target.checked ? midtransQuote.quoteHash : '')} /> {t("agree_price")}</label> : <p>{t("upgrade_no_repay")}</p>}
+              </> : <p role="status">{t("price_unverified_pre")} <Link href="/pembeli/kelas-saya" className="underline">{t("check_your_orders")}</Link> {t("price_unverified_post")}</p>}
             </div>}
             {isModularPackage && paymentMethodType === 'manual_transfer' && (
               <div className="mt-3 p-3 rounded-lg bg-teal-500/10 border border-teal-500/20 text-teal-300 text-[11px] text-center leading-relaxed">
-                Pembayaran modul mandiri memerlukan verifikasi admin. Pembelian tersedia setelah layanan pesanan dan penerbitan akses modul diaktifkan; akses tidak diberikan hanya dari pengiriman bukti transfer.
+                {t("modular_admin_note")}
               </div>
             )}
 
             <p className="text-xs text-slate-400 text-center mt-4 flex items-center justify-center">
-              <ShieldCheck className="w-4 h-4 mr-1.5 text-emerald-400" /> Data Anda aman dan terenkripsi
+              <ShieldCheck className="w-4 h-4 mr-1.5 text-emerald-400" /> {t("data_secure")}
             </p>
           </div>
         </div>
@@ -1375,12 +1376,13 @@ function CheckoutForm() {
 }
 
 export default function CheckoutPage() {
+  const t = useTranslations("Checkout");
   return (
     <div className="bg-[var(--color-bg)] min-h-screen">
       <Suspense
         fallback={
           <div className="flex items-center justify-center min-h-screen text-slate-500">
-            Memuat...
+            {t("loading_short")}
           </div>
         }
       >

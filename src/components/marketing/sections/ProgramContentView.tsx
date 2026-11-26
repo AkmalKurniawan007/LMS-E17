@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import { motion } from "framer-motion";
 import { Link } from "@/i18n/routing";
 import { Check, Sparkles, Clock, BookOpen, ChevronRight } from "lucide-react";
@@ -76,7 +77,7 @@ export default function ProgramContentView({
               {program.short_name || program.name}
             </motion.h1>
             
-            <motion.p variants={fadeInUp} className="text-[17px] lg:text-[20px] text-[var(--color-muted)] leading-relaxed font-medium max-w-xl mb-10 text-balance">
+            <motion.p variants={fadeInUp} className="text-[17px] lg:text-[20px] text-[var(--color-muted-light)] leading-relaxed font-medium max-w-xl mb-10 text-balance">
               {program.description}
             </motion.p>
             
@@ -107,13 +108,13 @@ export default function ProgramContentView({
                     className="w-full sm:w-auto inline-flex items-center justify-center bg-[var(--color-signal)] hover:bg-[var(--color-signal-hover)] text-[var(--color-ink)] font-black text-[15px] py-4 px-8 rounded-full transition-all hover:-translate-y-0.5 shadow-lg shadow-[var(--color-signal)]/20"
                   >
                     <BookOpen className="w-4 h-4 mr-2" />
-                    Lanjutkan Belajar (Akses Aktif)
+                    {t("continue_learning")}
                   </Link>
                   <Link 
                     href="/pembeli/kelas-saya"
                     className="w-full sm:w-auto inline-flex items-center justify-center bg-white/5 hover:bg-white/10 text-white font-bold text-[15px] py-4 px-8 rounded-full transition-all border border-white/10 backdrop-blur-sm"
                   >
-                    Area Kelas Saya
+                    {t("my_class_area")}
                   </Link>
                 </>
               ) : (
@@ -143,10 +144,12 @@ export default function ProgramContentView({
             className="relative w-full h-[400px] lg:h-[500px] rounded-[32px] overflow-hidden border border-white/10 shadow-2xl group"
           >
             <div className="absolute inset-0 bg-slate-800 animate-pulse"></div>
-            <img 
-              src={`https://images.unsplash.com/photo-1517694712202-14dd9538aa97?q=80&w=2070&auto=format&fit=crop`} 
+            <Image
+              src="https://images.unsplash.com/photo-1517694712202-14dd9538aa97?q=80&w=2070&auto=format&fit=crop"
               alt={program.name}
-              className="absolute inset-0 w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110 opacity-80 mix-blend-overlay"
+              fill
+              sizes="(min-width: 1024px) 50vw, 100vw"
+              className="object-cover transition-transform duration-1000 group-hover:scale-110 opacity-80 mix-blend-overlay"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[var(--color-ink)] via-[var(--color-ink)]/40 to-transparent"></div>
             
@@ -162,8 +165,8 @@ export default function ProgramContentView({
                   <Check className="w-6 h-6 text-[var(--color-signal)]" strokeWidth={3} />
                 </div>
                 <div>
-                  <h4 className="text-white font-extrabold text-[15px] mb-0.5">Akses Materi Selamanya</h4>
-                  <p className="text-white/60 text-[13px] font-medium">Belajar kapanpun tanpa batasan waktu.</p>
+                  <h4 className="text-white font-extrabold text-[15px] mb-0.5">{t("lifetime_access")}</h4>
+                  <p className="text-white/60 text-[13px] font-medium">{t("learn_anytime")}</p>
                 </div>
               </div>
             </motion.div>
@@ -185,14 +188,14 @@ export default function ProgramContentView({
             <div className="lg:col-span-5">
               <motion.h2 variants={fadeInUp} className="font-display italic uppercase text-[36px] lg:text-[48px] font-black text-[var(--color-ink)] tracking-tight leading-[1] sticky top-32">
                 {t.rich("about_program", {
-                  signal: (chunks) => <span className="text-[var(--color-signal)]">{chunks}</span>,
+                  signal: (chunks) => <span className="text-[var(--color-signal-deep)]">{chunks}</span>,
                   br: () => <br/>
                 })}
               </motion.h2>
             </div>
             <div className="lg:col-span-7 space-y-6 lg:pt-2">
               {descriptionParagraphs.map((para: string, idx: number) => (
-                <motion.p variants={fadeInUp} key={idx} className="text-[var(--color-muted-light)] text-[16px] lg:text-[18px] leading-relaxed font-medium">
+                <motion.p variants={fadeInUp} key={idx} className="text-[var(--color-muted)] text-[16px] lg:text-[18px] leading-relaxed font-medium">
                   {para}
                 </motion.p>
               ))}
@@ -212,10 +215,10 @@ export default function ProgramContentView({
           <motion.div variants={fadeInUp} className="text-center mb-16 lg:mb-20">
             <h2 className="font-display italic uppercase text-[36px] lg:text-[48px] font-black text-[var(--color-ink)] tracking-tight leading-[1] mb-6">
               {t.rich("curriculum_title", {
-                signal: (chunks) => <span className="text-[var(--color-signal)]">{chunks}</span>
+                signal: (chunks) => <span className="text-[var(--color-signal-deep)]">{chunks}</span>
               })}
             </h2>
-            <p className="text-[17px] text-[var(--color-muted-light)] font-medium">{t("curriculum_subtitle")}</p>
+            <p className="text-[17px] text-[var(--color-muted)] font-medium">{t("curriculum_subtitle")}</p>
           </motion.div>
           
           <motion.div variants={fadeInUp}>
@@ -239,10 +242,10 @@ export default function ProgramContentView({
           <motion.div variants={fadeInUp} className="text-center mb-16 lg:mb-20">
             <h2 className="font-display italic uppercase text-[36px] lg:text-[48px] font-black text-[var(--color-ink)] tracking-tight leading-[1] mb-6">
               {t.rich("pricing_title", {
-                signal: (chunks) => <span className="text-[var(--color-signal)]">{chunks}</span>
+                signal: (chunks) => <span className="text-[var(--color-signal-deep)]">{chunks}</span>
               })}
             </h2>
-            <p className="text-[17px] text-[var(--color-muted-light)] font-medium">{t("pricing_subtitle")}</p>
+            <p className="text-[17px] text-[var(--color-muted)] font-medium">{t("pricing_subtitle")}</p>
           </motion.div>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 items-stretch max-w-6xl mx-auto">
@@ -282,7 +285,7 @@ export default function ProgramContentView({
                     </h3>
 
                     <div className="mb-8 text-center flex flex-col items-center">
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-widest mb-2 text-[var(--color-bronze)]">{t("investment")}</span>
+                      <span className={`font-mono text-[10px] font-bold uppercase tracking-widest mb-2 ${isComplete ? "text-[var(--color-bronze)]" : "text-[var(--color-signal-deep)]"}`}>{t("investment")}</span>
                       
                       {hasDiscount && (
                         <div className="flex items-center justify-center gap-2 mb-2 flex-wrap">
@@ -310,7 +313,7 @@ export default function ProgramContentView({
                           <div className={`mt-0.5 p-1 rounded-full shrink-0 ${isComplete ? "bg-[var(--color-signal)]" : "bg-[var(--color-paper)]"}`}>
                             <Check className={`w-3.5 h-3.5 ${isComplete ? "text-[var(--color-ink)]" : "text-[var(--color-ink)]"}`} strokeWidth={3} />
                           </div>
-                          <span className={`text-[15px] font-medium leading-relaxed ${isComplete ? "text-white/90" : "text-[var(--color-muted-light)]"}`}>{f}</span>
+                          <span className={`text-[15px] font-medium leading-relaxed ${isComplete ? "text-white/90" : "text-[var(--color-muted)]"}`}>{f}</span>
                         </li>
                       ))}
                     </ul>
@@ -324,7 +327,7 @@ export default function ProgramContentView({
                             : "bg-[var(--color-ink)] text-white hover:bg-[var(--color-ink-2)] hover:scale-[1.02]"
                         }`}
                       >
-                        {isJunior ? "Pilih Modul Belajar" : (isComplete ? t("take_package") : t("choose_package"))}
+                        {isJunior ? t("choose_modules") : (isComplete ? t("take_package") : t("choose_package"))}
                         <ChevronRight className="w-4 h-4 ml-2 transition-transform group-hover:translate-x-1" strokeWidth={3} />
                       </Link>
                     </div>

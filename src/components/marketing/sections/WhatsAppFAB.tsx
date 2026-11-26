@@ -3,15 +3,18 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MessageCircle, X, ArrowRight } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/i18n/routing";
 import { whatsappNumber } from "../data/marketing-data";
+import { useTranslations } from "next-intl";
 
-export default function WhatsAppFAB({ dbContent = {} }: { dbContent?: any }) {
+export default function WhatsAppFAB({ dbContent = {}, programName }: { dbContent?: any; programName?: string }) {
+  const t = useTranslations("Common");
   const [isVisible, setIsVisible] = useState(false);
   const [showTooltip, setShowTooltip] = useState(false);
 
   const waNumber = dbContent?.number || whatsappNumber;
-  const greeting = dbContent?.greeting || "Halo Tim E17, saya masih pemula dan ingin konsultasi paket mana yang paling cocok untuk tujuan belajar saya. Bisa dibantu?";
+  // Di halaman program, pesan langsung menyebut program yang sedang dilihat.
+  const greeting = programName ? t("wa_program", { program: programName }) : dbContent?.greeting || t("wa_greeting");
   const dynamicWaUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(greeting)}`;
 
   useEffect(() => {
@@ -52,15 +55,15 @@ export default function WhatsAppFAB({ dbContent = {} }: { dbContent?: any }) {
                   <button
                     onClick={() => setShowTooltip(false)}
                     className="absolute -top-2 -right-2 w-6 h-6 bg-[var(--color-paper)] hover:bg-[var(--color-cream-line)] rounded-full flex items-center justify-center text-[var(--color-muted)] transition-colors"
-                    aria-label="Tutup tooltip"
+                    aria-label={t("wa_close_tooltip")}
                   >
                     <X className="w-3 h-3" strokeWidth={3} />
                   </button>
                   <p className="text-sm font-bold text-[var(--color-ink)] mb-1">
-                    Butuh bantuan memilih paket?
+                    {t("wa_need_help")}
                   </p>
                   <p className="text-xs text-[var(--color-muted)] leading-relaxed">
-                    Chat admin lewat WhatsApp.
+                    {t("wa_chat_admin")}
                   </p>
                 </motion.div>
               )}
@@ -71,7 +74,7 @@ export default function WhatsAppFAB({ dbContent = {} }: { dbContent?: any }) {
               href={dynamicWaUrl}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Chat via WhatsApp"
+              aria-label={t("wa_aria")}
               className="group"
             >
               <div className="w-14 h-14 bg-[#25D366] hover:bg-[#128C7E] rounded-full flex items-center justify-center shadow-[0_8px_24px_rgba(37,211,102,0.3)] transition-all duration-300 group-hover:-translate-y-1">
@@ -92,13 +95,13 @@ export default function WhatsAppFAB({ dbContent = {} }: { dbContent?: any }) {
               href="/#pricing"
               className="flex-1 bg-[var(--color-signal)] text-[var(--color-ink)] rounded-full h-12 flex items-center justify-center font-bold text-[15px] focus:outline-none focus:ring-2 focus:ring-[var(--color-signal)] focus:ring-offset-2"
             >
-              Daftar Sekarang
+              {t("register_now")}
             </Link>
             <a
               href={dynamicWaUrl}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Chat via WhatsApp"
+              aria-label={t("wa_aria")}
               className="w-12 h-12 shrink-0 bg-[#25D366] rounded-full flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-[#25D366] focus:ring-offset-2"
             >
               <MessageCircle className="w-5 h-5 text-white" strokeWidth={2.5} />

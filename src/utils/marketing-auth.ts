@@ -52,11 +52,39 @@ export async function getMarketingSession(): Promise<MarketingSession> {
     isLoggedIn = true
     userId = user.id
 
-    const { data: userData, error: userError } = await supabase
-      .from('users')
-      .select('role')
-      .eq('id', user.id)
-      .single()
+    // Lima bacaan berikut tidak saling bergantung, jadi dijalankan paralel
+    // (sebelumnya berurutan: 5 kali bolak-balik ke database per halaman).
+    const [
+      { data: userData, error: userError },
+      { data: enrollments, error: enError },
+      { data: videoAccessList, error: vaError },
+      { data: confirmedOrders, error: coError },
+      { data: mpList, error: mpError },
+    ] = await Promise.all([
+      supabase
+        .from('users')
+        .select('role')
+        .eq('id', user.id)
+        .single(),
+      supabase
+        .from("enrollments")
+        .select("id, tier, batch_id, batches(id, program_id, programs(id, name))")
+        .eq("user_id", user.id)
+        .eq("status", "aktif"),
+      supabase
+        .from("video_access")
+        .select("program_id, tier, expires_at")
+        .eq("user_id", user.id)
+        .eq("is_active", true),
+      supabase
+        .from("checkout_orders")
+        .select("program_id, tier_type")
+        .eq("user_id", user.id)
+        .in("status", ["confirmed", "paid"]),
+      supabase
+        .from("marketing_programs")
+        .select("id, slug, lms_program_id"),
+    ])
 
     if (!userError && userData) {
       role = userData.role
@@ -67,13 +95,7 @@ export async function getMarketingSession(): Promise<MarketingSession> {
       hasLmsAccess = true
     }
 
-    // 1. Ambil enrollments aktif di LMS milik pengguna
-    const { data: enrollments, error: enError } = await supabase
-      .from("enrollments")
-      .select("id, tier, batch_id, batches(id, program_id, programs(id, name))")
-      .eq("user_id", user.id)
-      .eq("status", "aktif")
-
+    // 1. Enrollments aktif di LMS milik pengguna
     if (!enError && enrollments && enrollments.length > 0) {
       enrollments.forEach((en: any) => {
         // HANYA enrollment dengan tier kanonikal valid ('expert', 'complete', 'bootcamp')
@@ -97,13 +119,7 @@ export async function getMarketingSession(): Promise<MarketingSession> {
       })
     }
 
-    // 2. Ambil SEMUA video_access aktif dan belum kedaluwarsa
-    const { data: videoAccessList, error: vaError } = await supabase
-      .from("video_access")
-      .select("program_id, tier, expires_at")
-      .eq("user_id", user.id)
-      .eq("is_active", true)
-
+    // 2. SEMUA video_access aktif dan belum kedaluwarsa
     if (!vaError && videoAccessList && videoAccessList.length > 0) {
       videoAccessList.forEach((va) => {
         const isNotExpired = !va.expires_at || (new Date(va.expires_at).toString() !== 'Invalid Date' && new Date(va.expires_at) > new Date())
@@ -119,13 +135,7 @@ export async function getMarketingSession(): Promise<MarketingSession> {
       })
     }
 
-    // 3. Ambil pesanan yang berstatus confirmed atau paid
-    const { data: confirmedOrders, error: coError } = await supabase
-      .from("checkout_orders")
-      .select("program_id, tier_type")
-      .eq("user_id", user.id)
-      .in("status", ["confirmed", "paid"])
-
+    // 3. Pesanan yang berstatus confirmed atau paid
     if (!coError && confirmedOrders && confirmedOrders.length > 0) {
       confirmedOrders.forEach((co) => {
         if (co.program_id) {
@@ -140,10 +150,6 @@ export async function getMarketingSession(): Promise<MarketingSession> {
     }
 
     // 4. Sinkronkan dengan pemetaan marketing_programs (slug <-> id <-> lms_program_id)
-    const { data: mpList, error: mpError } = await supabase
-      .from("marketing_programs")
-      .select("id, slug, lms_program_id")
-
     if (!mpError && mpList && mpList.length > 0) {
       mpList.forEach((mp) => {
         const match = purchasedProgramIdsSet.has(mp.id) ||

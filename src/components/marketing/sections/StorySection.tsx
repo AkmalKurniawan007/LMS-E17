@@ -1,11 +1,9 @@
-"use client";
-
 import React from "react";
-import { motion, useReducedMotion } from "framer-motion";
 import { useTranslations } from "next-intl";
+import Reveal from "../Reveal";
 
+// Server component; hanya animasi scroll (Reveal) yang berjalan di browser.
 export default function StorySection({ dbContent = {} }: { dbContent?: any }) {
-  const reduce = useReducedMotion();
   const t = useTranslations("Story");
 
   const headline = t("headline");
@@ -15,13 +13,6 @@ export default function StorySection({ dbContent = {} }: { dbContent?: any }) {
     t("p2"),
     t("p3")
   ];
-
-  const fadeUp = (delay = 0) => ({
-    initial: reduce ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 },
-    whileInView: { opacity: 1, y: 0 },
-    viewport: { once: true, margin: "-80px" },
-    transition: { duration: reduce ? 0 : 0.6, ease: "easeOut" as const, delay: reduce ? 0 : delay },
-  });
 
   return (
     <section id="story" className="relative w-full bg-[var(--color-paper)] py-24 lg:py-32 overflow-hidden">
@@ -38,27 +29,30 @@ export default function StorySection({ dbContent = {} }: { dbContent?: any }) {
           {/* Left: sticky editorial header */}
           <div className="lg:col-span-5">
             <div className="lg:sticky lg:top-32">
-              <motion.h2
-                {...fadeUp(0.05)}
+              <Reveal
+                as="h2"
+                delay={0.05}
                 className="font-display italic uppercase font-extrabold text-[36px] md:text-[48px] lg:text-[56px] leading-[1] tracking-tight text-[var(--color-ink)] mb-6 text-balance"
-                dangerouslySetInnerHTML={{ __html: headline }}
-              />
-              <motion.p {...fadeUp(0.1)} className="text-[17px] lg:text-[19px] text-[var(--color-muted-light)] leading-relaxed max-w-md">
+              >
+                {headline}
+              </Reveal>
+              <Reveal as="p" delay={0.1} className="text-[17px] lg:text-[19px] text-[var(--color-muted)] leading-relaxed max-w-md">
                 {subheadline}
-              </motion.p>
+              </Reveal>
             </div>
           </div>
 
           {/* Right: story paragraphs */}
           <div className="lg:col-span-7 flex flex-col justify-center space-y-8">
             {paragraphs.map((p, i) => (
-              <motion.p
+              <Reveal
                 key={i}
-                {...fadeUp(0.1 + i * 0.08)}
+                as="p"
+                delay={0.1 + i * 0.08}
                 className="text-[17px] md:text-[20px] text-[var(--color-ink)] leading-relaxed bg-[var(--color-bg)] border border-[var(--color-cream-line)] rounded-2xl p-6 md:p-8 shadow-sm"
               >
                 {p}
-              </motion.p>
+              </Reveal>
             ))}
           </div>
         </div>

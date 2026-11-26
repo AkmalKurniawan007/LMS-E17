@@ -18,7 +18,9 @@ export interface MidtransReconcileResult { outcome: 'unpaid' | 'paid_candidate' 
   /** Server-only work from durable evidence; never serialized or started inside the ACK window. */
   deferredClosure?: (signal: AbortSignal) => Promise<MidtransClosureAttempt>;
   /** Internal only, present solely on opted-in unpaid results: normalized, validated inquiry status. Never in DTOs. */
-  observedStatus?: string }
+  observedStatus?: string;
+  /** Present only when this call recorded the payment for the first time (not a replay). Server-only, used for e-mail. */
+  newlyRecordedOrderId?: string }
 /** Only normalized, independently authenticated inquiry can reach canonical settlement. */
 export async function reconcileMidtransInvoice(
   service: any,
@@ -59,5 +61,7 @@ export async function reconcileMidtransInvoice(
   }
   const settled = parseMidtransSettlement(await call('settle_midtrans_invoice_v2', {p_invoice_id:b.invoice_id,p_observation_id:ack.observation_id}), b);
   if (settled.transaction_id !== observation.transaction_id || settled.payment_recorded !== true) throw new Error('Midtrans settlement acknowledgement mismatch');
-  return { outcome: settled.material_state === 'needs_review' ? 'needs_review' : 'recorded', paymentRecorded: true };
+  const orderId = (b as { order_id?: unknown }).order_id;
+  return { outcome: settled.material_state === 'needs_review' ? 'needs_review' : 'recorded', paymentRecorded: true,
+    ...(settled.replayed === false && typeof orderId === 'string' ? { newlyRecordedOrderId: orderId } : {}) };
 }

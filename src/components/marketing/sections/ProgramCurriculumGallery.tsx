@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useTranslations } from "next-intl";
 import { PlayCircle, Clock, MonitorPlay, Sparkles, Lock, Check } from "lucide-react";
 
 export default function ProgramCurriculumGallery({ 
@@ -12,12 +13,13 @@ export default function ProgramCurriculumGallery({
   isLoggedIn?: boolean,
   hasPurchased?: boolean
 }) {
+  const t = useTranslations("Curriculum");
   const [activeIndex, setActiveIndex] = useState(0);
 
   if (!curriculum || curriculum.length === 0) {
     return (
       <div className="max-w-3xl mx-auto bg-[var(--color-bg)] rounded-[24px] p-12 border border-[var(--color-cream-line)] shadow-sm text-center">
-        <p className="text-[var(--color-muted-light)] text-[16px] font-medium">Materi sedang disiapkan.</p>
+        <p className="text-[var(--color-muted)] text-[16px] font-medium">{t("preparing")}</p>
       </div>
     );
   }
@@ -68,7 +70,7 @@ export default function ProgramCurriculumGallery({
               <div className="absolute top-0 left-0 right-0 p-6 lg:p-8 bg-gradient-to-b from-black/80 to-transparent pointer-events-none z-10">
                 <div className="flex items-center gap-2 mb-3">
                   <span className="bg-[var(--color-signal)] text-[var(--color-ink)] text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest shadow-sm">
-                    Preview
+                    {t("preview")}
                   </span>
                 </div>
               </div>
@@ -77,7 +79,7 @@ export default function ProgramCurriculumGallery({
                 <div className="flex items-center gap-2 mb-3">
                   <span className="bg-emerald-500 text-white text-[11px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest shadow-sm flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                    Cuplikan Materi (Akses Penuh di Kelas Saya)
+                    {t("preview_full")}
                   </span>
                 </div>
               </div>
@@ -90,25 +92,25 @@ export default function ProgramCurriculumGallery({
                 <div className="w-20 h-20 bg-[var(--color-paper)]/10 rounded-full flex items-center justify-center mx-auto mb-6">
                   <Lock className="w-10 h-10 text-[var(--color-locked)]" />
                 </div>
-                <h3 className="text-white text-[24px] font-black mb-3">Materi Terkunci</h3>
+                <h3 className="text-white text-[24px] font-black mb-3">{t("locked")}</h3>
                 <p className="text-white/60 text-[15px] max-w-md mx-auto font-medium">
-                  Masuk untuk lihat cuplikan.
+                  {t("login_preview")}
                 </p>
               </>
             ) : hasPurchased ? (
               <>
                 <PlayCircle className="w-20 h-20 text-[var(--color-signal)]/40 mx-auto mb-6" strokeWidth={1} />
-                <h3 className="text-white text-[24px] font-black mb-3">Materi Penuh di Kelas Anda</h3>
+                <h3 className="text-white text-[24px] font-black mb-3">{t("full_in_class")}</h3>
                 <p className="text-white/60 text-[15px] max-w-md mx-auto font-medium">
-                  Video rekaman lengkap dapat ditonton langsung di portal pembelajaran Kelas Saya.
+                  {t("full_in_class_desc")}
                 </p>
               </>
             ) : (
               <>
                 <PlayCircle className="w-20 h-20 text-white/10 mx-auto mb-6" strokeWidth={1} />
-                <h3 className="text-white text-[24px] font-black mb-3">Materi Terkunci</h3>
+                <h3 className="text-white text-[24px] font-black mb-3">{t("locked")}</h3>
                 <p className="text-white/60 text-[15px] max-w-md mx-auto font-medium">
-                  Video materi penuh tersedia setelah Anda memilih paket dan mendaftar.
+                  {t("locked_desc")}
                 </p>
               </>
             )}
@@ -123,9 +125,9 @@ export default function ProgramCurriculumGallery({
             <div className="w-8 h-8 rounded-full bg-[var(--color-paper)] border border-[var(--color-cream-line)] flex items-center justify-center mr-3 shrink-0">
               <MonitorPlay className="w-4 h-4 text-[var(--color-ink)]" strokeWidth={2.5} />
             </div>
-            Daftar Materi
+            {t("material_list")}
           </h3>
-          <p className="text-[13px] font-bold text-[var(--color-muted)] mt-2 uppercase tracking-widest pl-11">{curriculum.length} Video Pelajaran</p>
+          <p className="text-[13px] font-bold text-[var(--color-muted)] mt-2 uppercase tracking-widest pl-11">{t("video_count", { count: curriculum.length })}</p>
         </div>
         
         <div className="flex-1 overflow-y-auto p-5 space-y-3 custom-scrollbar">
@@ -161,7 +163,7 @@ export default function ProgramCurriculumGallery({
                       {mat.title}
                     </h4>
                     {mat.duration && (
-                      <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--color-bronze)] uppercase tracking-wider">
+                      <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--color-signal-deep)] uppercase tracking-wider">
                         <Clock className="w-3.5 h-3.5" strokeWidth={2.5} />
                         <span>{mat.duration}</span>
                       </div>

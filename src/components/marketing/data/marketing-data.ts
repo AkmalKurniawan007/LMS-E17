@@ -2,6 +2,7 @@ import {
   ShieldCheck, Award, Users, BookOpen, Monitor, Briefcase,
   GraduationCap, Zap, Globe, FileCheck, Clock, Headphones, Code, PenTool, Database, TrendingUp
 } from "lucide-react";
+import type { Tier } from "@/lib/access-tier";
 
 // ============================================
 // PROGRAMS / COURSE DATA (BOOTCAMP FOCUS)
@@ -15,7 +16,8 @@ export interface CurriculumVideo {
 }
 
 export interface PricingTier {
-  type: 'junior' | 'expert' | 'complete';
+  // 4 tier sama dengan LMS (src/lib/access-tier.ts): junior, expert, complete, bootcamp.
+  type: Tier;
   label: string;
   price: number;
   originalPrice: number;
@@ -342,10 +344,14 @@ export const faqData: FAQData[] = [
 // WHATSAPP CONFIG
 // ============================================
 export const whatsappNumber = "6281399271717"; // [REAL DATA] 0813-9927-1717
-export const getWhatsAppUrl = (programName?: string) => {
-  const message = programName
-    ? `Halo, saya tertarik dengan bootcamp *${programName}* di E17 Course. Mohon info lebih lanjut.`
-    : `Halo, saya tertarik mendaftar bootcamp di E17 Course. Mohon info lebih lanjut.`;
+export const getWhatsAppUrl = (programName?: string, locale?: string) => {
+  const message = locale === "en"
+    ? programName
+      ? `Hello, I'm interested in the *${programName}* program at E17 Course. Could you share more information?`
+      : `Hello, I'm interested in joining a program at E17 Course. Could you share more information?`
+    : programName
+    ? `Halo, saya tertarik dengan program *${programName}* di E17 Course. Mohon info lebih lanjut.`
+    : `Halo, saya tertarik mendaftar program di E17 Course. Mohon info lebih lanjut.`;
   return `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
 };
 

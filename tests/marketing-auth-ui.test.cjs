@@ -66,6 +66,7 @@ function createComponentHarness({
   searchParams = new URLSearchParams(),
   mockSupabase = {},
   actionHandler = async () => ({ ok: true, userId: USER_A }),
+  leadHandler = async () => ({ ok: true, recorded: true }),
   mockWindow = { location: { origin: 'https://course.test', href: '' } },
 } = {}) {
   const navigationCalls = [];
@@ -111,10 +112,7 @@ function createComponentHarness({
 
   const mocks = {
     react: harnessReact,
-    'next-intl': {
-      useLocale: () => locale,
-      useTranslations: () => (k) => k,
-    },
+    'next-intl': require('./intl-test-messages.cjs').nextIntlMock(() => locale),
     'next/navigation': {
       useRouter: () => router,
       useSearchParams: () => searchParams,
@@ -135,9 +133,11 @@ function createComponentHarness({
     },
     '../auth-actions': {
       completeMarketingProfileAction: async () => actionHandler(),
+      recordSignupLeadAction: async () => leadHandler(),
     },
     '@/app/[locale]/(marketing)/pembeli/auth-actions': {
       completeMarketingProfileAction: async () => actionHandler(),
+      recordSignupLeadAction: async () => leadHandler(),
     },
   };
 
@@ -294,7 +294,7 @@ function extractText(node) {
 // SUITE 1: Marketing Login Page Mocked Behavioral Probes
 // ====================================================================
 test('SUITE 1: Marketing Login Page Mocked Behavioral Probes', async (t) => {
-  await t.test('1.1 Root forgot-password link: English points to /forgot-password with localized target', () => {
+  await t.test('1.1 Forgot-password link: English points to the marketing /en/pembeli/lupa-password page with localized target', () => {
     const harness = createComponentHarness({
       locale: 'en',
       searchParams: new URLSearchParams('next=%2Fen%2Fcheckout'),
@@ -304,11 +304,11 @@ test('SUITE 1: Marketing Login Page Mocked Behavioral Probes', async (t) => {
     harness.resetCursor();
     const element = renderComponentTree(LoginPage());
 
-    const forgotLink = findElement(element, (n) => n.props && n.props.href && String(n.props.href).includes('forgot-password'));
+    const forgotLink = findElement(element, (n) => n.props && n.props.href && String(n.props.href).includes('lupa-password'));
     assert.ok(forgotLink, 'Forgot password link must exist');
     const href = forgotLink.props.href;
-    assert.ok(href.startsWith('/forgot-password'), `Href must start with root /forgot-password, received: ${href}`);
-    assert.equal(href.includes('/en/forgot-password'), false, 'Must not use nonexistent /en/forgot-password');
+    assert.ok(href.startsWith('/en/pembeli/lupa-password?'), `Href must use the English marketing recovery page, received: ${href}`);
+    assert.equal(href.includes('/forgot-password'), false, 'Marketing login must not send buyers to the LMS recovery page');
     assert.match(href, /next=%2Fen%2Fcheckout/);
   });
 
@@ -1415,7 +1415,7 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
     tree = Modal({ isOpen: true, onClose: () => {} });
     googleBtn = findElementsByType(tree, 'button').find((b) => /Google/i.test(extractText(b)));
     assert.equal(googleBtn.props.disabled, false, 'Loading must be false/retryable after exception');
-    assert.match(extractText(tree), /Terjadi kesalahan/);
+    assert.match(extractText(tree), /Something went wrong/);
     assert.equal(extractText(tree).includes('raw_token_secret'), false, 'Must never render raw token / SDK leak');
 
     // 2. Valid navigation uses /api/auth/google with safe basket target
@@ -1685,11 +1685,11 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
             assert.equal(closeCount, 0, 'No premature modal close');
             assert.equal(harness.navigationCalls.filter(([op]) => op === 'push').length, 0);
             assert.equal(findElement(tree, (n) => n.type === 'form'), null, 'Signup form stays hidden');
-            assert.match(extractText(tree), /Profil Belum Terverifikasi/);
-            const retry = findElementsByType(tree, 'button').find((b) => /Coba Lagi/i.test(extractText(b)));
+            assert.match(extractText(tree), /Profile Not Verified Yet/);
+            const retry = findElementsByType(tree, 'button').find((b) => /Try Again/i.test(extractText(b)));
             assert.ok(retry, 'Fresh retry available');
             assert.equal(retry.props.disabled, false);
-            const signOut = findElementsByType(tree, 'button').find((b) => /Keluar Akun/i.test(extractText(b)));
+            const signOut = findElementsByType(tree, 'button').find((b) => /Sign Out/i.test(extractText(b)));
             assert.ok(signOut, 'Sign-out remains available after unresolved completion');
             assert.equal(signOut.props.disabled, false);
             return retry;
@@ -1700,7 +1700,7 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
             await retry.props.onClick();
             await harness.waitTransition();
             retry = assertRecovery(index + 2);
-            assert.match(extractText(tree), /belum dapat diverifikasi|Gagal memverifikasi identitas/i);
+            assert.match(extractText(tree), /could not be verified|does not match/i);
           }
           nextActionRes = { ok: true, userId: USER_A };
           await retry.props.onClick();
@@ -1709,7 +1709,7 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
           assert.equal(actionCalls, 4);
           assert.equal(signupCount, 1);
           assert.equal(closeCount, entry === 'modal' ? 1 : 0);
-          assert.equal(findElementsByType(tree, 'button').some((b) => /Coba Lagi/i.test(extractText(b))), false);
+          assert.equal(findElementsByType(tree, 'button').some((b) => /Try Again/i.test(extractText(b))), false);
           const pushes = harness.navigationCalls.filter(([op]) => op === 'push');
           assert.deepEqual(pushes, [['push', `/en/belajar-mandiri/web-dev?program=web-dev&modules=${USER_A}`]]);
         });
@@ -1818,3 +1818,186 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
     }
   });
 });
+
+// ====================================================================
+// SUITE 6: Email code (OTP) verification for marketing sign-up and login
+// ====================================================================
+test('SUITE 6: Email code (OTP) verification for marketing sign-up and login', async (t) => {
+  const findOtpStep = (tree) => findElement(tree, (n) => n.props && typeof n.props.onVerify === 'function');
+  const fill = (tree, id, value) => {
+    const input = findElement(tree, (n) => n.type === 'input' && n.props && n.props.id === id);
+    assert.ok(input, `Input #${id} must exist`);
+    input.props.onChange({ target: { value } });
+  };
+
+  await t.test('6.1 Register waits for the emailed code, verifies it as type email, then binds profile, records lead and navigates', async () => {
+    let signUpArgs = null;
+    let verifyArgs = null;
+    let actionCalls = 0;
+    let leadCalls = 0;
+    const mockSupabase = {
+      auth: {
+        signUp: async (args) => {
+          signUpArgs = args;
+          return { error: null, data: { user: { id: USER_A, identities: [{ id: 'identity-1' }] }, session: null } };
+        },
+        verifyOtp: async (args) => {
+          verifyArgs = args;
+          return { error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } };
+        },
+        resend: async () => ({ error: null, data: {} }),
+      },
+    };
+    const harness = createComponentHarness({
+      locale: 'id',
+      mockSupabase,
+      actionHandler: async () => { actionCalls++; return { ok: true, userId: USER_A }; },
+      leadHandler: async () => { leadCalls++; return { ok: true, recorded: true }; },
+    });
+    const RegisterPage = harness.loadTs('src/app/[locale]/(marketing)/pembeli/register/page.tsx').default;
+
+    harness.resetCursor();
+    let tree = renderComponentTree(RegisterPage());
+    fill(tree, 'register-name', 'Ani Tester');
+    fill(tree, 'register-email', 'ani@example.com');
+    fill(tree, 'register-password', 'rahasia123');
+    harness.resetCursor();
+    tree = renderComponentTree(RegisterPage());
+    await findElement(tree, (n) => n.type === 'form').props.onSubmit({ preventDefault: () => {} });
+    await harness.waitTransition();
+
+    assert.equal(signUpArgs.email, 'ani@example.com');
+    assert.equal(signUpArgs.options.data.full_name, 'Ani Tester');
+    assert.equal(Object.hasOwn(signUpArgs.options.data, 'signup_source'), false, 'Lead must not be recorded by the DB trigger before verification');
+    assert.equal(actionCalls, 0);
+    assert.equal(leadCalls, 0);
+
+    harness.resetCursor();
+    tree = renderComponentTree(RegisterPage());
+    assert.match(extractText(tree), /Pendaftaran berhasil.*kode verifikasi/i);
+    assert.equal(findElement(tree, (n) => n.type === 'form'), null, 'Sign-up form is replaced by the code step');
+    const otp = findOtpStep(tree);
+    assert.ok(otp, 'Code step must be shown');
+    assert.equal(otp.props.email, 'ani@example.com');
+
+    const failure = await otp.props.onVerify('123456');
+    assert.equal(failure, null);
+    assert.deepEqual(verifyArgs, { email: 'ani@example.com', token: '123456', type: 'email' });
+    assert.equal(actionCalls, 1);
+    assert.equal(leadCalls, 1);
+    assert.deepEqual(harness.navigationCalls.filter(([op]) => op === 'push'), [['push', '/']]);
+  });
+
+  await t.test('6.2 Wrong or expired code returns otp_invalid and never binds the profile or navigates', async () => {
+    let actionCalls = 0;
+    const mockSupabase = {
+      auth: {
+        signUp: async () => ({ error: null, data: { user: { id: USER_A, identities: [{ id: 'identity-1' }] }, session: null } }),
+        verifyOtp: async () => ({ error: { code: 'otp_expired', message: 'Token has expired or is invalid', status: 403 }, data: { user: null, session: null } }),
+      },
+    };
+    const harness = createComponentHarness({ mockSupabase, actionHandler: async () => { actionCalls++; return { ok: true, userId: USER_A }; } });
+    const RegisterPage = harness.loadTs('src/app/[locale]/(marketing)/pembeli/register/page.tsx').default;
+    harness.resetCursor();
+    let tree = renderComponentTree(RegisterPage());
+    fill(tree, 'register-email', 'ani@example.com');
+    harness.resetCursor();
+    tree = renderComponentTree(RegisterPage());
+    await findElement(tree, (n) => n.type === 'form').props.onSubmit({ preventDefault: () => {} });
+    await harness.waitTransition();
+    harness.resetCursor();
+    tree = renderComponentTree(RegisterPage());
+    assert.equal(await findOtpStep(tree).props.onVerify('000000'), 'otp_invalid');
+    assert.equal(actionCalls, 0);
+    assert.equal(harness.navigationCalls.length, 0);
+  });
+
+  await t.test('6.3 Already-confirmed address (empty identities) shows "already registered" instead of a code step', async () => {
+    const mockSupabase = {
+      auth: {
+        signUp: async () => ({ error: null, data: { user: { id: USER_A, identities: [] }, session: null } }),
+      },
+    };
+    const harness = createComponentHarness({ mockSupabase });
+    const RegisterPage = harness.loadTs('src/app/[locale]/(marketing)/pembeli/register/page.tsx').default;
+    harness.resetCursor();
+    let tree = renderComponentTree(RegisterPage());
+    await findElement(tree, (n) => n.type === 'form').props.onSubmit({ preventDefault: () => {} });
+    await harness.waitTransition();
+    harness.resetCursor();
+    tree = renderComponentTree(RegisterPage());
+    assert.equal(findOtpStep(tree), null);
+    assert.match(extractText(tree), /sudah terdaftar/i);
+  });
+
+  await t.test('6.4 Login with a correct password but unverified email resends the sign-up code and continues after verification', async () => {
+    let resendArgs = null;
+    let verifyArgs = null;
+    let leadCalls = 0;
+    const mockSupabase = {
+      auth: {
+        signInWithPassword: async () => ({ error: { code: 'email_not_confirmed', message: 'Email not confirmed', status: 400 }, data: { user: null, session: null } }),
+        resend: async (args) => { resendArgs = args; return { error: null, data: {} }; },
+        verifyOtp: async (args) => { verifyArgs = args; return { error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } }; },
+      },
+    };
+    const harness = createComponentHarness({
+      locale: 'en',
+      mockSupabase,
+      leadHandler: async () => { leadCalls++; return { ok: true, recorded: true }; },
+    });
+    const LoginPage = harness.loadTs('src/app/[locale]/(marketing)/pembeli/login/page.tsx').default;
+    harness.resetCursor();
+    let tree = renderComponentTree(LoginPage());
+    findElementsByType(tree, 'input').find((n) => n.props.type === 'email').props.onChange({ target: { value: ' ani@example.com ' } });
+    harness.resetCursor();
+    tree = renderComponentTree(LoginPage());
+    await findElement(tree, (n) => n.type === 'form').props.onSubmit({ preventDefault: () => {} });
+    await harness.waitTransition();
+
+    assert.equal(resendArgs.type, 'signup');
+    assert.equal(resendArgs.email, 'ani@example.com');
+    assert.match(resendArgs.options.emailRedirectTo, /^https:\/\/course\.test\/auth\/callback\?next=%2Fen/);
+
+    harness.resetCursor();
+    tree = renderComponentTree(LoginPage());
+    const otp = findOtpStep(tree);
+    assert.ok(otp, 'Code step must replace the login form');
+    assert.match(otp.props.notice, /not verified/i);
+    assert.equal(await otp.props.onVerify('654321'), null);
+    assert.deepEqual(verifyArgs, { email: 'ani@example.com', token: '654321', type: 'email' });
+    assert.equal(leadCalls, 1);
+    assert.deepEqual(harness.navigationCalls.filter(([op]) => op === 'push'), [['push', '/en']]);
+  });
+
+  await t.test('6.5 Checkout modal sign-up verifies the emailed code before closing and continuing to payment', async () => {
+    let closed = false;
+    let leadCalls = 0;
+    const mockSupabase = {
+      auth: {
+        signUp: async () => ({ error: null, data: { user: { id: USER_A, identities: [{ id: 'identity-1' }] }, session: null } }),
+        verifyOtp: async () => ({ error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } }),
+      },
+    };
+    const harness = createComponentHarness({ mockSupabase, leadHandler: async () => { leadCalls++; return { ok: true, recorded: true }; } });
+    const Modal = harness.loadTs('src/components/marketing/sections/CheckoutLoginModal.tsx').default;
+    const render = () => { harness.resetCursor(); return Modal({ isOpen: true, onClose: () => { closed = true; } }); };
+
+    let tree = render();
+    findElementsByType(tree, 'button').find((b) => /Register/i.test(extractText(b))).props.onClick();
+    tree = render();
+    findElementsByType(tree, 'input').find((n) => n.props.type === 'email').props.onChange({ target: { value: 'ani@example.com' } });
+    tree = render();
+    await findElement(tree, (n) => n.type === 'form').props.onSubmit({ preventDefault: () => {} });
+    assert.equal(closed, false);
+
+    tree = render();
+    const otp = findOtpStep(tree);
+    assert.ok(otp, 'Modal must show the code step');
+    assert.equal(await otp.props.onVerify('123456'), null);
+    assert.equal(closed, true);
+    assert.equal(leadCalls, 1);
+    assert.equal(harness.navigationCalls.filter(([op]) => op === 'push').length, 1);
+  });
+});
+

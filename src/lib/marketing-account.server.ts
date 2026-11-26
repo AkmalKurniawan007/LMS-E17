@@ -12,7 +12,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
-import type { BuyerProfileDTO, UpdateBuyerProfileInput, BuyerProfileActionResult } from './marketing-account'
+import type { AccountAuthInfo, BuyerProfileDTO, UpdateBuyerProfileInput, BuyerProfileActionResult } from './marketing-account'
 
 const PHONE_REGEX = /^[\d\s+\-()]{6,25}$/
 
@@ -190,5 +190,60 @@ export async function updateBuyerProfile(
       success: false,
       error: err?.message || 'Terjadi kesalahan sistem saat memperbarui profil.',
     }
+  }
+}
+
+/** Auth-side facts for the account page (email, pending change, sign-in methods). */
+export async function getAccountAuthInfo(): Promise<AccountAuthInfo | null> {
+  try {
+    const supabase = await createClient()
+    const { data, error } = await supabase.auth.getUser()
+    const user = data?.user
+    if (error || !user || !user.email) return null
+    const providers = Array.isArray(user.app_metadata?.providers)
+      ? (user.app_metadata.providers as unknown[]).filter((p): p is string => typeof p === 'string')
+      : []
+    const identities = Array.isArray(user.identities) ? user.identities.map((i) => i.provider) : []
+    const has = (provider: string) => providers.includes(provider) || identities.includes(provider)
+    return {
+      userId: user.id,
+      email: user.email,
+      pendingEmail: typeof user.new_email === 'string' && user.new_email ? user.new_email : null,
+      hasPasswordLogin: has('email'),
+      hasGoogleLogin: has('google'),
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * After a verified email change, copies the Auth email into the caller's own
+ * public.users row (admin lists and receipts read it from there). The value comes
+ * from supabase.auth.getUser(), never from the client.
+ */
+export async function syncOwnProfileEmail(): Promise<{ success: boolean; email?: string }> {
+  try {
+    const supabase = await createClient()
+    const { data: authData, error: authError } = await supabase.auth.getUser()
+    const user = authData?.user
+    if (authError || !user || !user.email) return { success: false }
+
+    const { data, error } = await supabase
+      .from('users')
+      .update({ email: user.email })
+      .eq('id', user.id)
+      .select('id, email')
+      .single()
+    if (error || !data || data.email !== user.email) return { success: false }
+
+    try {
+      revalidatePath('/pembeli/akun')
+    } catch {
+      // Ignore cache revalidation errors in non-Next runtime/tests
+    }
+    return { success: true, email: user.email }
+  } catch {
+    return { success: false }
   }
 }

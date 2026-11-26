@@ -261,7 +261,7 @@ export default function LmsLayout({
     <div className="flex h-screen w-full items-center justify-center bg-gray-50">
       <div className="flex flex-col items-center gap-6">
         <img
-          src="/assets/Logo.gif"
+          src="/assets/logo-loading.webp"
           alt="Memuat..."
           className="w-40 h-40 object-contain"
         />

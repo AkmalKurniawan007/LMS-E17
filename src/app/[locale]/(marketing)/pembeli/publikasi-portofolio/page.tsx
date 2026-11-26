@@ -91,7 +91,7 @@ export default async function BuyerPortfolioPublicationPage({
         </div>
 
         {/* Shared Isolated Consent Settings Component */}
-        <PublicationConsentSettings />
+        <PublicationConsentSettings locale={locale} />
       </main>
 
       <FooterSection />

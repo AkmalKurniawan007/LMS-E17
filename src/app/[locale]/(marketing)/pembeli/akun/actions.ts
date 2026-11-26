@@ -1,6 +1,6 @@
 'use server'
 
-import { updateBuyerProfile, getBuyerProfile } from '@/lib/marketing-account.server'
+import { updateBuyerProfile, getBuyerProfile, syncOwnProfileEmail } from '@/lib/marketing-account.server'
 import type { UpdateBuyerProfileInput, BuyerProfileActionResult } from '@/lib/marketing-account'
 
 export async function handleUpdateProfile(input: UpdateBuyerProfileInput): Promise<BuyerProfileActionResult> {
@@ -9,4 +9,8 @@ export async function handleUpdateProfile(input: UpdateBuyerProfileInput): Promi
 
 export async function handleGetProfile() {
   return getBuyerProfile()
+}
+
+export async function handleSyncEmail() {
+  return syncOwnProfileEmail()
 }

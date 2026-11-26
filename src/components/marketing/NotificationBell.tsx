@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Bell, Check, Clock, CheckCircle2, AlertCircle, XCircle, ArrowRight, ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { createClient } from "@/utils/supabase/client";
 import { markNotificationAsRead, markAllNotificationsAsRead } from "@/app/actions/notification-actions";
 import { isSafeActionUrl } from "@/lib/marketing-return-path";
@@ -21,6 +22,7 @@ interface NotificationBellProps {
 }
 
 export default function NotificationBell({ isLightHeader = false }: NotificationBellProps) {
+  const t = useTranslations("Notifications");
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -147,12 +149,12 @@ export default function NotificationBell({ isLightHeader = false }: Notification
 
   const formatTimeAgo = (dateStr: string) => {
     const diffMin = Math.floor((new Date().getTime() - new Date(dateStr).getTime()) / 1000 / 60);
-    if (diffMin < 1) return "Baru saja";
-    if (diffMin < 60) return `${diffMin}m lalu`;
+    if (diffMin < 1) return t("just_now");
+    if (diffMin < 60) return t("minutes_ago", { n: diffMin });
     const diffHours = Math.floor(diffMin / 60);
-    if (diffHours < 24) return `${diffHours}j lalu`;
+    if (diffHours < 24) return t("hours_ago", { n: diffHours });
     const diffDays = Math.floor(diffHours / 24);
-    return `${diffDays}h lalu`;
+    return t("days_ago", { n: diffDays });
   };
 
   const getNotifIcon = (title: string) => {
@@ -172,16 +174,18 @@ export default function NotificationBell({ isLightHeader = false }: Notification
   return (
     <div className="relative" ref={dropdownRef}>
       <button
+        type="button"
+        aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
         className={`relative p-2 rounded-full transition-all flex items-center justify-center ${
           isOpen
-            ? "bg-[var(--color-signal)]/20 text-[var(--color-signal)]"
+            ? `bg-[var(--color-signal)]/20 ${isLightHeader ? "text-[var(--color-signal-deep)]" : "text-[var(--color-signal)]"}`
             : isLightHeader
             ? "text-[var(--color-ink)]/80 hover:bg-[var(--color-ink)]/10 hover:text-[var(--color-ink)]"
             : "text-[var(--color-line-strong)] hover:bg-white/10 hover:text-white"
         }`}
-        aria-label="Notifikasi"
-        title="Notifikasi"
+        aria-label={t("title")}
+        title={t("title")}
       >
         <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
@@ -196,10 +200,10 @@ export default function NotificationBell({ isLightHeader = false }: Notification
           {/* Header */}
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50">
             <div className="flex items-center gap-2">
-              <h3 className="font-bold text-slate-900 dark:text-white text-sm">Notifikasi</h3>
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm">{t("title")}</h3>
               {unreadCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-                  {unreadCount} baru
+                  {t("new_count", { count: unreadCount })}
                 </span>
               )}
             </div>
@@ -209,7 +213,7 @@ export default function NotificationBell({ isLightHeader = false }: Notification
                 className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5 text-emerald-500" />
-                Tandai dibaca
+                {t("mark_read")}
               </button>
             )}
           </div>
@@ -219,8 +223,8 @@ export default function NotificationBell({ isLightHeader = false }: Notification
             {notifications.length === 0 ? (
               <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-sm">
                 <Bell className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                <p className="font-medium">Belum ada notifikasi.</p>
-                <p className="text-xs text-slate-400 mt-1">Status transaksi dan kelas Anda akan muncul di sini.</p>
+                <p className="font-medium">{t("empty")}</p>
+                <p className="text-xs text-slate-400 mt-1">{t("empty_desc")}</p>
               </div>
             ) : (
               notifications.map((notif) => (
@@ -256,7 +260,7 @@ export default function NotificationBell({ isLightHeader = false }: Notification
                     </p>
                     {notif.action_url && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-signal,#f59e0b)] mt-2 group-hover:underline">
-                        Lihat Rincian <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                        {t("view_details")} <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
                       </span>
                     )}
                   </div>
@@ -279,7 +283,7 @@ export default function NotificationBell({ isLightHeader = false }: Notification
               }}
               className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors flex items-center justify-center gap-1.5 mx-auto"
             >
-              Kunjungi Dashboard Kelas Saya <ExternalLink className="w-3.5 h-3.5" />
+              {t("visit_dashboard")} <ExternalLink className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>

@@ -326,6 +326,7 @@ const origResolve = Module._resolveFilename;
 Module._resolveFilename = function(request, parent, isMain, options) {
   if (request === 'server-only') return 'mock-server-only';
   if (request === '@/utils/supabase/server') return 'mock-supabase-server';
+  if (request === '@/utils/supabase/public') return 'mock-supabase-public';
   if (request === '@/utils/supabase/admin') return 'mock-supabase-admin';
   if (request === 'next/cache') return 'mock-next-cache';
   if (request === '@/lib/notifications.server') return 'mock-notifications';
@@ -370,7 +371,19 @@ require.cache['mock-next-cache'] = {
   filename: 'mock-next-cache',
   loaded: true,
   exports: {
-    revalidatePath: () => {}
+    revalidatePath: () => {},
+    revalidateTag: () => {},
+    // Katalog publik di-cache lintas request; di tes, cache diteruskan langsung ke fungsi aslinya.
+    unstable_cache: fn => fn
+  }
+};
+
+require.cache['mock-supabase-public'] = {
+  id: 'mock-supabase-public',
+  filename: 'mock-supabase-public',
+  loaded: true,
+  exports: {
+    createPublicClient: () => mockSessionSupabase
   }
 };
 

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Search } from "lucide-react";
 import {
   normalizePublicCertificateToken,
@@ -9,6 +10,7 @@ import {
 } from "@/lib/public-certificate";
 
 export default function VerifikasiForm() {
+  const t = useTranslations("Verifikasi");
   const [certId, setCertId] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const router = useRouter();
@@ -17,9 +19,7 @@ export default function VerifikasiForm() {
     e.preventDefault();
     const token = normalizePublicCertificateToken(certId);
     if (!token) {
-      setErrorMessage(
-        "Format nomor atau kode verifikasi tidak valid. Masukkan huruf, angka, tanda hubung, garis bawah, atau garis miring."
-      );
+      setErrorMessage(t("invalid_format"));
       return;
     }
     setErrorMessage(null);
@@ -43,7 +43,7 @@ export default function VerifikasiForm() {
                 setErrorMessage(null);
               }
             }}
-            placeholder="Masukkan ID Sertifikat..."
+            placeholder={t("placeholder")}
             aria-invalid={errorMessage ? "true" : "false"}
             aria-describedby={errorMessage ? "cert-error" : undefined}
             className="w-full pl-12 pr-4 py-4 bg-white/5 border border-white/10 rounded-2xl text-white placeholder-[var(--color-muted-light)] focus:outline-none focus:ring-2 focus:ring-[var(--color-signal)] focus:border-transparent transition-all backdrop-blur-sm"
@@ -53,7 +53,7 @@ export default function VerifikasiForm() {
           type="submit"
           className="px-8 py-4 bg-[var(--color-signal)] hover:bg-[var(--color-signal-hover)] text-[var(--color-ink)] font-bold rounded-2xl transition-all shadow-[var(--shadow-btn)] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-[var(--color-ink)] focus:ring-[var(--color-signal)] whitespace-nowrap"
         >
-          Cek Sertifikat
+          {t("check")}
         </button>
       </form>
       {errorMessage && (

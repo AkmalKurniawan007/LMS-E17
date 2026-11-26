@@ -2176,6 +2176,7 @@ describe('SUITE 8: PublicPortfolioPage Server Component Rendering & Security Gua
       if (dep === '@/lib/public-portfolio.server') return mockDal;
       if (dep === '@/lib/public-certificate') return pureCertMod;
       if (dep === '@/lib/public-portfolio') return purePortfolioMod;
+      if (dep === 'next-intl/server') return { getTranslations: async ({ locale, namespace }) => require('./intl-test-messages.cjs').createTranslator(locale, namespace) };
       return {};
     });
 

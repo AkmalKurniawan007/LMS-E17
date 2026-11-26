@@ -1653,6 +1653,7 @@ describe('SUITE 8: VerifikasiForm Client Component Interaction & Slash Encoding'
       }
       if (dep === 'lucide-react') return new Proxy({}, { get: (_, k) => String(k) });
       if (dep === '@/lib/public-certificate') return pureMod;
+      if (dep === 'next-intl') return require('./intl-test-messages.cjs').nextIntlMock(() => 'id');
       throw new Error(`Unexpected dependency in form: ${dep}`);
     });
 

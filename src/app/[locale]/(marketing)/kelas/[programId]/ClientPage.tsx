@@ -15,6 +15,7 @@ import {
   FolderOpen
 } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import type { 
   MarketingLearnerSyllabusDTO,
@@ -42,6 +43,7 @@ export default function ClassVideoPlayer({
   syllabus: MarketingLearnerSyllabusDTO;
   locale: string;
 }) {
+  const t = useTranslations("ClassPlayer");
   const { program, userAccess, modules, curriculumItems, curriculumType } = syllabus;
 
   // Build flattened playlist from modules or legacy curriculum
@@ -109,7 +111,7 @@ export default function ClassVideoPlayer({
     if (activeItem.isLocked) {
       setVideoUrl(null);
       setVideoLoading(false);
-      setVideoError("Materi ini terkunci. Paket belajar atau modul Anda belum mencakup materi ini.");
+      setVideoError(t("locked_error"));
       return;
     }
 
@@ -130,11 +132,11 @@ export default function ClassVideoPlayer({
           setVideoError(null);
         } else {
           setVideoUrl(null);
-          setVideoError(res.error || "Gagal memuat video pembelajaran");
+          setVideoError(locale === "en" ? t("err_load_video") : res.error || t("err_load_video"));
         }
       } catch (err: any) {
         setVideoUrl(null);
-        setVideoError(err.message || "Terjadi kesalahan saat memverifikasi hak akses");
+        setVideoError(locale === "en" ? t("err_verify_access") : err.message || t("err_verify_access"));
       } finally {
         setVideoLoading(false);
       }
@@ -177,14 +179,14 @@ export default function ClassVideoPlayer({
           <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center mr-3 group-hover:bg-[var(--color-signal)] group-hover:text-[var(--color-ink)] transition-all backdrop-blur-sm">
             <ArrowLeft className="w-5 h-5" />
           </div>
-          <span className="text-sm font-bold tracking-wide uppercase">Kelas Saya</span>
+          <span className="text-sm font-bold tracking-wide uppercase">{t("my_classes")}</span>
         </Link>
         <div className="flex items-center gap-4">
           {userAccess.tier && (
             <div className="flex items-center gap-2 px-4 py-1.5 bg-white/10 backdrop-blur-md border border-white/20 rounded-full">
               <Sparkles className="w-4 h-4 text-[var(--color-signal)]" />
               <span className="text-xs font-bold text-white uppercase tracking-widest">
-                {userAccess.tier === 'modular' ? 'Akses Modul' : `${userAccess.tier} Access`}
+                {userAccess.tier === 'modular' ? t("module_access") : t("tier_access", { tier: userAccess.tier })}
               </span>
             </div>
           )}
@@ -201,20 +203,20 @@ export default function ClassVideoPlayer({
             {videoLoading || isPending ? (
               <div className="flex flex-col items-center justify-center h-full text-center p-6 bg-gradient-to-br from-[#0a0f1c] to-[var(--color-ink)]">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--color-signal)] mb-4"></div>
-                <p className="text-sm text-white/70">Memverifikasi hak akses & memuat video...</p>
+                <p className="text-sm text-white/70">{t("verifying")}</p>
               </div>
             ) : activeItem?.isLocked ? (
               <div className="flex flex-col items-center justify-center h-full text-center p-8 bg-gradient-to-br from-[#0a0f1c] to-[var(--color-ink)]">
                 <div className="w-20 h-20 rounded-full bg-white/5 border border-white/10 flex items-center justify-center mb-6">
                   <Lock className="w-10 h-10 text-[var(--color-signal)]" />
                 </div>
-                <h3 className="text-2xl font-black text-white mb-2">Materi Terkunci</h3>
+                <h3 className="text-2xl font-black text-white mb-2">{t("locked_title")}</h3>
                 <p className="text-sm text-white/60 max-w-md mb-6 leading-relaxed">
-                  {videoError || "Materi ini belum termasuk dalam hak akses paket atau modul yang Anda miliki."}
+                  {videoError || t("locked_desc")}
                 </p>
                 <Link href={`/${locale}/program/${program.slug || program.id}`}>
                   <Button className="bg-[var(--color-signal)] text-[var(--color-ink)] hover:bg-[var(--color-signal-hover)] font-bold px-6 py-2.5 rounded-full text-xs uppercase tracking-wider">
-                    Lihat Pilihan Paket
+                    {t("see_packages")}
                   </Button>
                 </Link>
               </div>
@@ -223,7 +225,7 @@ export default function ClassVideoPlayer({
                 <div className="w-20 h-20 rounded-full bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mb-6">
                   <AlertCircle className="w-10 h-10 text-rose-400" />
                 </div>
-                <h3 className="text-xl font-bold text-white mb-2">Gagal Memutar Video</h3>
+                <h3 className="text-xl font-bold text-white mb-2">{t("play_failed")}</h3>
                 <p className="text-sm text-white/60 max-w-md">{videoError}</p>
               </div>
             ) : embedUrl ? (
@@ -233,15 +235,15 @@ export default function ClassVideoPlayer({
                 frameBorder="0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
-                title={activeItem?.title || "Video Pembelajaran"}
+                title={activeItem?.title || t("video_title")}
               />
             ) : (
               <div className="flex flex-col items-center justify-center h-full text-center p-6 bg-gradient-to-br from-[#0a0f1c] to-[var(--color-ink)]">
                 <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center mb-6">
                   <PlayCircle className="w-10 h-10 text-white/20" />
                 </div>
-                <h3 className="text-xl font-bold text-white mb-2">Video Belum Tersedia</h3>
-                <p className="text-sm text-white/50">Materi ini sedang dalam tahap penyempurnaan kurikulum.</p>
+                <h3 className="text-xl font-bold text-white mb-2">{t("no_video")}</h3>
+                <p className="text-sm text-white/50">{t("no_video_desc")}</p>
               </div>
             )}
           </div>
@@ -260,7 +262,7 @@ export default function ClassVideoPlayer({
                 )}
                 {activeItem?.isLocked && (
                   <span className="bg-white/10 text-white/70 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full flex items-center gap-1 border border-white/10">
-                    <Lock className="w-3 h-3 text-[var(--color-signal)]" /> Terkunci
+                    <Lock className="w-3 h-3 text-[var(--color-signal)]" /> {t("locked")}
                   </span>
                 )}
               </div>
@@ -278,7 +280,7 @@ export default function ClassVideoPlayer({
                 <div className="absolute top-0 right-0 w-24 h-24 bg-[var(--color-signal)]/10 blur-[30px] rounded-full translate-x-1/2 -translate-y-1/2" />
                 
                 <h4 className="text-[11px] font-black uppercase tracking-widest text-white/50 mb-4 flex items-center gap-2">
-                  <CalendarDays className="w-4 h-4" /> Status Akses
+                  <CalendarDays className="w-4 h-4" /> {t("access_status")}
                 </h4>
                 
                 {userAccess.role === 'admin' ? (
@@ -287,8 +289,8 @@ export default function ClassVideoPlayer({
                       <MonitorPlay className="w-5 h-5 text-[var(--color-mint)]" />
                     </div>
                     <div>
-                      <div className="text-white font-bold">Akses Admin</div>
-                      <div className="text-[var(--color-mint)] text-xs font-semibold">Semua Modul & Materi</div>
+                      <div className="text-white font-bold">{t("admin_access")}</div>
+                      <div className="text-[var(--color-mint)] text-xs font-semibold">{t("all_modules")}</div>
                     </div>
                   </div>
                 ) : userAccess.role === 'mentor' ? (
@@ -297,8 +299,8 @@ export default function ClassVideoPlayer({
                       <MonitorPlay className="w-5 h-5 text-sky-400" />
                     </div>
                     <div>
-                      <div className="text-white font-bold">Akses Mentor</div>
-                      <div className="text-sky-400 text-xs font-semibold">Batch Terkait</div>
+                      <div className="text-white font-bold">{t("mentor_access")}</div>
+                      <div className="text-sky-400 text-xs font-semibold">{t("related_batch")}</div>
                     </div>
                   </div>
                 ) : userAccess.expiresAt ? (
@@ -307,7 +309,7 @@ export default function ClassVideoPlayer({
                       {new Date(userAccess.expiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
                     </div>
                     <div className="text-[var(--color-signal)] text-sm font-semibold">
-                      Tahun {new Date(userAccess.expiresAt).getFullYear()}
+                      {t("year", { year: new Date(userAccess.expiresAt).getFullYear() })}
                     </div>
                   </div>
                 ) : (
@@ -316,8 +318,8 @@ export default function ClassVideoPlayer({
                       <Sparkles className="w-5 h-5 text-[var(--color-signal)]" />
                     </div>
                     <div>
-                      <div className="text-white font-bold text-lg">Lifetime</div>
-                      <div className="text-[var(--color-signal)] text-xs font-semibold uppercase tracking-wider">Akses Selamanya</div>
+                      <div className="text-white font-bold text-lg">{t("lifetime")}</div>
+                      <div className="text-[var(--color-signal)] text-xs font-semibold uppercase tracking-wider">{t("forever")}</div>
                     </div>
                   </div>
                 )}
@@ -331,8 +333,8 @@ export default function ClassVideoPlayer({
       <div className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
         <div className="flex items-end justify-between mb-8">
           <div>
-            <h2 className="text-2xl font-black text-white tracking-tight mb-2">Daftar Materi Pembelajaran</h2>
-            <p className="text-white/50 text-sm">Pilih materi untuk melanjutkan pembelajaran Anda.</p>
+            <h2 className="text-2xl font-black text-white tracking-tight mb-2">{t("lesson_list")}</h2>
+            <p className="text-white/50 text-sm">{t("pick_lesson")}</p>
           </div>
           <div className="hidden sm:flex items-center gap-2">
             <Button 
@@ -342,7 +344,7 @@ export default function ClassVideoPlayer({
                 if (activeIndex > 0) setActiveItemId(playlist[activeIndex - 1].id);
               }}
               disabled={activeIndex <= 0}
-              title="Materi Sebelumnya"
+              title={t("prev")}
             >
               <ChevronLeft className="w-5 h-5" />
             </Button>
@@ -353,7 +355,7 @@ export default function ClassVideoPlayer({
                 if (activeIndex < playlist.length - 1) setActiveItemId(playlist[activeIndex + 1].id);
               }}
               disabled={activeIndex >= playlist.length - 1}
-              title="Materi Berikutnya"
+              title={t("next")}
             >
               <ChevronRight className="w-5 h-5" />
             </Button>
@@ -364,7 +366,7 @@ export default function ClassVideoPlayer({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
           {playlist.length === 0 ? (
             <div className="col-span-full py-12 text-center border border-white/10 rounded-2xl bg-white/5 text-white/50">
-              Belum ada materi pembelajaran yang tersedia untuk program ini.
+              {t("no_lessons")}
             </div>
           ) : playlist.map((item, idx) => {
             const isActive = item.id === activeItemId;
@@ -425,9 +427,9 @@ export default function ClassVideoPlayer({
                         {item.duration}
                       </>
                     ) : isLocked ? (
-                      <span className="text-white/40">Terkunci</span>
+                      <span className="text-white/40">{t("locked2")}</span>
                     ) : (
-                      <span className="text-[var(--color-signal)]/80">Siap Ditonton</span>
+                      <span className="text-[var(--color-signal)]/80">{t("ready")}</span>
                     )}
                   </div>
                 </div>
@@ -444,7 +446,7 @@ export default function ClassVideoPlayer({
             <img src="/assets/logo-wide.png" alt="E17 Course" className="h-6 md:h-8 object-contain" />
           </div>
           <p className="text-white/40 text-sm font-medium text-center">
-            © {new Date().getFullYear()} E17 Course. Seluruh hak cipta dilindungi.
+            © {new Date().getFullYear()} E17 Course. {t("copyright")}
           </p>
         </div>
       </div>

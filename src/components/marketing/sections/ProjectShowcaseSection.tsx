@@ -14,10 +14,9 @@ import {
   Sparkles,
   ArrowRight
 } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "@/i18n/routing";
+import { Link, useRouter } from "@/i18n/routing";
+import { useTranslations } from "next-intl";
 import { 
-  programs as defaultPrograms, 
   formatPrice, 
   getDiscountPercent, 
   PricingTier 
@@ -25,23 +24,29 @@ import {
 import CheckoutLoginModal from "./CheckoutLoginModal";
 
 export default function ProjectShowcaseSection(props: { isLoggedIn?: boolean; dynamicPrograms?: any[] }) {
+  const tLoading = useTranslations("Showcase")("loading");
   return (
-    <Suspense fallback={<div className="py-24 text-center text-[16px] text-[var(--color-muted)]">Memuat informasi materi...</div>}>
+    <Suspense fallback={<div className="py-24 text-center text-[16px] text-[var(--color-muted)]">{tLoading}</div>}>
       <ProjectShowcaseInner {...props} />
     </Suspense>
   );
 }
 
 function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLoggedIn?: boolean; dynamicPrograms?: any[] }) {
-  const programsToUse = dynamicPrograms?.length ? dynamicPrograms : defaultPrograms;
+  const programsToUse: any[] = dynamicPrograms ?? [];
   const router = useRouter();
+  const t = useTranslations("Showcase");
   const shouldReduceMotion = useReducedMotion();
 
   // State untuk perbandingan paket (drawer/accordion)
-  const [showPricingTiers, setShowPricingTiers] = useState(false);
+  const [showPricingTiers, setShowPricingTiers] = useState(true);
 
   // Ambil program utama atau pertama sebagai referensi harga & paket
-  const featuredProgram = programsToUse.find((p: any) => p.is_flagship) || programsToUse[0] || defaultPrograms[0];
+  // Program flagship menjadi pilihan awal; pengunjung bisa berganti program di perbandingan paket.
+  const defaultFeatured = programsToUse.find((p: any) => p.is_flagship) || programsToUse[0];
+  const [selectedProgramId, setSelectedProgramId] = useState<string | undefined>(defaultFeatured?.id);
+  const featuredProgram = programsToUse.find((p: any) => p.id === selectedProgramId) || defaultFeatured;
+  const hasCatalog = Boolean(featuredProgram);
 
   // Hitung harga termurah dari semua program & tier yang ada
   const allPrices: number[] = [];
@@ -56,7 +61,7 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
       allPrices.push(Number(p.price));
     }
   });
-  const minPrice = allPrices.length > 0 ? Math.min(...allPrices) : 299000;
+  const minPrice = allPrices.length > 0 ? Math.min(...allPrices) : null;
 
   // State modal login/checkout
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -64,6 +69,7 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
   const [authSelectedTier, setAuthSelectedTier] = useState<PricingTier | undefined>(undefined);
 
   const handleCheckoutClick = (tier: PricingTier | any) => {
+    if (!featuredProgram) return;
     const tierType = tier.tier_type ?? tier.type;
     const programSlug = featuredProgram.slug || featuredProgram.id;
     
@@ -121,16 +127,16 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
           >
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[var(--color-signal)]/15 border border-[var(--color-signal)]/30 text-[var(--color-ink)] font-bold text-[14px] mb-4">
               <Sparkles className="w-4 h-4 text-[var(--color-bronze)]" />
-              <span>Yang Kamu Dapatkan</span>
+              <span>{t("badge")}</span>
             </div>
 
             <h2 className="font-display italic uppercase text-[34px] md:text-[46px] lg:text-[54px] font-black tracking-tight leading-[1.08] text-[var(--color-ink)] mb-4">
-              Belajar Langsung Praktik, <br className="hidden sm:block" />
-              <span className="text-[var(--color-signal)]">Bukan Sekadar Teori</span>
+              {t("title1")} <br className="hidden sm:block" />
+              <span className="text-[var(--color-signal-deep)]">{t("title2")}</span>
             </h2>
 
-            <p className="text-[17px] md:text-[19px] text-[var(--color-muted-light)] font-medium leading-relaxed max-w-2xl mx-auto">
-              Dari belajar mandiri sampai sertifikat resmi BNSP, pilih sesuai kebutuhanmu.
+            <p className="text-[17px] md:text-[19px] text-[var(--color-muted)] font-medium leading-relaxed max-w-2xl mx-auto">
+              {t("subtitle")}
             </p>
           </motion.div>
 
@@ -151,29 +157,29 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
                     <PlayCircle className="w-7 h-7 text-[var(--color-bronze)]" />
                   </div>
                   <span className="inline-block px-3.5 py-1.5 rounded-full text-[14px] font-bold text-gray-700 bg-gray-100 border border-gray-200">
-                    Semua Paket
+                    {t("all_packages")}
                   </span>
                 </div>
 
                 <h3 className="font-display italic uppercase text-[22px] md:text-[25px] font-black text-[var(--color-ink)] mb-3 leading-snug">
-                  Video Belajar Dari Nol
+                  {t("c1_title")}
                 </h3>
 
-                <p className="text-[16px] text-[var(--color-muted-light)] leading-relaxed mb-6">
-                  Materi terstruktur yang mudah dipahami pemula, bebas kamu tonton kapan saja tanpa batas waktu.
+                <p className="text-[16px] text-[var(--color-muted)] leading-relaxed mb-6">
+                  {t("c1_desc")}
                 </p>
               </div>
 
               {/* Micro Pills Preview */}
               <div className="flex flex-wrap gap-2 pt-4 border-t border-[var(--color-cream-line)]">
                 <span className="px-3 py-1 rounded-lg bg-[var(--color-paper)] text-[14px] font-medium text-gray-700">
-                  ▶ Akses Selamanya
+                  {t("c1_p1")}
                 </span>
                 <span className="px-3 py-1 rounded-lg bg-[var(--color-paper)] text-[14px] font-medium text-gray-700">
-                  ⏱️ Bebas Atur Waktu
+                  {t("c1_p2")}
                 </span>
                 <span className="px-3 py-1 rounded-lg bg-[var(--color-paper)] text-[14px] font-medium text-gray-700">
-                  📚 Modul Lengkap
+                  {t("c1_p3")}
                 </span>
               </div>
             </motion.div>
@@ -192,29 +198,29 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
                     <Laptop className="w-7 h-7 text-[var(--color-ink)]" />
                   </div>
                   <span className="inline-block px-3.5 py-1.5 rounded-full text-[14px] font-bold text-gray-700 bg-gray-100 border border-gray-200">
-                    Semua Paket
+                    {t("all_packages")}
                   </span>
                 </div>
 
                 <h3 className="font-display italic uppercase text-[22px] md:text-[25px] font-black text-[var(--color-ink)] mb-3 leading-snug">
-                  Praktik Langsung Bikin Aplikasi
+                  {t("c2_title")}
                 </h3>
 
-                <p className="text-[16px] text-[var(--color-muted-light)] leading-relaxed mb-6">
-                  Belajar sambil langsung praktik membuat aplikasi nyata agar kamu benar-benar paham langkah demi langkah.
+                <p className="text-[16px] text-[var(--color-muted)] leading-relaxed mb-6">
+                  {t("c2_desc")}
                 </p>
               </div>
 
               {/* Micro Pills Preview */}
               <div className="flex flex-wrap gap-2 pt-4 border-t border-[var(--color-cream-line)]">
                 <span className="px-3 py-1 rounded-lg bg-[var(--color-paper)] text-[14px] font-medium text-gray-700">
-                  💻 Aplikasi Nyata
+                  {t("c2_p1")}
                 </span>
                 <span className="px-3 py-1 rounded-lg bg-[var(--color-paper)] text-[14px] font-medium text-gray-700">
-                  🚀 Jadi Portofolio
+                  {t("c2_p2")}
                 </span>
                 <span className="px-3 py-1 rounded-lg bg-[var(--color-paper)] text-[14px] font-medium text-gray-700">
-                  🛠️ Siap Kerja
+                  {t("c2_p3")}
                 </span>
               </div>
             </motion.div>
@@ -233,23 +239,23 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
                     <Users className="w-6 h-6 text-blue-600" />
                   </div>
                   <span className="inline-block px-3 py-1 rounded-full text-[14px] font-bold text-blue-700 bg-blue-50 border border-blue-200">
-                    Paket Mentoring Plus ke atas
+                    {t("mentoring_plus")}
                   </span>
                 </div>
 
                 <h3 className="font-display italic uppercase text-[20px] md:text-[22px] font-black text-[var(--color-ink)] mb-3 leading-snug">
-                  Mentoring Live Via Zoom
+                  {t("c3_title")}
                 </h3>
 
-                <p className="text-[15px] md:text-[16px] text-[var(--color-muted-light)] leading-relaxed">
-                  Tatap muka interaktif dengan mentor untuk membahas materi dan tanya jawab kendala belajarmu.
+                <p className="text-[15px] md:text-[16px] text-[var(--color-muted)] leading-relaxed">
+                  {t("c3_desc")}
                 </p>
               </div>
 
               <div className="pt-4 border-t border-[var(--color-cream-line)] mt-6">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-50 text-blue-800 text-[14px] font-medium">
                   <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
-                  Tanya Jawab Interaktif
+                  {t("c3_p1")}
                 </span>
               </div>
             </motion.div>
@@ -268,23 +274,23 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
                     <CheckCircle2 className="w-6 h-6 text-emerald-600" />
                   </div>
                   <span className="inline-block px-3 py-1 rounded-full text-[14px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200">
-                    Paket Mentoring Plus ke atas
+                    {t("mentoring_plus")}
                   </span>
                 </div>
 
                 <h3 className="font-display italic uppercase text-[20px] md:text-[22px] font-black text-[var(--color-ink)] mb-3 leading-snug">
-                  Bimbingan Tugas 1-on-1
+                  {t("c4_title")}
                 </h3>
 
-                <p className="text-[15px] md:text-[16px] text-[var(--color-muted-light)] leading-relaxed">
-                  Tugas dan kodemu diperiksa langsung oleh mentor dengan masukan mendalam agar kamu cepat mahir.
+                <p className="text-[15px] md:text-[16px] text-[var(--color-muted)] leading-relaxed">
+                  {t("c4_desc")}
                 </p>
               </div>
 
               <div className="pt-4 border-t border-[var(--color-cream-line)] mt-6">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-[14px] font-medium">
                   <Check className="w-4 h-4 text-emerald-600" strokeWidth={3} />
-                  Masukan Kode Terperinci
+                  {t("c4_p1")}
                 </span>
               </div>
             </motion.div>
@@ -303,22 +309,22 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
                     <Award className="w-6 h-6 text-[var(--color-ink)]" />
                   </div>
                   <span className="inline-block px-3 py-1 rounded-full text-[14px] font-black text-amber-900 bg-amber-100 border border-amber-300">
-                    Khusus Paket Pro Bootcamp
+                    {t("bootcamp_only")}
                   </span>
                 </div>
 
                 <h3 className="font-display italic uppercase text-[20px] md:text-[22px] font-black text-[var(--color-ink)] mb-3 leading-snug">
-                  Ujian & Sertifikat BNSP
+                  {t("c5_title")}
                 </h3>
 
-                <p className="text-[15px] md:text-[16px] text-[var(--color-muted-light)] leading-relaxed">
-                  Uji kompetensi resmi berstandar nasional untuk memperkuat bukti keahlianmu saat melamar kerja.
+                <p className="text-[15px] md:text-[16px] text-[var(--color-muted)] leading-relaxed">
+                  {t("c5_desc")}
                 </p>
               </div>
 
               <div className="pt-4 border-t border-amber-200 mt-6">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-100/80 text-amber-900 text-[14px] font-bold">
-                  🎖️ Standar Resmi Nasional
+                  {t("c5_p1")}
                 </span>
               </div>
             </motion.div>
@@ -328,14 +334,20 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
           {/* 3 & 4. Banner Aksi Terintegrasi (Harga Sederhana + Dua Tombol) */}
           <div className="bg-white border-2 border-[var(--color-cream-line)] rounded-[28px] p-8 md:p-10 shadow-lg shadow-black/5 flex flex-col lg:flex-row items-center justify-between gap-8">
             <div className="text-center lg:text-left">
-              <span className="text-[14px] font-bold text-[var(--color-bronze)] uppercase tracking-wider block mb-1">
-                Investasi Terjangkau untuk Masa Depanmu
+              <span className="text-[14px] font-bold text-[var(--color-signal-deep)] uppercase tracking-wider block mb-1">
+                {t("invest")}
               </span>
-              <div className="text-[34px] md:text-[44px] font-black text-[var(--color-ink)] tracking-tight leading-tight mb-1">
-                Mulai dari <span className="text-[var(--color-signal)]">{formatPrice(minPrice)}</span>
-              </div>
-              <p className="text-[15px] text-[var(--color-muted-light)] font-medium">
-                Sekali bayar • Akses video materi selamanya • Tanpa biaya tersembunyi
+              {minPrice !== null ? (
+                <div className="text-[34px] md:text-[44px] font-black text-[var(--color-ink)] tracking-tight leading-tight mb-1">
+                  {t("starting_from")} <span className="text-[var(--color-ink)] underline decoration-[var(--color-signal)] decoration-4 underline-offset-8">{formatPrice(minPrice)}</span>
+                </div>
+              ) : (
+                <div className="text-[24px] md:text-[30px] font-black text-[var(--color-ink)] tracking-tight leading-tight mb-1">
+                  {t("price_updating")}
+                </div>
+              )}
+              <p className="text-[15px] text-[var(--color-muted)] font-medium">
+                {t("price_note")}
               </p>
             </div>
 
@@ -344,24 +356,28 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
                 href="/programs"
                 className="w-full sm:w-auto px-8 py-4 rounded-full bg-[var(--color-signal)] hover:bg-[var(--color-signal-hover)] text-[var(--color-ink)] font-black text-[15px] md:text-[16px] shadow-[var(--shadow-btn)] hover:-translate-y-0.5 transition-all text-center flex items-center justify-center gap-2"
               >
-                <span>Lihat Program & Harga</span>
+                <span>{t("see_programs")}</span>
                 <ChevronRight className="w-5 h-5" strokeWidth={3} />
               </Link>
 
-              <button
+              {hasCatalog && <button
+                type="button"
+                aria-expanded={showPricingTiers}
+                aria-controls="pricing-tiers"
                 onClick={() => setShowPricingTiers(!showPricingTiers)}
                 className="w-full sm:w-auto px-7 py-4 rounded-full bg-[var(--color-paper)] hover:bg-gray-100 border-2 border-[var(--color-ink)]/15 text-[var(--color-ink)] font-bold text-[15px] md:text-[16px] transition-all text-center flex items-center justify-center gap-2"
               >
-                <span>{showPricingTiers ? "Tutup Perbandingan" : "Bandingkan Paket Belajar"}</span>
+                <span>{showPricingTiers ? t("close_compare") : t("compare")}</span>
                 <ChevronDown className={`w-5 h-5 transform transition-transform ${showPricingTiers ? "rotate-180" : ""}`} />
-              </button>
+              </button>}
             </div>
           </div>
 
           {/* Bagian Perbandingan Paket (Terbuka dengan animasi halus jika tombol ditekan) */}
           <AnimatePresence>
-            {showPricingTiers && (
+            {showPricingTiers && hasCatalog && (
               <motion.div
+                id="pricing-tiers"
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
                 exit={{ opacity: 0, height: 0 }}
@@ -370,14 +386,35 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
               >
                 <div className="text-center mb-8">
                   <h3 className="font-display italic uppercase text-[24px] md:text-[28px] font-black text-[var(--color-ink)] mb-2">
-                    Pilihan Paket Belajar — {featuredProgram.name}
+                    {t("packages_for")} {featuredProgram.name}
                   </h3>
-                  <p className="text-[15px] md:text-[16px] text-[var(--color-muted-light)]">
-                    Semua paket mendapatkan akses video penuh. Pilih tingkat pendampingan mentor sesuai kebutuhanmu.
+                  <p className="text-[15px] md:text-[16px] text-[var(--color-muted)]">
+                    {t("packages_desc")}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+                {programsToUse.length > 1 && (
+                  <div className="flex justify-center mb-10">
+                    <div role="group" aria-label={t("choose_program")} className="inline-flex flex-wrap justify-center gap-2 bg-white border border-[var(--color-cream-line)] p-1.5 rounded-full shadow-sm max-w-full">
+                      {programsToUse.map((program: any) => {
+                        const isActive = program.id === featuredProgram?.id;
+                        return (
+                          <button
+                            key={program.id}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => setSelectedProgramId(program.id)}
+                            className={`px-5 py-2 rounded-full text-[15px] transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ink)] ${isActive ? "bg-[var(--color-signal)] text-[var(--color-ink)] font-bold" : "text-[var(--color-muted)] hover:text-[var(--color-ink)] font-medium"}`}
+                          >
+                            {program.shortName || program.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className={`grid grid-cols-1 gap-6 items-stretch ${(featuredProgram.tiers?.length ?? 0) >= 4 ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-3"}`}>
                   {featuredProgram.tiers?.map((tier: any, i: number) => {
                     const originalPrice = tier.original_price ?? tier.originalPrice ?? 0;
                     const price = tier.price ?? 0;
@@ -396,7 +433,7 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
                         {isPopular && (
                           <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
                             <span className="bg-[var(--color-signal)] text-[var(--color-ink)] text-[14px] font-black uppercase tracking-wider px-4 py-1 rounded-full shadow-md">
-                              Paling Populer
+                              {t("popular")}
                             </span>
                           </div>
                         )}
@@ -409,11 +446,11 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
                           <div className="text-center mb-6">
                             {discount > 0 && (
                               <div className="flex items-center justify-center gap-2 mb-1.5">
-                                <span className={`text-[14px] line-through font-bold ${isPopular ? "text-white/50" : "text-[var(--color-muted-light)]"}`}>
+                                <span className={`text-[14px] line-through font-bold ${isPopular ? "text-white/50" : "text-[var(--color-muted)]"}`}>
                                   {formatPrice(originalPrice)}
                                 </span>
                                 <span className="text-[14px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-600">
-                                  Hemat {discount}%
+                                  {t("save")} {discount}%
                                 </span>
                               </div>
                             )}
@@ -422,7 +459,7 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
                             </p>
                           </div>
 
-                          <ul className={`space-y-3 mb-8 text-[14px] md:text-[15px] border-t pt-5 ${isPopular ? "border-white/15 text-white/90" : "border-[var(--color-cream-line)] text-[var(--color-muted-light)]"}`}>
+                          <ul className={`space-y-3 mb-8 text-[14px] md:text-[15px] border-t pt-5 ${isPopular ? "border-white/15 text-white/90" : "border-[var(--color-cream-line)] text-[var(--color-muted)]"}`}>
                             {Array.isArray(tier.features) && tier.features.map((f: string, fi: number) => (
                               <li key={fi} className="flex items-start gap-2.5">
                                 <Check className={`w-4 h-4 shrink-0 mt-0.5 ${isPopular ? "text-[var(--color-signal)]" : "text-emerald-600"}`} strokeWidth={3} />
@@ -440,7 +477,7 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
                               : "bg-[var(--color-ink)] text-white hover:bg-[var(--color-ink-2)]"
                           }`}
                         >
-                          Pilih Paket Ini
+                          {t("choose_package")}
                         </button>
                       </div>
                     );

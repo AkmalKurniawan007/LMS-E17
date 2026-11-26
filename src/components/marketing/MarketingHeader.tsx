@@ -142,10 +142,10 @@ export default function MarketingHeader({
                   onClick={() => {
                     router.push('/pembeli/kelas-saya');
                   }}
-                  className="hidden lg:flex items-center justify-center bg-[var(--color-signal)]/10 hover:bg-[var(--color-signal)]/20 text-[var(--color-signal)] text-sm font-bold px-4 py-2 rounded-full transition-colors border border-[var(--color-signal)]/30"
+                  className={`hidden lg:flex items-center justify-center bg-[var(--color-signal)]/10 hover:bg-[var(--color-signal)]/20 ${isLightHeader ? "text-[var(--color-signal-deep)]" : "text-[var(--color-signal)]"} text-sm font-bold px-4 py-2 rounded-full transition-colors border border-[var(--color-signal)]/30`}
                 >
                   <PlayCircle className="w-4 h-4 mr-2" />
-                  Lanjutkan Belajar
+                  {t("continue_learning")}
                 </button>
                 
                 {userRoleState && internalHasLmsAccess && (
@@ -158,7 +158,7 @@ export default function MarketingHeader({
                     }`}
                   >
                     <UserIcon className="w-4 h-4 mr-2" />
-                    Panel {userRoleState === "admin" ? "Admin" : userRoleState === "mentor" ? "Mentor" : "Siswa"}
+                    {userRoleState === "admin" ? t("panel_admin") : userRoleState === "mentor" ? t("panel_mentor") : t("panel_student")}
                   </NativeLink>
                 )}
 
@@ -169,8 +169,8 @@ export default function MarketingHeader({
                       ? "text-[var(--color-ink)]/70 hover:bg-[var(--color-ink)]/5 hover:text-[var(--color-ink)]"
                       : "text-[var(--color-line-strong)] hover:bg-white/10 hover:text-white"
                   }`}
-                  aria-label="Pengaturan Akun"
-                  title="Pengaturan Akun"
+                  aria-label={t("account_settings")}
+                  title={t("account_settings")}
                 >
                   <UserIcon className="w-5 h-5" />
                 </Link>
@@ -182,7 +182,7 @@ export default function MarketingHeader({
                   className={`hidden sm:flex items-center justify-center bg-transparent text-sm font-semibold p-2 rounded-full transition-colors ${
                     isLightHeader ? "text-[var(--color-ink)]/70 hover:bg-[var(--color-ink)]/5" : "text-[var(--color-line-strong)] hover:bg-white/10"
                   }`}
-                  aria-label="Logout"
+                  aria-label={t("logout")}
                 >
                   <LogOut className="w-5 h-5" />
                 </button>
@@ -201,7 +201,7 @@ export default function MarketingHeader({
                   href="/pembeli/register"
                   className="hidden sm:flex items-center justify-center bg-[var(--color-signal)] hover:bg-[var(--color-signal-hover)] text-[var(--color-ink)] text-sm font-bold px-6 py-2.5 rounded-full transition-transform shadow-[var(--shadow-btn)] focus:outline-none focus:ring-2 focus:ring-[var(--color-signal)]"
                 >
-                  Daftar Bootcamp
+                  {t("register_bootcamp")}
                 </Link>
               </>
             )}
@@ -212,18 +212,21 @@ export default function MarketingHeader({
               className={`flex items-center justify-center p-2 rounded-lg transition-colors ${
                 isLightHeader ? "text-[var(--color-ink)] hover:bg-[var(--color-ink)]/5" : "text-white hover:bg-white/10"
               }`}
-              title="Toggle Language"
+              title={t("toggle_language")}
             >
               <Globe className="w-5 h-5 mr-1" />
               <span className="text-xs font-bold uppercase">{locale === "id" ? "EN" : "ID"}</span>
             </Link>
 
             <button
+              type="button"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="marketing-mobile-menu"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className={`md:hidden w-10 h-10 flex items-center justify-center rounded-lg transition-colors ${
                 isLightHeader ? "text-[var(--color-ink)] hover:bg-[var(--color-ink)]/5" : "text-white hover:bg-white/10"
               }`}
-              aria-label={mobileMenuOpen ? "Tutup menu" : "Buka menu"}
+              aria-label={mobileMenuOpen ? t("close_menu") : t("open_menu")}
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -234,6 +237,7 @@ export default function MarketingHeader({
       <AnimatePresence>
         {mobileMenuOpen && (
           <motion.div
+            id="marketing-mobile-menu"
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
@@ -246,7 +250,7 @@ export default function MarketingHeader({
                   key={link.label}
                   href={getHref(link)}
                   onClick={() => setMobileMenuOpen(false)}
-                  className={`py-4 text-lg text-[var(--color-ink)] hover:text-[var(--color-signal)] border-b border-[var(--color-cream-line)] transition-colors ${link.italic ? 'font-medium italic' : 'font-medium'}`}
+                  className={`py-4 text-lg text-[var(--color-ink)] hover:text-[var(--color-signal-deep)] border-b border-[var(--color-cream-line)] transition-colors ${link.italic ? 'font-medium italic' : 'font-medium'}`}
                 >
                   {link.label}
                 </Link>
@@ -263,7 +267,7 @@ export default function MarketingHeader({
                     className="w-full py-3.5 rounded-lg text-center bg-[var(--color-signal)]/10 text-[var(--color-signal-hover)] font-bold flex items-center justify-center gap-2 border border-[var(--color-signal)]/30"
                   >
                     <PlayCircle className="w-5 h-5" />
-                    Lanjutkan Belajar
+                    {t("continue_learning")}
                   </button>
 
                   {userRoleState && internalHasLmsAccess && (
@@ -273,7 +277,7 @@ export default function MarketingHeader({
                       className="w-full py-3.5 rounded-lg text-center bg-[var(--color-ink)] text-white font-semibold flex items-center justify-center gap-2"
                     >
                       <UserIcon className="w-5 h-5" />
-                      Panel {userRoleState === "admin" ? "Admin" : userRoleState === "mentor" ? "Mentor" : "Siswa"}
+                      {userRoleState === "admin" ? t("panel_admin") : userRoleState === "mentor" ? t("panel_mentor") : t("panel_student")}
                     </NativeLink>
                   )}
 
@@ -283,14 +287,14 @@ export default function MarketingHeader({
                     className="w-full py-3.5 rounded-lg text-center bg-[var(--color-paper)] text-[var(--color-ink)] font-semibold flex items-center justify-center gap-2 border border-[var(--color-cream-line)]"
                   >
                     <UserIcon className="w-5 h-5" />
-                    Pengaturan Akun
+                    {t("account_settings")}
                   </Link>
 
                   <button
                     onClick={handleLogout}
                     className="w-full py-3.5 rounded-lg text-center bg-[var(--color-paper)] text-[var(--color-muted)] font-semibold mt-2 border border-[var(--color-cream-line)]"
                   >
-                    Keluar
+                    {t("logout")}
                   </button>
                 </>
               ) : (
@@ -300,14 +304,14 @@ export default function MarketingHeader({
                     onClick={() => setMobileMenuOpen(false)}
                     className="w-full py-3.5 rounded-lg text-center text-[var(--color-ink)] border border-[var(--color-line-strong)] font-medium"
                   >
-                    Masuk
+                    {t("login")}
                   </Link>
                   <Link
                     href="/pembeli/register"
                     onClick={() => setMobileMenuOpen(false)}
                     className="w-full py-3.5 rounded-lg text-center bg-[var(--color-signal)] text-[var(--color-ink)] font-bold"
                   >
-                    Daftar Bootcamp
+                    {t("register_bootcamp")}
                   </Link>
                 </>
               )}

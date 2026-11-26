@@ -81,7 +81,7 @@ export default function HowItWorksSection() {
           <h2 className="font-display italic uppercase font-extrabold text-[36px] md:text-[48px] lg:text-[56px] leading-[1] tracking-tight text-[var(--color-ink)] mb-5">
             {t("title")}
           </h2>
-          <p className="text-[17px] text-[var(--color-muted-light)] font-medium leading-relaxed">
+          <p className="text-[17px] text-[var(--color-muted)] font-medium leading-relaxed">
             {t("subtitle")}
           </p>
         </motion.div>
@@ -127,7 +127,7 @@ export default function HowItWorksSection() {
 
                 <div className="lg:pr-4">
                   <div className="flex items-center gap-2 mb-2 mt-2">
-                    <span className="font-mono text-xs font-bold text-[var(--color-bronze)] tracking-widest">LANGKAH {step.id}</span>
+                    <span className="font-mono text-xs font-bold text-[var(--color-signal-deep)] tracking-widest">{t("step", { n: step.id })}</span>
                     {step.badge && (
                       <span className="bg-[var(--color-ink)] text-[var(--color-signal)] px-2 py-0.5 rounded text-[10px] font-bold tracking-wider">
                         {step.badge}
@@ -135,7 +135,7 @@ export default function HowItWorksSection() {
                     )}
                   </div>
                   <h3 className="text-[20px] font-bold text-[var(--color-ink)] mb-2 leading-snug">{step.title}</h3>
-                  <p className="text-[var(--color-muted-light)] text-[15px] leading-relaxed">{step.description}</p>
+                  <p className="text-[var(--color-muted)] text-[15px] leading-relaxed">{step.description}</p>
                 </div>
               </motion.li>
             );

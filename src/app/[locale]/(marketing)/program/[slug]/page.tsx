@@ -2,29 +2,38 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import MarketingHeader from "@/components/marketing/MarketingHeader";
 import FooterSection from "@/components/marketing/sections/FooterSection";
+import WhatsAppFAB from "@/components/marketing/sections/WhatsAppFAB";
 import ProgramContentView from "@/components/marketing/sections/ProgramContentView";
 import { type MarketingCurriculumItem } from "@/app/(lms)/(dashboard)/admin/marketing/program-actions";
 import { getMarketingSession, checkProgramAccess } from "@/utils/marketing-auth";
+import { localizedAlternates } from "@/lib/seo";
+import { getTranslations } from "next-intl/server";
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+export async function generateMetadata({ params }: { params: Promise<{ slug: string; locale: string }> }) {
   const resolvedParams = await params;
   const supabase = await createClient();
   const { data } = await supabase
     .from('marketing_programs')
     .select('name, description')
     .eq('slug', resolvedParams.slug)
-    .single();
+    .eq('is_active', true)
+    .maybeSingle();
   
-  if (!data) return { title: 'Program Tidak Ditemukan' };
+  if (!data) {
+    const tc = await getTranslations({ locale: resolvedParams.locale, namespace: "Common" });
+    return { title: tc("not_found_title"), robots: { index: false } };
+  }
   
   return {
-    title: `${data.name} | LMS E17`,
-    description: data.description
+    title: `${data.name} | E17 Course`,
+    description: data.description,
+    alternates: localizedAlternates(`/program/${resolvedParams.slug}`, resolvedParams.locale),
   };
 }
 
-export default async function ProgramDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function ProgramDetailPage({ params }: { params: Promise<{ slug: string; locale: string }> }) {
   const resolvedParams = await params;
+  const tc = await getTranslations({ locale: resolvedParams.locale, namespace: "Common" });
   const supabase = await createClient();
   const { isLoggedIn, userId, purchasedProgramId, role, hasLmsAccess } = await getMarketingSession();
   
@@ -51,6 +60,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
     .from('marketing_program_tiers')
     .select('tier_type, label, price, original_price, features, sort_order, is_popular')
     .eq('program_id', program.id)
+    .eq('is_active', true)
     .order('sort_order', { ascending: true });
 
   // 3. Process Curriculum for outline
@@ -74,7 +84,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
     const totalMinutes = Math.round(totalSeconds / 60);
     const hours = Math.floor(totalMinutes / 60);
     const mins = totalMinutes % 60;
-    totalDurationFormatted = hours > 0 ? `${hours} jam ${mins} menit` : `${mins} menit`;
+    totalDurationFormatted = hours > 0 ? tc("duration_hm_long", { h: hours, m: mins }) : tc("duration_m_long", { m: mins });
   }
 
   const descriptionParagraphs = (program as any).full_description 
@@ -101,6 +111,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
       />
       
       <FooterSection />
+      <WhatsAppFAB programName={program.name} />
     </div>
   );
 }

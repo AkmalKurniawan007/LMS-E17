@@ -219,7 +219,8 @@ export default function LeadsClientPage({
                         </div>
                         <span className="mt-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 font-medium w-fit">
                           {lead.source === 'web_register' ? 'Register Web' : 
-                           lead.source === 'web_checkout_guest' ? 'Guest Checkout' : lead.source}
+                           lead.source === 'web_checkout_guest' ? 'Guest Checkout' :
+                           lead.source === 'whatsapp_form' ? 'Form Konsultasi' : lead.source}
                         </span>
                       </div>
                     </td>

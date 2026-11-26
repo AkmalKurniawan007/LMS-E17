@@ -2222,7 +2222,9 @@ describe('SUITE 6: Marketing Buyer Route & Navigation Integration', () => {
   test('6.6 Kelas Saya page contains authenticated entry link outside empty orders ternary with prefetch={false}', () => {
     const source = fs.readFileSync(path.resolve(__dirname, '../src/app/[locale]/(marketing)/pembeli/kelas-saya/page.tsx'), 'utf8');
     assert.ok(source.includes('/pembeli/publikasi-portofolio'));
-    assert.ok(source.includes('Publikasi Portofolio'));
+    // Visible copy lives in the message catalog; the page only references the key.
+    const idCatalog = fs.readFileSync(path.resolve(__dirname, '../src/messages/id.json'), 'utf8');
+    assert.ok(source.includes('Publikasi Portofolio') || idCatalog.includes('"Publikasi Portofolio"'));
     assert.ok(source.includes('prefetch={false}'));
 
     const linkPos = source.indexOf('/pembeli/publikasi-portofolio');

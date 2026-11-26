@@ -1,22 +1,21 @@
-"use client";
-
 import React from "react";
-import Link from "next/link";
+import { Link } from "@/i18n/routing";
 import { MessageCircle } from "lucide-react";
-import { motion, useReducedMotion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import { whatsappNumber } from "../data/marketing-data";
+import Reveal from "../Reveal";
 
+// Server component; hanya animasi scroll (Reveal) yang berjalan di browser.
 export default function FinalCTA({ dbContent = {}, whatsappDb = {} }: { dbContent?: any, whatsappDb?: any }) {
-  const reduce = useReducedMotion();
   const t = useTranslations("FinalCTA");
+  const tc = useTranslations("Common");
   const headline = t("title");
   const subheadline = t("subtitle");
   const ctaPrimaryText = t("cta_primary");
   const ctaSecondaryText = t("cta_secondary");
 
   const waNumber = whatsappDb.number || whatsappNumber;
-  const waGreeting = whatsappDb.greeting || "Halo Tim E17, saya masih pemula dan ingin konsultasi paket mana yang paling cocok untuk tujuan belajar saya. Bisa dibantu?";
+  const waGreeting = whatsappDb.greeting || tc("wa_greeting");
   const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(waGreeting)}`;
 
   return (
@@ -26,14 +25,10 @@ export default function FinalCTA({ dbContent = {}, whatsappDb = {} }: { dbConten
       <svg aria-hidden className="absolute -right-16 -bottom-16 w-80 h-80 text-[var(--color-bronze)]/10 pointer-events-none" fill="currentColor" viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" /></svg>
       
       <div className="max-w-[1200px] mx-auto px-6 text-center relative z-10 flex flex-col items-center">
-        <motion.div
-          initial={reduce ? { opacity: 1, y: 0 } : { opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-60px" }}
-          transition={{ duration: reduce ? 0 : 0.6 }}
-          className="max-w-3xl"
-        >
-          <h2 className="font-display italic uppercase text-[40px] md:text-[56px] lg:text-[72px] font-black text-[var(--color-ink)] leading-[1.05] tracking-tight mb-6" dangerouslySetInnerHTML={{ __html: headline }} />
+        <Reveal y={24} margin="-60px" className="max-w-3xl">
+          <h2 className="font-display italic uppercase text-[40px] md:text-[56px] lg:text-[72px] font-black text-[var(--color-ink)] leading-[1.05] tracking-tight mb-6">
+            {headline}
+          </h2>
           <p className="text-[17px] md:text-[20px] text-[var(--color-ink)]/70 mb-12 font-medium max-w-xl mx-auto">
             {subheadline}
           </p>
@@ -55,7 +50,7 @@ export default function FinalCTA({ dbContent = {}, whatsappDb = {} }: { dbConten
               {ctaSecondaryText}
             </a>
           </div>
-        </motion.div>
+        </Reveal>
       </div>
     </section>
   );

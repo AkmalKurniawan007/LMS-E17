@@ -85,7 +85,7 @@ export default function VideoGallery({
             <h2 className="font-display italic uppercase font-extrabold text-[36px] md:text-[48px] lg:text-[56px] leading-[1] tracking-tight text-[var(--color-ink)] mb-5">
               {t("title1")} <span className="relative inline-block isolate">{t("title2")}<span aria-hidden className="absolute left-0 -bottom-1 h-[6px] w-full bg-[var(--color-signal)] -skew-x-12 -z-10" /></span>
             </h2>
-            <p className="text-[17px] text-[var(--color-muted-light)] font-medium leading-relaxed">
+            <p className="text-[17px] text-[var(--color-muted)] font-medium leading-relaxed">
               {t("subtitle")}
             </p>
           </motion.div>
@@ -97,7 +97,7 @@ export default function VideoGallery({
             <div 
               ref={tablistRef}
               role="tablist" 
-              aria-label="Pilih program belajar"
+              aria-label={t("choose_program")}
               className="inline-flex gap-2 max-w-full overflow-x-auto hide-scrollbar pb-2"
             >
               {programsToUse.map((program, idx) => {
@@ -116,7 +116,7 @@ export default function VideoGallery({
                     className={`px-6 py-2.5 rounded-full text-[15px] font-bold transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-signal)] whitespace-nowrap border ${
                       isActive
                         ? "bg-[var(--color-ink)] text-[var(--color-signal)] border-[var(--color-ink)] shadow-[0_6px_20px_rgba(14,13,10,0.25)]"
-                        : "bg-[var(--color-bg)] text-[var(--color-muted-light)] border-[var(--color-cream-line)] hover:text-[var(--color-ink)] hover:border-[var(--color-bronze)]"
+                        : "bg-[var(--color-bg)] text-[var(--color-muted)] border-[var(--color-cream-line)] hover:text-[var(--color-ink)] hover:border-[var(--color-bronze)]"
                     }`}
                   >
                     {program.shortName || program.name}
@@ -196,6 +196,8 @@ function ProgramTrackCard({
   userRole?: string | null,
   onActivate: () => void
 }) {
+  const t = useTranslations("Curriculum");
+  const tc = useTranslations("Common");
   const supabase = createClient();
   
   const [materials, setMaterials] = useState<any[]>([]);
@@ -239,8 +241,8 @@ function ProgramTrackCard({
           }`}>
             {program.name}
           </h2>
-          <span className={`text-[14px] font-bold text-[var(--color-bronze)] opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 ${isLeftCard ? 'ml-auto' : 'mr-auto'}`}>
-            Lihat Kurikulum &rarr;
+          <span className={`text-[14px] font-bold text-[var(--color-signal-deep)] opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 ${isLeftCard ? 'ml-auto' : 'mr-auto'}`}>
+            {t("see_curriculum")} &rarr;
           </span>
         </div>
       </button>
@@ -299,7 +301,7 @@ function ProgramTrackCard({
     const totalMinutes = Math.round(totalSeconds / 60);
     const hours = Math.floor(totalMinutes / 60);
     const mins = totalMinutes % 60;
-    return hours > 0 ? `${hours} jam ${mins} menit` : `${mins} menit`;
+    return hours > 0 ? tc("duration_hm_long", { h: hours, m: mins }) : tc("duration_m_long", { m: mins });
   };
 
   const totalSessions = program.curriculum?.length || materials.length || 0;
@@ -309,7 +311,7 @@ function ProgramTrackCard({
   const MetaPills = () => (
     <>
       <span className="bg-white/5 border border-white/15 text-white px-3 py-1.5 rounded-full font-mono text-[13px] font-bold">
-        {totalSessions} sesi
+        {t("sessions_short", { count: totalSessions })}
       </span>
       {totalDuration && (
         <span className="bg-white/5 border border-white/15 text-white px-3 py-1.5 rounded-full font-mono text-[13px] font-bold">
@@ -338,7 +340,7 @@ function ProgramTrackCard({
           <h2 className="font-display italic uppercase text-[28px] lg:text-[40px] font-extrabold tracking-tight text-white mb-3 leading-[1.05]">
             {program.name}
           </h2>
-          <p className="text-[16px] lg:text-[17px] text-[var(--color-muted)] lg:line-clamp-2">
+          <p className="text-[16px] lg:text-[17px] text-[var(--color-muted-light)] lg:line-clamp-2">
             {program.description}
           </p>
         </div>
@@ -352,7 +354,7 @@ function ProgramTrackCard({
             href={`/program/${program.id}`}
             className="group bg-[var(--color-signal)] hover:bg-[var(--color-signal-hover)] text-[var(--color-ink)] px-7 py-3 rounded-full font-bold transition-all hover:-translate-y-0.5 shadow-[var(--shadow-btn)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-signal)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-ink)] min-h-[48px] inline-flex items-center justify-center gap-2"
           >
-            Lihat Paket
+            {t("see_packages")}
             <svg className="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 12h14M12 5l7 7-7 7" /></svg>
           </Link>
         </div>
@@ -377,14 +379,14 @@ function ProgramTrackCard({
           ) : isGuest ? (
             <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[var(--color-ink-2)]">
               <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-6">
-                <Lock className="w-10 h-10 text-[var(--color-locked)]" aria-label="Konten terkunci" />
+                <Lock className="w-10 h-10 text-[var(--color-locked)]" aria-label={t("locked_aria")} />
               </div>
-              <h3 className="text-white text-[24px] font-black mb-3">Materi Terkunci</h3>
+              <h3 className="text-white text-[24px] font-black mb-3">{t("locked")}</h3>
               <p className="text-white/60 text-[15px] max-w-md mx-auto font-medium mb-6">
-                Masuk untuk lihat cuplikan.
+                {t("login_preview")}
               </p>
               <Link href="/pembeli/login" className="bg-[var(--color-signal)] text-[var(--color-ink)] px-6 rounded-full text-[15px] font-bold hover:brightness-110 transition-all flex items-center justify-center min-h-[44px]">
-                Masuk
+                {t("login")}
               </Link>
             </div>
           ) : (
@@ -407,7 +409,7 @@ function ProgramTrackCard({
                 <div className="text-center">
                   <PlayCircle className="w-12 h-12 text-white/40 mx-auto mb-3" />
                   <p className="text-white/40 text-[14px]">
-                    Video belum tersedia.
+                    {t("video_unavailable")}
                   </p>
                 </div>
               )}
@@ -463,13 +465,13 @@ function ProgramTrackCard({
                     onClick={() => setShowAllMobile(true)}
                     className="lg:hidden p-4 w-full text-center text-[14px] font-bold text-[var(--color-ink)] hover:bg-[var(--color-bg)] flex items-center justify-center min-h-[56px]"
                   >
-                    Lihat {materials.length - 5} sesi lainnya
+                    {t("see_more_sessions", { count: materials.length - 5 })}
                   </button>
                 )}
               </>
             ) : (
               <div className="p-6 text-center text-[var(--color-muted)] text-[14px]">
-                Materi sedang disiapkan.
+                {t("preparing")}
               </div>
             )}
           </div>
@@ -483,7 +485,7 @@ function ProgramTrackCard({
           href={`/program/${program.id}`}
           className="w-full bg-[var(--color-signal)] text-[var(--color-ink)] px-8 py-3 rounded-full font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-signal)] min-h-[48px] inline-flex items-center justify-center"
         >
-          Lihat Paket
+          {t("see_packages")}
         </Link>
       </div>
     </div>

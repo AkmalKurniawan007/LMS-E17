@@ -25,7 +25,7 @@ function harness(o={}){
  react:{__esModule:true,...fakeReact,default:fakeReact},'server-only':{},
  'next/navigation':{useSearchParams:()=>params,useRouter:()=>({push:v=>nav.push(v),replace:v=>nav.push(v)})},
  '@/i18n/routing':{useRouter:()=>({push:v=>nav.push(v),replace:v=>nav.push(v)}),Link:'a'},
- 'next/link':{__esModule:true,default:'a'},'next-intl':{useTranslations:()=>key=>key,useLocale:()=>o.locale||'id'},
+ 'next/link':{__esModule:true,default:'a'},'next-intl':require('./intl-test-messages.cjs').nextIntlMock(()=>o.locale||'id'),
  '@/components/ui/button':{Button:'button'},'lucide-react':new Proxy({},{get:()=>()=>null}),
  '@/utils/supabase/client':{createClient:()=>client},'@/utils/supabase/server':{createClient:async()=>{calls.push(['createClient']);return client;}},
  '@/lib/sensitive-read-auth.server':{verifyAdminSensitiveRead:async()=>o.isAdmin?({ok:true,sessionClient:client,userId:USER,user:{id:USER},role:'admin'}):({ok:false}),isStrictUuid:v=>typeof v==='string'&&/^[0-9a-f-]{36}$/.test(v)},
@@ -72,7 +72,7 @@ function harness(o={}){
 }
 function nodes(t){if(t==null)return[];if(Array.isArray(t))return t.flatMap(nodes);if(typeof t!=='object')return[];return[t,...nodes(t.props?.children)];}
 function text(t){if(t==null)return'';if(Array.isArray(t))return t.map(text).join(' ');if(typeof t==='string'||typeof t==='number')return String(t);return text(t.props?.children);}
-const submit=t=>nodes(t).find(n=>n.type==='button'&&typeof n.props.onClick==='function'&&/Beli \d+ Modul|checkout_btn|Bayar Sandbox|Bayar Selisih/.test(text(n)));
+const submit=t=>nodes(t).find(n=>n.type==='button'&&typeof n.props.onClick==='function'&&/Beli \d+ Modul|checkout_btn|Selesaikan Pembayaran|Bayar Sandbox|Bayar Selisih/.test(text(n)));
 const input=(ids=[MODULE])=>({programId:PROGRAM,moduleIds:ids,paymentMethod:'manual_transfer',paymentAccountId:ACCOUNT,requestKey:'req_synthetic_checkout_key'});
 const dal=h=>h.load('src/lib/modular-checkout.server.ts').createModularOrderAction;
 
@@ -112,8 +112,8 @@ test('bundle summary shows the sale price when there is no valid original price'
   const tree=await ready(h);
   const line=nodes(tree).filter(n=>n.type==='div').map(text).find(value=>/^Program\s+\(\s*complete\s*\)\s+\d+\s*$/.test(value));
   assert.equal(line?.trim().split(/\s+/).at(-1),String(displayed),`bundle line: original price ${original}`);
-  assert.match(text(tree),/\btotal\s+100000\b/);
-  if(discount)assert.match(text(tree),/\bdiscount\s+-\s*50000\b/);
+  assert.match(text(tree),/Total Pembayaran\s+100000\b/);
+  if(discount)assert.match(text(tree),/Diskon Spesial\s+-\s*50000\b/);
  }
 });
 test('actual checkout handler serializes two clicks before React rerenders',async()=>{

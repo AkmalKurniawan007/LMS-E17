@@ -5,8 +5,9 @@ import Image from "next/image"
 import { AnimatePresence, motion } from "framer-motion"
 
 const backgrounds = [
-  "/assets/BG LOGIN 1.jpg",
-  "/assets/BG LOGIN 2.jpg",
+  // Versi WebP 1920px (~130 KB) dari "BG LOGIN 1/2.jpg" (2,5–2,8 MB).
+  "/assets/bg-login-1.webp",
+  "/assets/bg-login-2.webp",
 ]
 
 export default function BackgroundSlider() {

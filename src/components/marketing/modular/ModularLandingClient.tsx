@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
 import { useRouter, Link } from "@/i18n/routing"
+import { useLocale, useTranslations } from "next-intl"
 import {
   Layers,
   ShieldCheck,
@@ -45,6 +46,8 @@ export function ModularLandingClient({
   userOwnedModuleIds = [],
   catalogError = null,
 }: ModularLandingClientProps) {
+  const t = useTranslations("ModularLanding")
+  const locale = useLocale()
   const router = useRouter()
   const searchParams = useSearchParams()
   const programIdentifier = program.slug || program.id
@@ -96,7 +99,7 @@ export function ModularLandingClient({
         program.id
       )
       if (!val.valid) {
-        setSelectionError(val.error || "Pilihan modul tidak valid")
+        setSelectionError(val.error || t("invalid_selection"))
         setSelectedModuleIds(parsed.validIds)
       } else {
         setSelectedModuleIds(parsed.validIds)
@@ -149,14 +152,14 @@ export function ModularLandingClient({
   // Handle user toggle selection and synchronize to URL search params
   const handleSelectionChange = (newIds: string[]) => {
     if (newIds.length > 50) {
-      setSelectionError("Pilihan modul melebihi batas maksimum (50 modul)")
+      setSelectionError(t("max_modules"))
       setSelectedModuleIds(newIds)
       return
     }
 
     const val = validateModuleSelectionAgainstCatalog(newIds, publishedModules, program.id)
     if (!val.valid) {
-      setSelectionError(val.error || "Pilihan modul tidak valid")
+      setSelectionError(val.error || t("invalid_selection"))
       setSelectedModuleIds(newIds)
       return
     }
@@ -206,25 +209,25 @@ export function ModularLandingClient({
           {/* Breadcrumbs */}
           <div className="flex items-center gap-2 text-xs text-slate-400 mb-6 flex-wrap">
             <Link href="/" className="hover:text-white transition-colors flex items-center gap-1">
-              <ArrowLeft className="w-3.5 h-3.5" /> Beranda
+              <ArrowLeft className="w-3.5 h-3.5" /> {t("home")}
             </Link>
             <span>/</span>
             <Link href={`/program/${encodeURIComponent(programIdentifier)}`} className="hover:text-white transition-colors">
               {program.short_name || program.name}
             </Link>
             <span>/</span>
-            <span className="text-orange-400 font-semibold">Belajar Mandiri (Self Paced)</span>
+            <span className="text-orange-400 font-semibold">{t("self_paced")}</span>
           </div>
 
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300 font-bold text-xs uppercase tracking-wider mb-5">
               <Layers className="w-3.5 h-3.5 text-orange-400" />
-              Paket 1: Belajar Mandiri (Self Paced)
+              {t("package1")}
             </div>
 
             <h1 className="font-display italic uppercase text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-[1.1] mb-5">
-              PILIH MODUL SESUAI <br className="hidden sm:block" />
-              <span className="text-orange-400">KEBUTUHAN BELAJAR ANDA</span>
+              {t("hero1")} <br className="hidden sm:block" />
+              <span className="text-orange-400">{t("hero2")}</span>
             </h1>
 
             {/* Authoritative program description rendered */}
@@ -236,9 +239,9 @@ export function ModularLandingClient({
             <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs sm:text-sm leading-relaxed mb-8 flex items-start gap-3">
               <Info className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold text-amber-100">Informasi Pembelian Modul Mandiri:</p>
+                <p className="font-bold text-amber-100">{t("info_title")}</p>
                 <p className="mt-0.5 text-amber-200/90">
-                  Pemilihan modul dan pratinjau checkout tersedia; pembayaran modul belum aktif secara daring. Anda dapat memilih modul untuk melihat rincian biaya sebelum mendaftar ke admin.
+                  {t("info_desc")}
                 </p>
               </div>
             </div>
@@ -246,15 +249,15 @@ export function ModularLandingClient({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-white/10">
               <div className="flex items-start gap-2.5">
                 <CheckCircle className="w-4 h-4 text-emerald-400 mt-1 shrink-0" />
-                <span className="text-xs text-slate-300">Bayar hanya untuk modul yang Anda pilih</span>
+                <span className="text-xs text-slate-300">{t("b1")}</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle className="w-4 h-4 text-emerald-400 mt-1 shrink-0" />
-                <span className="text-xs text-slate-300">Akses video materi pembelajaran mandiri</span>
+                <span className="text-xs text-slate-300">{t("b2")}</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle className="w-4 h-4 text-emerald-400 mt-1 shrink-0" />
-                <span className="text-xs text-slate-300">Transparan tanpa biaya tersembunyi</span>
+                <span className="text-xs text-slate-300">{t("b3")}</span>
               </div>
             </div>
           </div>
@@ -268,7 +271,7 @@ export function ModularLandingClient({
           <div className="max-w-xl mx-auto p-6 rounded-2xl border border-rose-300 bg-rose-50 text-rose-900 mb-8 flex items-start gap-3">
             <AlertCircle className="w-6 h-6 text-rose-600 shrink-0 mt-0.5" />
             <div>
-              <h2 className="font-bold text-sm">Gagal Memuat Katalog Modul</h2>
+              <h2 className="font-bold text-sm">{t("catalog_error_title")}</h2>
               <p className="text-xs text-rose-700 mt-1">{catalogError}</p>
             </div>
           </div>
@@ -279,8 +282,8 @@ export function ModularLandingClient({
           <div className="p-4 sm:p-5 rounded-2xl border-2 border-rose-300 bg-rose-50 text-rose-900 mb-8 flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             <div className="flex-1">
-              <h3 className="font-bold text-sm">Pilihan Modul Tidak Valid</h3>
-              <p className="text-xs text-rose-700 mt-0.5">{activeError}</p>
+              <h3 className="font-bold text-sm">{t("invalid_selection_title")}</h3>
+              <p className="text-xs text-rose-700 mt-0.5">{locale === "en" ? t("invalid_selection_detail") : activeError}</p>
             </div>
           </div>
         )}
@@ -290,15 +293,15 @@ export function ModularLandingClient({
             <div className="w-16 h-16 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center mx-auto mb-4">
               <Layers className="w-8 h-8" />
             </div>
-            <h2 className="text-xl font-bold text-slate-900 mb-2">Modul Belum Tersedia</h2>
+            <h2 className="text-xl font-bold text-slate-900 mb-2">{t("no_modules")}</h2>
             <p className="text-sm text-slate-600 leading-relaxed mb-6">
-              Program ini belum membuka pilihan modul pecahan untuk pembelian mandiri. Silakan cek kembali nanti atau lihat pilihan paket lengkap program.
+              {t("no_modules_desc")}
             </p>
             <Link
               href={`/program/${encodeURIComponent(programIdentifier)}`}
               className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition-colors"
             >
-              Lihat Paket Program Lengkap
+              {t("full_packages")}
             </Link>
           </div>
         ) : (
@@ -307,10 +310,10 @@ export function ModularLandingClient({
             <div className="lg:col-span-8 space-y-6">
               <div>
                 <h2 className="font-display italic uppercase text-2xl font-black text-slate-900 tracking-tight">
-                  Daftar Modul Kurikulum
+                  {t("module_list")}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                  Centang modul di bawah. Anda dapat membuka silabus untuk melihat rincian topik pelajaran di setiap modul.
+                  {t("module_list_desc")}
                 </p>
               </div>
 
@@ -327,7 +330,7 @@ export function ModularLandingClient({
             <div className="hidden lg:block lg:col-span-4">
               <div className="sticky top-28 rounded-3xl bg-slate-900 text-white p-6 shadow-xl border border-slate-800">
                 <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-5">
-                  <h3 className="font-bold text-base text-white">Ringkasan Pilihan</h3>
+                  <h3 className="font-bold text-base text-white">{t("summary")}</h3>
                   <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300 border border-orange-500/30">
                     Self Paced
                   </span>
@@ -335,16 +338,16 @@ export function ModularLandingClient({
 
                 <div className="space-y-4 mb-6">
                   <div className="flex justify-between items-start text-xs">
-                    <span className="text-slate-400">Program:</span>
+                    <span className="text-slate-400">{t("program")}</span>
                     <span className="text-slate-200 font-semibold text-right max-w-[65%] truncate">
                       {program.name}
                     </span>
                   </div>
 
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-400">Modul Dipilih:</span>
+                    <span className="text-slate-400">{t("selected_label")}</span>
                     <span className="font-bold text-orange-400">
-                      {catalogValidation.selectedModules.length} dari {publishedModules.length} Modul
+                      {t("selected_of", { selected: catalogValidation.selectedModules.length, total: publishedModules.length })}
                     </span>
                   </div>
 
@@ -366,10 +369,10 @@ export function ModularLandingClient({
                     <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
                       <p className="font-semibold flex items-center gap-1.5">
                         <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        Belum ada modul dipilih
+                        {t("none_selected")}
                       </p>
                       <p className="text-[11px] text-amber-200/80 mt-1">
-                        Centang minimal 1 modul di sebelah kiri untuk melanjutkan ke checkout.
+                        {t("none_selected_desc")}
                       </p>
                     </div>
                   )}
@@ -379,8 +382,8 @@ export function ModularLandingClient({
                 <div className="border-t border-white/10 pt-4 mb-6">
                   <div className="flex justify-between items-end">
                     <div>
-                      <span className="text-xs text-slate-400 block">Total Investasi</span>
-                      <span className="text-xs text-slate-500">Dihitung dari modul terpilih</span>
+                      <span className="text-xs text-slate-400 block">{t("total")}</span>
+                      <span className="text-xs text-slate-500">{t("total_desc")}</span>
                     </div>
                     <span className="text-2xl font-black text-white font-mono">
                       {formatPrice(dynamicTotalIdr)}
@@ -396,12 +399,12 @@ export function ModularLandingClient({
                   className="w-full py-4 px-6 rounded-2xl bg-orange-500 hover:bg-orange-600 disabled:bg-slate-800 disabled:text-slate-500 text-white font-extrabold text-sm transition-all shadow-lg hover:shadow-orange-500/20 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {activeError ? (
-                    "Pilihan Modul Tidak Valid"
+                    t("invalid_selection_title")
                   ) : selectedModuleIds.length === 0 ? (
-                    "Pilih Minimal 1 Modul"
+                    t("choose_min_one")
                   ) : (
                     <>
-                      <span>Lanjut ke Checkout</span>
+                      <span>{t("to_checkout")}</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
@@ -409,7 +412,7 @@ export function ModularLandingClient({
 
                 <p className="text-[11px] text-slate-400 text-center mt-4 flex items-center justify-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  Pratinjau ringkasan pesanan sebelum konfirmasi admin
+                  {t("preview_note")}
                 </p>
               </div>
             </div>
@@ -423,7 +426,7 @@ export function ModularLandingClient({
           <div className="flex items-center justify-between gap-3 max-w-md mx-auto">
             <div>
               <span className="text-[11px] text-slate-400 block">
-                {catalogValidation.selectedModules.length} Modul Dipilih
+                {t("selected_count", { count: catalogValidation.selectedModules.length })}
               </span>
               <span className="text-lg font-black text-orange-400 font-mono">
                 {formatPrice(dynamicTotalIdr)}
@@ -438,10 +441,10 @@ export function ModularLandingClient({
             >
               <span>
                 {activeError
-                  ? "Pilihan Tidak Valid"
+                  ? t("invalid_short")
                   : selectedModuleIds.length === 0
-                  ? "Pilih Modul"
-                  : "Lanjut ke Checkout"}
+                  ? t("choose_modules")
+                  : t("to_checkout")}
               </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>

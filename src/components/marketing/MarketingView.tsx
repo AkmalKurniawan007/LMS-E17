@@ -1,6 +1,4 @@
 import React from "react";
-import Link from "next/link";
-import { Menu, X } from "lucide-react";
 
 import HeroSection from "./sections/HeroSection";
 import StorySection from "./sections/StorySection";
@@ -10,6 +8,7 @@ import ProjectShowcaseSection from "./sections/ProjectShowcaseSection";
 import HowItWorksSection from "./sections/HowItWorksSection";
 import FAQSection from "./sections/FAQSection";
 import FinalCTA from "./sections/FinalCTA";
+import ConsultationSection from "./sections/ConsultationSection";
 import FooterSection from "./sections/FooterSection";
 import WhatsAppFAB from "./sections/WhatsAppFAB";
 import ScrollProgressBar from "./sections/ScrollProgressBar";
@@ -54,6 +53,7 @@ export default function MarketingView({
       />
       <HowItWorksSection />
       <FAQSection />
+      <ConsultationSection dbPrograms={dbPrograms} />
       <FinalCTA />
       <FooterSection dbPrograms={dbPrograms} />
       <WhatsAppFAB />

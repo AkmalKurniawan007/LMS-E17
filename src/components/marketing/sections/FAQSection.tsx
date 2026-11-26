@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Plus } from "lucide-react";
-import { faqData } from "../data/marketing-data";
 import { useTranslations } from "next-intl";
 
 function FAQItem({
@@ -21,6 +20,9 @@ function FAQItem({
   index: number;
   reduce: boolean | null;
 }) {
+  const baseId = useId();
+  const buttonId = `${baseId}-question`;
+  const panelId = `${baseId}-answer`;
   return (
     <motion.div
       initial={reduce ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }}
@@ -36,8 +38,12 @@ function FAQItem({
         className={`absolute left-0 top-0 bottom-0 w-1 transition-colors duration-300 ${isOpen ? "bg-[var(--color-signal)]" : "bg-transparent"}`} 
       />
       <button
+        type="button"
+        id={buttonId}
+        aria-expanded={isOpen}
+        aria-controls={panelId}
         onClick={onToggle}
-        className="w-full flex items-center justify-between py-6 px-6 lg:px-8 text-left cursor-pointer group focus:outline-none focus-visible:bg-[var(--color-paper)]"
+        className="w-full flex items-center justify-between py-6 px-6 lg:px-8 text-left cursor-pointer group focus:outline-none focus-visible:bg-[var(--color-paper)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-signal-deep)]"
       >
         <span
           className={`text-[17px] md:text-[19px] font-bold pr-8 transition-colors duration-200 ${
@@ -47,12 +53,13 @@ function FAQItem({
           {question}
         </span>
         <motion.div
+          aria-hidden
           animate={{ rotate: isOpen ? 45 : 0 }}
           transition={{ duration: reduce ? 0 : 0.3, type: "spring", stiffness: 200, damping: 20 }}
           className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors duration-300 border ${
             isOpen
               ? "bg-[var(--color-signal)] text-[var(--color-ink)] border-[var(--color-signal)]"
-              : "bg-transparent text-[var(--color-muted)] border-[var(--color-muted-light)] group-hover:border-[var(--color-ink)] group-hover:text-[var(--color-ink)]"
+              : "bg-transparent text-[var(--color-muted)] border-[var(--color-muted)] group-hover:border-[var(--color-ink)] group-hover:text-[var(--color-ink)]"
           }`}
         >
           <Plus className="w-5 h-5" strokeWidth={2.5} />
@@ -62,6 +69,9 @@ function FAQItem({
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            id={panelId}
+            role="region"
+            aria-labelledby={buttonId}
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
@@ -69,7 +79,7 @@ function FAQItem({
             className="overflow-hidden"
           >
             <div className="px-6 lg:px-8 pb-8 pt-0">
-              <p className="text-[var(--color-muted-light)] text-[15px] md:text-[16px] leading-relaxed max-w-3xl">
+              <p className="text-[var(--color-muted)] text-[15px] md:text-[16px] leading-relaxed max-w-3xl">
                 {answer}
               </p>
             </div>
@@ -83,7 +93,7 @@ function FAQItem({
 export default function FAQSection({ dbContent = {} }: { dbContent?: any }) {
   const t = useTranslations("FAQ");
   const subheadline = t("subtitle");
-  const items = faqData;
+  const items = t.raw("items") as { question: string; answer: string }[];
   const reduce = useReducedMotion();
 
   const [openIndex, setOpenIndex] = useState<number | null>(0);
@@ -101,7 +111,7 @@ export default function FAQSection({ dbContent = {} }: { dbContent?: any }) {
           <h2 className="font-display italic uppercase font-extrabold text-[36px] md:text-[48px] lg:text-[56px] leading-[1] tracking-tight text-[var(--color-ink)] mb-5">
             {t("title1")} <br className="hidden md:block" /> {t("title2")}
           </h2>
-          <p className="text-[17px] text-[var(--color-muted-light)] font-medium">
+          <p className="text-[17px] text-[var(--color-muted)] font-medium">
             {subheadline}
           </p>
         </motion.div>

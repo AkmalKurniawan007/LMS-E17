@@ -2,13 +2,14 @@ import MarketingHeader from "@/components/marketing/MarketingHeader";
 import FooterSection from "@/components/marketing/sections/FooterSection";
 import { getMarketingSession } from "@/utils/marketing-auth";
 import { getTranslations } from "next-intl/server";
+import { localizedAlternates } from "@/lib/seo";
 
 type Props = { params: Promise<{ locale: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "Verifikasi" });
-  return { title: t("title") };
+  return { title: t("title"), description: t("desc"), alternates: localizedAlternates("/verifikasi", locale) };
 }
 
 export default async function VerifikasiPage({ params }: Props) {

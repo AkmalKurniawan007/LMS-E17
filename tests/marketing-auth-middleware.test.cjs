@@ -174,7 +174,7 @@ for (const prefix of ['', '/en', '/id']) {
 // SUITE 1: Route Classification & Middleware Behavioral Execution
 // ====================================================================
 test('SUITE 1: Route Classification & Middleware Behavioral Execution', async (t) => {
-  const middlewareFile = fs.readFileSync('src/middleware.ts', 'utf8');
+  const middlewareFile = fs.readFileSync('src/proxy.ts', 'utf8');
 
   await t.test('1.1 (Static) Root /update-password is explicitly excluded from marketing i18n rewrites', () => {
     assert.match(middlewareFile, /!pathname\.startsWith\(['"]\/update-password['"]\)/);

@@ -48,6 +48,8 @@ function loadPage(row = program, source = fs.readFileSync(path.resolve(__dirname
     if (id === '@/lib/module-commerce') return { isValidUuid: value => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) }
     if (id === '@/lib/module-commerce.server') return { getPublicModuleCatalog: async () => ({ ok: true, data: [] }) }
     if (id === '@/components/marketing/data/marketing-data') return { programs: [] }
+    if (id === '@/lib/seo') return { localizedAlternates: () => ({}) }
+    if (id === 'next-intl/server') return { getTranslations: async ({ locale, namespace }) => require('./intl-test-messages.cjs').createTranslator(locale, namespace) }
     if (id.includes('ModularLandingClient')) return { ModularLandingClient: () => null }
     if (id.includes('MarketingHeader') || id.includes('FooterSection')) return () => null
     throw new Error(`Unexpected import: ${id}`)

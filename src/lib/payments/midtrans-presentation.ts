@@ -4,6 +4,22 @@ export const MIDTRANS_CANCEL_PENDING = 'Pembatalan diminta, menunggu konfirmasi 
 export const MIDTRANS_CANCEL_REVIEW = 'Pembatalan perlu ditinjau. Jangan membayar ulang; periksa pesanan atau hubungi admin.';
 export const MIDTRANS_CANCEL_UNKNOWN = 'Hasil pembatalan belum dapat dipastikan. Jangan membayar ulang; periksa pesanan atau hubungi admin.';
 
+export type PresentationLocale = 'id' | 'en';
+const asLocale = (locale?: string): PresentationLocale => (locale === 'en' ? 'en' : 'id');
+
+const CANCEL_MESSAGES = {
+  id: { pending: MIDTRANS_CANCEL_PENDING, review: MIDTRANS_CANCEL_REVIEW, unknown: MIDTRANS_CANCEL_UNKNOWN },
+  en: {
+    pending: 'Cancellation requested, waiting for Midtrans confirmation. Do not pay again; check the status of the same order.',
+    review: 'The cancellation needs review. Do not pay again; check your order or contact the admin.',
+    unknown: 'The cancellation result could not be confirmed. Do not pay again; check your order or contact the admin.',
+  },
+} as const;
+
+export function midtransCancelMessage(kind: 'pending' | 'review' | 'unknown', locale?: string): string {
+  return CANCEL_MESSAGES[asLocale(locale)][kind];
+}
+
 /** The server action supplies the DTO; never apply a response to another checkout context. */
 export const MIDTRANS_CORE_METHOD_LABELS = { qris: 'QRIS', bni_va: 'BNI Virtual Account', gopay: 'GoPay' } as const;
 
@@ -22,7 +38,23 @@ export function isMidtransPaymentClosed(p: MidtransPaymentDTO): boolean {
     p.reviewReason === null && p.materialState === 'unavailable';
 }
 
-export function midtransReviewMessage(reason: MidtransPaymentDTO['reviewReason']): string | null {
+const REVIEW_MESSAGES_EN: Record<NonNullable<MidtransPaymentDTO['reviewReason']>, string> = {
+  legacy_ownership_unverified: 'Ownership history is not verified yet; an admin needs to check the proof.',
+  financial_provenance_invalid: 'The payment proof or credit source is invalid; an admin needs to review material access.',
+  source_unavailable: 'The credit source is unavailable; do not pay again.',
+  source_reserved: 'The credit source is being used by another order; check your previous orders.',
+  scope_mismatch: 'The order details differ from the payment proof; admin review is required.',
+  account_configuration_changed: 'The payment account configuration changed; admin review is required.',
+  provider_identity_mismatch: 'The provider payment identity does not match; admin review is required.',
+  provider_status_unknown: 'The provider status is not certain yet; keep checking the same order.',
+  amount_mismatch: 'The payment amount does not match; admin review is required.',
+  whole_session_closure_unproven: 'Closure of the whole Snap session is not proven yet; do not make a new payment.',
+  material_fulfillment_pending: 'Payment recorded; material access issuing still needs checking.',
+  placement_requires_review: 'Class placement requires admin review; check material access separately.',
+};
+
+export function midtransReviewMessage(reason: MidtransPaymentDTO['reviewReason'], locale?: string): string | null {
+  if (asLocale(locale) === 'en') return reason ? REVIEW_MESSAGES_EN[reason] || 'The order requires admin review.' : null;
   const messages: Record<NonNullable<MidtransPaymentDTO['reviewReason']>, string> = {
     legacy_ownership_unverified: 'Riwayat kepemilikan belum terverifikasi; admin perlu memeriksa bukti.',
     financial_provenance_invalid: 'Bukti pembayaran atau sumber kredit tidak valid; admin perlu meninjau hak materi.',
@@ -39,7 +71,18 @@ export function midtransReviewMessage(reason: MidtransPaymentDTO['reviewReason']
   };
   return reason ? messages[reason] || 'Pesanan memerlukan peninjauan admin.' : null;
 }
-export function midtransPaymentMessage(p: MidtransPaymentDTO): string {
+export function midtransPaymentMessage(p: MidtransPaymentDTO, locale?: string): string {
+  if (asLocale(locale) === 'en') {
+    if (p.paymentState === 'received') {
+      if (p.materialState !== 'available') return 'Payment received · materials not available yet · requires admin review';
+      if (p.placementState === 'pending') return 'Payment received · materials available · waiting for class placement';
+      if (p.placementState === 'active') return 'Payment received · materials available · class active';
+      return 'Payment received · materials available · class not included in this purchase';
+    }
+    if (p.paymentState === 'closed') return 'Order closed. If you have already paid, contact the admin; do not pay again.';
+    if (p.paymentState === 'needs_review' || p.reviewReason) return 'Payment requires admin review. Do not make a new payment.';
+    return 'Waiting for payment. Continue only with the instructions for this same order; do not make a new payment.';
+  }
   if (p.paymentState === 'received') {
     if (p.materialState !== 'available') return 'Pembayaran diterima · materi belum tersedia · memerlukan peninjauan admin';
     if (p.placementState === 'pending') return 'Pembayaran diterima · materi tersedia · menunggu penempatan kelas';

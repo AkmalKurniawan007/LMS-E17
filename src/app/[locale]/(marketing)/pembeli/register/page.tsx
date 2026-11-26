@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useState, useTransition, Suspense, useEffect } from "react";
 import { createBrowserClient } from '@supabase/ssr';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { sanitizeMarketingReturnPath, buildMarketingAuthLink } from "@/lib/marketing-return-path";
 import {
   buildMarketingAuthTarget,
@@ -19,19 +19,29 @@ import {
   validateMarketingRegisterInput,
   resolveMarketingSignUpError,
 } from "@/lib/marketing-auth-flow";
-import { buildGoogleOAuthStartUrl, resolveGoogleAuthErrorMessage } from "@/lib/google-oauth";
-import { completeMarketingProfileAction } from "../auth-actions";
+import { buildGoogleOAuthStartUrl } from "@/lib/google-oauth";
+import {
+  MARKETING_MIN_PASSWORD,
+  isObfuscatedExistingSignUp,
+  verifySignupOtp,
+  resendSignupOtp,
+} from "@/lib/marketing-otp";
+import EmailOtpStep from "@/components/marketing/auth/EmailOtpStep";
+import { completeMarketingProfileAction, recordSignupLeadAction } from "../auth-actions";
 
 function MarketingRegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawLocale = useLocale();
   const activeLocale = (rawLocale === 'en' ? 'en' : 'id') as 'id' | 'en';
+  const t = useTranslations('Auth');
+  const homeHref = activeLocale === 'en' ? '/en' : '/';
+  const googleError = (code: string) => t(code === 'google_not_configured' ? 'err_google_not_configured' : 'err_google_failed');
 
   const querySelection = parseMarketingQueryParams(searchParams);
   const initialUrlError =
     querySelection.error === 'auth_failed' || querySelection.error === 'google_not_configured'
-      ? (resolveGoogleAuthErrorMessage(querySelection.error) ?? "")
+      ? googleError(querySelection.error)
       : "";
 
   const [name, setName] = useState("");
@@ -39,6 +49,8 @@ function MarketingRegisterForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(initialUrlError);
   const [success, setSuccess] = useState("");
+  // Set after signUp when Supabase waits for the email code (Confirm email = on).
+  const [pendingEmail, setPendingEmail] = useState("");
   const [profileUnavailable, setProfileUnavailable] = useState(false);
   const [initiatingUserId, setInitiatingUserId] = useState<string | null>(null);
   const [isOAuthLoading, setIsOAuthLoading] = useState(false);
@@ -50,7 +62,7 @@ function MarketingRegisterForm() {
     if (errorParam === 'profile_unavailable') {
       setProfileUnavailable(true);
     } else if (errorParam === 'auth_failed' || errorParam === 'google_not_configured') {
-      const msg = resolveGoogleAuthErrorMessage(errorParam);
+      const msg = googleError(errorParam);
       if (msg) {
         setError(msg);
       }
@@ -73,6 +85,56 @@ function MarketingRegisterForm() {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   );
 
+  // Session is active (email verified or confirmation disabled): bind the profile, record the lead, continue.
+  const finishSignedIn = async (authUserId: string, safeRedirect: string) => {
+    setInitiatingUserId(authUserId);
+
+    // Auth already succeeded. Stay in recovery even if this action's transport rejects.
+    setProfileUnavailable(true);
+    const profileResult = await completeMarketingProfileAction();
+    if (!isCompletionSuccessReceipt(profileResult) || profileResult.userId !== authUserId) {
+      setProfileUnavailable(true);
+      setError(t("err_reg_profile"));
+      return;
+    }
+
+    try {
+      await recordSignupLeadAction();
+    } catch {
+      // Lead capture is best effort and never blocks the buyer.
+    }
+
+    setProfileUnavailable(false);
+    setPendingEmail("");
+    setSuccess(t("reg_success_redirect"));
+    setTimeout(() => {
+      router.push(safeRedirect);
+      router.refresh();
+    }, 1500);
+  };
+
+  const handleVerifyCode = async (code: string) => {
+    const result = await verifySignupOtp(supabase, pendingEmail, code);
+    if (!result.ok) return result.error;
+    setError("");
+    await finishSignedIn(result.userId, getRedirectUrl());
+    return null;
+  };
+
+  const handleResendCode = () =>
+    resendSignupOtp(
+      supabase,
+      pendingEmail,
+      buildMarketingOAuthCallbackUrl(window.location.origin, getRedirectUrl())
+    );
+
+  const handleChangeEmail = () => {
+    setPendingEmail("");
+    setSuccess("");
+    setError("");
+    setPassword("");
+  };
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -83,7 +145,8 @@ function MarketingRegisterForm() {
       name,
       email,
       password,
-      minPasswordLength: 6,
+      minPasswordLength: MARKETING_MIN_PASSWORD,
+      locale: activeLocale,
     });
     if (validationError) {
       setError(validationError);
@@ -99,9 +162,10 @@ function MarketingRegisterForm() {
           email: email.trim(),
           password,
           options: {
+            // No signup_source: the DB trigger would record a lead before the email is verified.
+            // The lead is recorded by recordSignupLeadAction once the code is confirmed.
             data: {
               full_name: name.trim(),
-              signup_source: 'marketing',
             },
             emailRedirectTo: callbackUrl,
           },
@@ -112,37 +176,27 @@ function MarketingRegisterForm() {
           setError(
             resolveMarketingSignUpError(
               signUpRes,
-              "Gagal mendaftar akun. Silakan periksa kembali data Anda."
+              undefined,
+              activeLocale
             )
           );
           return;
         }
 
         if (validated.requiresConfirmation) {
-          setSuccess("Pendaftaran berhasil! Silakan periksa kotak masuk email Anda untuk verifikasi akun sebelum masuk.");
+          // Confirmed address already registered: Supabase hides it behind an empty identity list.
+          if (isObfuscatedExistingSignUp(signUpRes)) {
+            setError(t("err_email_registered"));
+            return;
+          }
+          setPendingEmail(email.trim());
+          setSuccess(t("reg_confirm_email"));
           return;
         }
 
-        const authUserId = validated.user.id;
-        setInitiatingUserId(authUserId);
-
-        // Auth already succeeded. Stay in recovery even if this action's transport rejects.
-        setProfileUnavailable(true);
-        const profileResult = await completeMarketingProfileAction();
-        if (!isCompletionSuccessReceipt(profileResult) || profileResult.userId !== authUserId) {
-          setProfileUnavailable(true);
-          setError("Profil belum dapat diverifikasi di database. Silakan coba lagi.");
-          return;
-        }
-
-        setProfileUnavailable(false);
-        setSuccess("Pendaftaran berhasil! Mengalihkan...");
-        setTimeout(() => {
-          router.push(safeRedirect);
-          router.refresh();
-        }, 1500);
+        await finishSignedIn(validated.user.id, safeRedirect);
       } catch {
-        setError("Terjadi kesalahan tak terduga saat memproses pendaftaran.");
+        setError(t("err_reg_unexpected"));
       }
     });
   };
@@ -165,7 +219,7 @@ function MarketingRegisterForm() {
         window.location.href = startUrl;
       }
     } catch {
-      setError("Terjadi kesalahan saat memulai pendaftaran dengan Google.");
+      setError(t("err_reg_google_start"));
       setIsOAuthLoading(false);
     }
   };
@@ -176,12 +230,12 @@ function MarketingRegisterForm() {
       try {
         const res = await completeMarketingProfileAction();
         if (!isCompletionSuccessReceipt(res)) {
-          setError("Profil akun belum dapat diverifikasi di database. Silakan coba beberapa saat lagi.");
+          setError(t("err_profile_db"));
           return;
         }
 
         if (initiatingUserId && res.userId !== initiatingUserId) {
-          setError("Gagal memverifikasi identitas akun. Silakan coba lagi.");
+          setError(t("err_identity_verify"));
           return;
         }
 
@@ -193,7 +247,7 @@ function MarketingRegisterForm() {
         router.push(getRedirectUrl());
         router.refresh();
       } catch {
-        setError("Gagal memeriksa profil akun. Silakan coba beberapa saat lagi.");
+        setError(t("err_profile_check"));
       }
     });
   };
@@ -203,7 +257,7 @@ function MarketingRegisterForm() {
     try {
       const res = await supabase.auth.signOut();
       if (!isSignOutReceiptValid(res)) {
-        setError("Gagal keluar akun. Silakan coba lagi.");
+        setError(t("err_signout"));
         return;
       }
       setProfileUnavailable(false);
@@ -211,7 +265,7 @@ function MarketingRegisterForm() {
       setError("");
       router.refresh();
     } catch {
-      setError("Gagal keluar akun. Silakan coba lagi.");
+      setError(t("err_signout"));
     } finally {
       setIsSignOutLoading(false);
     }
@@ -222,74 +276,64 @@ function MarketingRegisterForm() {
       {/* Left: Branding Banner (Hidden on mobile) */}
       <div 
         className="hidden lg:flex lg:w-[45%] p-12 flex-col justify-between relative overflow-hidden bg-cover bg-center bg-[var(--color-ink)]"
-        style={{ backgroundImage: "url('/assets/BG LOGIN 2.jpg')" }}
+        style={{ backgroundImage: "url('/assets/bg-login-2.webp')" }}
       >
         <div className="absolute inset-0 bg-gradient-to-br from-[var(--color-ink)]/95 via-[var(--color-ink)]/80 to-[var(--color-ink)]/40 mix-blend-multiply"></div>
         <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-[var(--color-signal)] opacity-20 rounded-full blur-[120px] -ml-40 -mb-40 pointer-events-none"></div>
         <div aria-hidden className="absolute inset-0 z-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.2) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.2) 1px, transparent 1px)', backgroundSize: '40px 40px' }} />
         
         <div className="relative z-10 flex items-center justify-between">
-          <Link href="/" className="inline-block transition-opacity hover:opacity-80">
+          <Link href={homeHref} className="inline-block transition-opacity hover:opacity-80">
             <img src="/assets/logo-wide.png" alt="E17 Course" className="h-10 lg:h-12 object-contain" />
           </Link>
-          <Link href="/" className="flex items-center text-white/80 hover:text-[var(--color-ink)] hover:bg-[var(--color-signal)] transition-colors text-[13px] font-bold uppercase tracking-widest gap-2 bg-white/10 px-5 py-2.5 rounded-full backdrop-blur-sm border border-white/20">
-            <ArrowLeft className="w-4 h-4" /> Kembali
+          <Link href={homeHref} className="flex items-center text-white/80 hover:text-[var(--color-ink)] hover:bg-[var(--color-signal)] transition-colors text-[13px] font-bold uppercase tracking-widest gap-2 bg-white/10 px-5 py-2.5 rounded-full backdrop-blur-sm border border-white/20">
+            <ArrowLeft className="w-4 h-4" /> {t("back")}
           </Link>
         </div>
 
         <div className="relative z-10 max-w-[460px] mt-20">
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/20 bg-white/5 backdrop-blur-md mb-6">
              <Sparkles className="w-3.5 h-3.5 text-[var(--color-signal)]" />
-             <span className="text-[10px] font-black tracking-widest text-white uppercase">Mulai Perjalanan Anda</span>
+             <span className="text-[10px] font-black tracking-widest text-white uppercase">{t("start_journey")}</span>
           </div>
           
           <h1 className="font-display italic text-white text-[56px] lg:text-[64px] font-black mb-6 leading-[1] tracking-tight uppercase text-balance">
-            Daftar <br/><span className="text-[var(--color-signal)]">Sekarang.</span>
+            {t("register1")} <br/><span className="text-[var(--color-signal)]">{t("register2")}</span>
           </h1>
           <p className="text-white/80 text-[17px] font-medium leading-relaxed mb-10 max-w-sm">
-            Gabung bersama ekosistem belajar teknologi terlengkap. Dapatkan bimbingan mentor dan kurikulum berbasis industri.
+            {t("register_intro")}
           </p>
           
           <div className="bg-white/5 border border-white/10 rounded-[24px] p-6 backdrop-blur-xl relative overflow-hidden group">
             <div className="absolute top-0 right-0 w-32 h-32 bg-[var(--color-signal)]/10 rounded-full blur-[40px] -translate-y-1/2 translate-x-1/2 group-hover:bg-[var(--color-signal)]/20 transition-colors duration-700"></div>
             
-            <div className="flex -space-x-3 mb-5 relative z-10">
-               {[1, 2, 3, 4].map((i) => (
-                 <div key={i} className="w-10 h-10 rounded-full bg-[var(--color-ink)] border-2 border-black/40 flex items-center justify-center overflow-hidden">
-                    <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${i+50}&backgroundColor=f8fafc`} alt="Avatar" />
-                 </div>
-               ))}
-               <div className="w-10 h-10 rounded-full bg-[var(--color-signal)] border-2 border-black/40 flex items-center justify-center text-[var(--color-ink)] text-xs font-black z-10">
-                 +10k
-               </div>
-            </div>
             <p className="text-white/90 text-[14px] font-medium leading-snug relative z-10">
-              Pelajari skill yang dibutuhkan industri langsung dari para profesional.
+              {t("register_card")}
             </p>
           </div>
         </div>
         
         <div className="relative z-10 text-white/50 text-[13px] font-medium">
-          © {new Date().getFullYear()} E17 Course. Hak Cipta Dilindungi.
+          © {new Date().getFullYear()} E17 Course. {t("copyright")}
         </div>
       </div>
 
       {/* Right: Register Form */}
       <div className="w-full lg:w-[55%] flex items-center justify-center p-6 lg:p-12 relative bg-white">
-        <Link href="/" className="absolute top-6 left-6 lg:hidden flex items-center justify-center w-10 h-10 bg-[var(--color-paper)] border border-[var(--color-cream-line)] rounded-full text-[var(--color-ink)] hover:bg-[var(--color-signal)] shadow-sm transition-all z-10">
+        <Link href={homeHref} className="absolute top-6 left-6 lg:hidden flex items-center justify-center w-10 h-10 bg-[var(--color-paper)] border border-[var(--color-cream-line)] rounded-full text-[var(--color-ink)] hover:bg-[var(--color-signal)] shadow-sm transition-all z-10">
           <ArrowLeft className="w-5 h-5" />
         </Link>
         
         <div className="w-full max-w-[400px] my-auto pt-8 pb-8">
           <div className="text-center mb-10 flex flex-col items-center">
-            <Link href="/" className="inline-flex items-center gap-2 group transition-opacity hover:opacity-80 mb-8 lg:hidden">
+            <Link href={homeHref} className="inline-flex items-center gap-2 group transition-opacity hover:opacity-80 mb-8 lg:hidden">
               <span className="bg-[var(--color-signal)] text-[var(--color-ink)] font-black text-[18px] px-2 py-0.5 rounded italic">E17</span>
               <span className="text-[var(--color-ink)] font-display italic font-black text-2xl tracking-tight uppercase">Course</span>
             </Link>
             <h2 className="font-display italic uppercase text-[36px] lg:text-[40px] font-black text-[var(--color-ink)] mb-2 tracking-tight leading-[1]">
-              Buat Akun
+              {t("register_title")}
             </h2>
-            <p className="text-[var(--color-muted)] text-[16px] font-medium">Daftar untuk mulai belajar.</p>
+            <p className="text-[var(--color-muted)] text-[16px] font-medium">{t("register_sub")}</p>
           </div>
 
           {profileUnavailable ? (
@@ -299,10 +343,10 @@ function MarketingRegisterForm() {
                   <AlertCircle className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
                   <div>
                     <h3 className="font-display italic uppercase text-lg font-black tracking-tight text-amber-900">
-                      Profil Belum Terverifikasi
+                      {t("profile_unverified")}
                     </h3>
                     <p className="text-sm font-medium text-amber-800 mt-1 leading-relaxed">
-                      Pendaftaran Anda berhasil dan sesi autentikasi telah aktif, namun data profil pembeli belum dapat diverifikasi di sistem. Anda dapat mencoba memeriksa kembali atau keluar akun.
+                      {t("profile_unverified_desc")}
                     </p>
                   </div>
                 </div>
@@ -320,7 +364,7 @@ function MarketingRegisterForm() {
                     disabled={isPending || isSignOutLoading}
                     className="w-full h-12 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl cursor-pointer disabled:opacity-50"
                   >
-                    {isPending ? "Memeriksa..." : "Coba Lagi"}
+                    {isPending ? t("checking") : t("retry")}
                   </Button>
                   <button
                     type="button"
@@ -328,10 +372,30 @@ function MarketingRegisterForm() {
                     disabled={isPending || isSignOutLoading}
                     className="w-full h-12 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-bold rounded-xl transition-colors cursor-pointer disabled:opacity-50 text-sm"
                   >
-                    {isSignOutLoading ? "Memproses..." : "Keluar Akun"}
+                    {isSignOutLoading ? t("processing") : t("sign_out")}
                   </button>
                 </div>
               </div>
+            </div>
+          ) : pendingEmail ? (
+            <div className="space-y-6">
+              {success && (
+                <div role="status" className="p-4 text-[14px] text-emerald-800 bg-emerald-50 border-l-4 border-emerald-500 font-bold rounded-r-lg flex items-start gap-2">
+                  <CheckCircle className="w-5 h-5 shrink-0 text-emerald-600 mt-0.5" />
+                  <span>{success}</span>
+                </div>
+              )}
+              {error && (
+                <div role="alert" className="p-4 text-[14px] text-red-600 bg-red-50 border-l-4 border-red-500 font-bold rounded-r-lg">
+                  {error}
+                </div>
+              )}
+              <EmailOtpStep
+                email={pendingEmail}
+                onVerify={handleVerifyCode}
+                onResend={handleResendCode}
+                onBack={handleChangeEmail}
+              />
             </div>
           ) : (
             <div className="space-y-6">
@@ -347,7 +411,7 @@ function MarketingRegisterForm() {
                 <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
                 <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
               </svg>
-              <span>{isOAuthLoading ? "Menghubungkan ke Google..." : "Daftar dengan Google"}</span>
+              <span>{isOAuthLoading ? t("google_connecting") : t("google_register")}</span>
             </button>
 
             <div className="relative">
@@ -355,7 +419,7 @@ function MarketingRegisterForm() {
                 <div className="w-full border-t border-[var(--color-cream-line)]"></div>
               </div>
               <div className="relative flex justify-center text-sm">
-                <span className="px-4 bg-white text-[var(--color-muted)] text-[11px] font-black uppercase tracking-widest">atau dengan email</span>
+                <span className="px-4 bg-white text-[var(--color-muted)] text-[11px] font-black uppercase tracking-widest">{t("or_email")}</span>
               </div>
             </div>
 
@@ -373,49 +437,57 @@ function MarketingRegisterForm() {
               )}
               
               <div className="space-y-2.5">
-                <label className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">Nama Lengkap</label>
+                <label htmlFor="register-name" className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">{t("full_name")}</label>
                 <input 
+                  id="register-name"
                   type="text" 
+                  autoComplete="name"
+                  maxLength={100}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Nama Lengkap Anda" 
-                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted-light)] placeholder:font-medium" 
+                  placeholder={t("name_ph")} 
+                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted)] placeholder:font-medium" 
                   required 
                 />
               </div>
 
               <div className="space-y-2.5">
-                <label className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">Alamat Email</label>
+                <label htmlFor="register-email" className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">{t("email")}</label>
                 <input 
+                  id="register-email"
                   type="email" 
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   maxLength={254}
-                  placeholder="nama@email.com" 
-                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted-light)] placeholder:font-medium" 
+                  placeholder={t("email_ph")} 
+                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted)] placeholder:font-medium" 
                   required 
                 />
                 {email.trim().length > 0 && !isValidMarketingEmail(email) && (
                   <p className="text-xs font-semibold text-rose-600">
-                    Format email belum valid (contoh: nama@email.com).
+                    {t("email_invalid")}
                   </p>
                 )}
               </div>
 
               <div className="space-y-2.5">
-                <label className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">Kata Sandi</label>
+                <label htmlFor="register-password" className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">{t("password")}</label>
                 <input 
+                  id="register-password"
                   type="password" 
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimal 6 karakter" 
-                  minLength={6}
-                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted-light)] placeholder:font-medium" 
+                  placeholder={t("password_ph")} 
+                  minLength={MARKETING_MIN_PASSWORD}
+                  maxLength={128}
+                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted)] placeholder:font-medium" 
                   required 
                 />
-                {password.length > 0 && password.length < 6 && (
+                {password.length > 0 && password.length < MARKETING_MIN_PASSWORD && (
                   <p className="text-xs font-semibold text-rose-600">
-                    Kata sandi minimal 6 karakter.
+                    {t("password_min")}
                   </p>
                 )}
               </div>
@@ -425,12 +497,12 @@ function MarketingRegisterForm() {
                 disabled={isPending}
                 className="w-full h-[54px] mt-6 bg-[var(--color-ink)] hover:bg-[var(--color-ink-2)] text-white text-[15px] font-black rounded-full transition-all disabled:opacity-50 disabled:hover:scale-100 focus:ring-4 focus:ring-[var(--color-ink)]/20 cursor-pointer"
               >
-                {isPending ? "Memproses..." : "Daftar Akun"}
+                {isPending ? t("processing") : t("register_submit")}
               </Button>
             </form>
 
             <p className="text-center text-[15px] text-[var(--color-muted)] pt-6 font-medium">
-              Sudah punya akun?{" "}
+              {t("have_account")}{" "}
               <Link
                 href={buildMarketingAuthLink('login', {
                   next: querySelection.next,
@@ -442,7 +514,7 @@ function MarketingRegisterForm() {
                 })}
                 className="font-bold text-[var(--color-ink)] hover:bg-[var(--color-signal)] hover:text-[var(--color-ink)] px-2 py-1 rounded transition-colors underline decoration-2 decoration-[var(--color-signal)]/50 underline-offset-4"
               >
-                Masuk di sini
+                {t("login_here")}
               </Link>
             </p>
           </div>

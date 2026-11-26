@@ -4,9 +4,10 @@ import MarketingHeader from "@/components/marketing/MarketingHeader"
 import FooterSection from "@/components/marketing/sections/FooterSection"
 import { ModularLandingClient } from "@/components/marketing/modular/ModularLandingClient"
 import { getMarketingSession } from "@/utils/marketing-auth"
+import { localizedAlternates } from "@/lib/seo"
+import { getTranslations } from "next-intl/server"
 import { isValidUuid } from "@/lib/module-commerce"
 import { getPublicModuleCatalog } from "@/lib/module-commerce.server"
-import { programs as defaultPrograms } from "@/components/marketing/data/marketing-data"
 import type { SafePublicModuleDTO } from "@/lib/module-commerce"
 
 interface ResolvedProgram {
@@ -28,7 +29,7 @@ interface BelajarMandiriPageProps {
 }
 
 export async function generateMetadata({ params }: BelajarMandiriPageProps) {
-  const { programSlug } = await params
+  const { programSlug, locale } = await params
   const supabase = await createClient()
 
   let programName = ""
@@ -52,30 +53,26 @@ export async function generateMetadata({ params }: BelajarMandiriPageProps) {
   if (data) {
     programName = data.name
     programDescription = data.description
-  } else {
-    const fallback = defaultPrograms.find(
-      (p) => p.id === programSlug
-    )
-    if (fallback) {
-      programName = fallback.name
-      programDescription = fallback.description
-    }
   }
 
+  const t = await getTranslations({ locale, namespace: "ModularLanding" })
+  const tc = await getTranslations({ locale, namespace: "Common" })
   if (!programName) {
-    return { title: "Program Tidak Ditemukan | LMS E17" }
+    return { title: tc("not_found_title"), robots: { index: false } }
   }
 
   return {
-    title: `${programName} - Belajar Mandiri (Self Paced) | LMS E17`,
+    title: t("meta_title", { name: programName }),
+    alternates: localizedAlternates(`/belajar-mandiri/${programSlug}`, locale),
     description:
       programDescription ||
-      `Pilih modul materi ${programName} sesuai kebutuhan belajar mandiri Anda.`,
+      t("meta_desc", { name: programName }),
   }
 }
 
 export default async function BelajarMandiriLandingPage({ params }: BelajarMandiriPageProps) {
-  const { programSlug } = await params
+  const { programSlug, locale } = await params
+  const t = await getTranslations({ locale, namespace: "ModularLanding" })
   const supabase = await createClient()
   const session = await getMarketingSession()
 
@@ -99,25 +96,6 @@ export default async function BelajarMandiriLandingPage({ params }: BelajarMandi
     program = idData as ResolvedProgram | null
   }
 
-  // Fallback to static default programs if DB does not have it (e.g. legacy/development)
-  if (!program) {
-    const defaultProg = defaultPrograms.find(
-      (p) => p.id === programSlug
-    )
-    if (defaultProg) {
-      program = {
-        id: defaultProg.id,
-        slug: defaultProg.id,
-        name: defaultProg.name,
-        short_name: defaultProg.shortName,
-        description: defaultProg.description,
-        is_active: true,
-        price: defaultProg.price,
-        original_price: defaultProg.originalPrice,
-      }
-    }
-  }
-
   if (!program || program.is_active === false) {
     notFound()
   }
@@ -130,7 +108,7 @@ export default async function BelajarMandiriLandingPage({ params }: BelajarMandi
     if (catalogRes.ok && Array.isArray(catalogRes.data)) {
       modules = catalogRes.data
     } else if (!catalogRes.ok) {
-      catalogError = catalogRes.error || "Gagal memuat katalog modul publik"
+      catalogError = t("catalog_error")
     }
   }
 

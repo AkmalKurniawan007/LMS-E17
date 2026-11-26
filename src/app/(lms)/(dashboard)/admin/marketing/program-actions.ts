@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
+import { getCachedActiveMarketingPrograms, revalidateMarketingCatalog } from '@/lib/marketing-catalog.server'
 
 // ================================================================
 // TYPES
@@ -21,6 +22,7 @@ export type MarketingProgram = {
   students_count: number
   thumbnail_text: string | null
   is_active: boolean
+  is_flagship?: boolean | null
   sort_order: number
   updated_at: string
   lms_program_id: string | null
@@ -92,25 +94,8 @@ export async function getAllMarketingPrograms(): Promise<MarketingProgram[]> {
 
 export async function getActiveMarketingPrograms(): Promise<MarketingProgram[]> {
   try {
-    const supabase = await createClient()
-    // Explicit safe projection: omit private video_url completely from public read
-    const { data, error } = await supabase
-      .from('marketing_programs')
-      .select(`
-        id, slug, name, short_name, description, sessions_count, modules_count, rating, students_count, thumbnail_text, is_active, sort_order, updated_at, lms_program_id,
-        tiers: marketing_program_tiers(*),
-        curriculum: marketing_program_curriculum(id, program_id, title, description, duration, preview_video_url, sort_order, access_tiers, program_session_id)
-      `)
-      .eq('is_active', true)
-      .order('sort_order', { ascending: true })
-
-    if (error) throw error
-
-    return (data || []).map((p) => ({
-      ...p,
-      tiers: (p.tiers || []).sort((a: any, b: any) => a.sort_order - b.sort_order),
-      curriculum: (p.curriculum || []).sort((a: any, b: any) => a.sort_order - b.sort_order),
-    })) as MarketingProgram[]
+    // Katalog publik di-cache lintas request; lihat src/lib/marketing-catalog.server.ts.
+    return await getCachedActiveMarketingPrograms()
   } catch (err) {
     console.error('getActiveMarketingPrograms error:', err)
     return []
@@ -177,7 +162,7 @@ export async function createMarketingProgram(data: {
 
     if (error) return { success: false, error: error.message }
 
-    revalidatePath('/')
+    revalidateMarketingCatalog()
     revalidatePath('/admin/marketing/programs')
     return { success: true, id: created.id }
   } catch (err) {
@@ -228,7 +213,7 @@ export async function updateMarketingProgram(
 
     if (error) return { success: false, error: error.message }
 
-    revalidatePath('/')
+    revalidateMarketingCatalog()
     revalidatePath('/admin/marketing/programs')
     return { success: true }
   } catch (err) {
@@ -250,7 +235,7 @@ export async function deleteMarketingProgram(programId: string) {
 
     if (error) return { success: false, error: error.message }
 
-    revalidatePath('/')
+    revalidateMarketingCatalog()
     revalidatePath('/admin/marketing/programs')
     return { success: true }
   } catch (err) {
@@ -298,7 +283,7 @@ export async function upsertMarketingTier(data: {
 
     if (error) return { success: false, error: error.message }
 
-    revalidatePath('/')
+    revalidateMarketingCatalog()
     revalidatePath('/admin/marketing/programs')
     return { success: true }
   } catch (err) {
@@ -349,7 +334,7 @@ export async function addCurriculumItem(data: {
 
     if (error) return { success: false, error: error.message }
 
-    revalidatePath('/')
+    revalidateMarketingCatalog()
     revalidatePath('/admin/marketing/programs')
     return { success: true, id: created.id }
   } catch (err) {
@@ -418,7 +403,7 @@ export async function updateCurriculumItem(
       }
     }
 
-    revalidatePath('/')
+    revalidateMarketingCatalog()
     revalidatePath('/admin/marketing/programs')
     return { success: true }
   } catch (err) {
@@ -440,7 +425,7 @@ export async function deleteCurriculumItem(itemId: string) {
 
     if (error) return { success: false, error: error.message }
 
-    revalidatePath('/')
+    revalidateMarketingCatalog()
     revalidatePath('/admin/marketing/programs')
     return { success: true }
   } catch (err) {
@@ -490,7 +475,7 @@ export async function syncMarketingCurriculumWithLms(
         p_direction: direction,
       })
       if (!rpcErr && rpcData?.success) {
-        revalidatePath('/')
+        revalidateMarketingCatalog()
         revalidatePath('/admin/marketing/programs')
         revalidatePath(`/admin/programs/${mp.lms_program_id}`)
         return { success: true, syncedCount: rpcData.synced_count, direction }
@@ -563,7 +548,7 @@ export async function syncMarketingCurriculumWithLms(
         .update({ sessions_count: lmsSessions.length, updated_at: new Date().toISOString() })
         .eq('id', marketingProgramId)
 
-      revalidatePath('/')
+      revalidateMarketingCatalog()
       revalidatePath('/admin/marketing/programs')
       revalidatePath(`/admin/programs/${mp.lms_program_id}`)
       return { success: true, syncedCount: count, direction }
@@ -661,7 +646,7 @@ export async function syncMarketingCurriculumWithLms(
         count++
       }
 
-      revalidatePath('/')
+      revalidateMarketingCatalog()
       revalidatePath('/admin/marketing/programs')
       revalidatePath(`/admin/programs/${mp.lms_program_id}`)
       return { success: true, syncedCount: count, direction }

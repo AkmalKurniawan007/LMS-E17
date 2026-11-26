@@ -2,6 +2,7 @@
 
 import { initialOwnerContext } from '@/lib/initial-owner-context';
 import * as React from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
 import { cancelMidtransCheckoutAction, reconcileMidtransPaymentAction } from '@/app/[locale]/(marketing)/checkout/actions';
 import { createClient } from '@/utils/supabase/client';
@@ -9,7 +10,7 @@ import { formatPrice } from '@/components/marketing/data/marketing-data';
 import type { MidtransPaymentDTO } from '@/lib/payments/midtrans-checkout';
 import {
   isMidtransPaymentClosed, isMidtransPaymentFor, midtransPaymentMessage, midtransReviewMessage, safeMidtransRedirect,
-  MIDTRANS_CANCEL_PENDING, MIDTRANS_CANCEL_REVIEW, MIDTRANS_CANCEL_UNKNOWN,
+  midtransCancelMessage,
 } from '@/lib/payments/midtrans-presentation';
 import { Button } from '@/components/ui/button';
 
@@ -17,6 +18,8 @@ import { Button } from '@/components/ui/button';
  * Use validated Sandbox redirect rather than trusting shared window.snap across accounts.
  */
 export function MidtransPaymentPanel({ payment }: { payment: MidtransPaymentDTO }) {
+  const t = useTranslations('Payment');
+  const locale = useLocale();
   const [fresh, setFresh] = React.useState<MidtransPaymentDTO | null>(null);
   const [invalidated, setInvalidated] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -63,9 +66,9 @@ export function MidtransPaymentPanel({ payment }: { payment: MidtransPaymentDTO 
       if (result.success === true && isMidtransPaymentFor(result.payment, payment.orderId, payment.programId)) {
         setFresh(result.payment);
         setError('');
-      } else setError('Stat​​us pembayaran belum dapat diverifikasi. Jangan membayar ulang; periksa pesanan atau hubungi admin.'.replace('\u200b\u200b', ''));
+      } else setError(t('err_status_check'));
     } catch {
-      if (active.current === context) setError('Status pembayaran belum dapat diverifikasi. Jangan membayar ulang; hubungi admin.');
+      if (active.current === context) setError(t("err_status_admin"));
     } finally {
       if (active.current === context) { lock.current = false; setBusy(false); }
     }
@@ -74,7 +77,7 @@ export function MidtransPaymentPanel({ payment }: { payment: MidtransPaymentDTO 
     current.paymentState === 'awaiting_payment' && current.materialState === 'unavailable' && current.reviewReason === null;
   const cancel = async () => {
     if (!canCancel || !identityReady || invalidated || lock.current || cancelHold.current || active.current !== context) return;
-    if (!window.confirm('Batalkan pesanan? Jika sudah membayar, jangan membayar ulang dan hubungi admin.')) return;
+    if (!window.confirm(t("confirm_cancel_short"))) return;
     lock.current = true;
     cancelHold.current = true;
     setBusy(true);
@@ -103,36 +106,36 @@ export function MidtransPaymentPanel({ payment }: { payment: MidtransPaymentDTO 
       if (active.current === context) { lock.current = false; setBusy(false); }
     }
   };
-  if (invalidated) return <p role="alert">Sesi berubah. Muat ulang untuk memverifikasi pemilik pesanan.</p>;
-  if (!identityReady) return <p role="status">Vérifikasi pemilik pesanan...</p>;
+  if (invalidated) return <p role="alert">{t("session_changed_owner")}</p>;
+  if (!identityReady) return <p role="status">{t("verifying_owner")}</p>;
   const redirect = busy || cancelState !== null ? null : safeMidtransRedirect(current);
-  let status = midtransPaymentMessage(current);
+  let status = midtransPaymentMessage(current, locale);
   if (cancelState === 'cancelled' && isMidtransPaymentClosed(current)) {
-    status = 'Pesanan dibatalkan. Jika sudah membayar, hubungi admin; jangan membayar ulang.';
+    status = t("midtrans_cancelled");
   } else if (current.paymentState === 'awaiting_payment' && !current.reviewReason) {
-    if (cancelState === 'pending') status = MIDTRANS_CANCEL_PENDING;
-    else if (cancelState === 'review') status = MIDTRANS_CANCEL_REVIEW;
-    else if (cancelState) status = MIDTRANS_CANCEL_UNKNOWN;
+    if (cancelState === 'pending') status = midtransCancelMessage('pending', locale);
+    else if (cancelState === 'review') status = midtransCancelMessage('review', locale);
+    else if (cancelState) status = midtransCancelMessage('unknown', locale);
   }
   return <section className="max-w-2xl mx-auto bg-white rounded-2xl border p-8 space-y-4">
-    <h1 className="text-2xl font-bold">Midtrans Snap Sandbox — uang uji coba</h1>
+    <h1 className="text-2xl font-bold">{t("snap_title")}</h1>
     <p role="status">{status}</p>
-    {current.reviewReason && <p role="alert">{midtransReviewMessage(current.reviewReason)}</p>}
+    {current.reviewReason && <p role="alert">{midtransReviewMessage(current.reviewReason, locale)}</p>}
     <dl>
-      <dt>Harga katalog</dt><dd>{formatPrice(current.pricing.catalogAmount)}</dd>
-      <dt>Kredit paket tervalidasi</dt><dd>{formatPrice(current.pricing.creditAmount)}</dd>
-      <dt>Total pembayaran tersimpan</dt><dd>{formatPrice(current.amount)}</dd>
-      <dt>Aturan harga</dt><dd>{current.pricing.ruleVersion}</dd>
+      <dt>{t("catalog_price")}</dt><dd>{formatPrice(current.pricing.catalogAmount)}</dd>
+      <dt>{t("validated_credit")}</dt><dd>{formatPrice(current.pricing.creditAmount)}</dd>
+      <dt>{t("stored_total")}</dt><dd>{formatPrice(current.amount)}</dd>
+      <dt>{t("price_rule")}</dt><dd>{current.pricing.ruleVersion}</dd>
     </dl>
     {redirect && <div className="space-y-2">
-      <p className="text-sm text-slate-600">Metode pembayaran (QRIS/VA/e-wallet) dipilih di halaman Midtrans.</p>
+      <p className="text-sm text-slate-600">{t("snap_method_note")}</p>
       <a href={redirect} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-md bg-e17-primary px-4 py-2 text-sm font-bold text-slate-900 shadow-sm transition-colors duration-200 hover:bg-e17-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-e17-navy focus-visible:ring-offset-2 active:scale-[0.98]" onClick={event => {
         if (active.current !== context || invalidated || lock.current || cancelHold.current || !safeMidtransRedirect(current)) event.preventDefault();
-      }}>Lanjutkan pembayaran Sandbox yang sama</a>
+      }}>{t("snap_continue")}</a>
     </div>}
-    {current.canReconcile && <Button onClick={check} disabled={busy}>{busy ? 'Memproses...' : 'Periksa Status Pembayaran'}</Button>}
-    {canCancel && cancelState === null && <Button type="button" variant="outline" onClick={cancel} disabled={busy}>Batalkan Pesanan Ini</Button>}
+    {current.canReconcile && <Button onClick={check} disabled={busy}>{busy ? t('processing') : t('check_payment_status')}</Button>}
+    {canCancel && cancelState === null && <Button type="button" variant="outline" onClick={cancel} disabled={busy}>{t("cancel_this_order")}</Button>}
     {error && <p role="alert">{error}</p>}
-    <Link href="/pembeli/kelas-saya">Periksa Kelas Saya</Link>
+    <Link href="/pembeli/kelas-saya">{t("check_my_classes")}</Link>
   </section>;
 }

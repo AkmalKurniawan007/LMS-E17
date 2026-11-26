@@ -6,34 +6,42 @@ import { Button } from "@/components/ui/button";
 import { useState, useTransition, Suspense, useEffect } from "react";
 import { createBrowserClient } from '@supabase/ssr';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { sanitizeMarketingReturnPath, buildMarketingAuthLink } from "@/lib/marketing-return-path";
 import {
   buildMarketingAuthTarget,
+  buildMarketingOAuthCallbackUrl,
   isSignInReceiptValid,
   isSignOutReceiptValid,
   isCompletionSuccessReceipt,
   parseMarketingQueryParams,
 } from "@/lib/marketing-auth-flow";
-import { buildGoogleOAuthStartUrl, resolveGoogleAuthErrorMessage } from "@/lib/google-oauth";
-import { completeMarketingProfileAction } from "../auth-actions";
+import { buildGoogleOAuthStartUrl } from "@/lib/google-oauth";
+import { isEmailNotConfirmedError, verifySignupOtp, resendSignupOtp } from "@/lib/marketing-otp";
+import EmailOtpStep from "@/components/marketing/auth/EmailOtpStep";
+import { completeMarketingProfileAction, recordSignupLeadAction } from "../auth-actions";
 
 function MarketingLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawLocale = useLocale();
   const activeLocale = (rawLocale === 'en' ? 'en' : 'id') as 'id' | 'en';
+  const t = useTranslations('Auth');
+  const homeHref = activeLocale === 'en' ? '/en' : '/';
+  const googleError = (code: string) => t(code === 'google_not_configured' ? 'err_google_not_configured' : 'err_google_failed');
 
   const querySelection = parseMarketingQueryParams(searchParams);
   const isIdleExpired = searchParams.get('reason') === 'idle';
   const initialUrlError =
     querySelection.error === 'auth_failed' || querySelection.error === 'google_not_configured'
-      ? (resolveGoogleAuthErrorMessage(querySelection.error) ?? "")
+      ? (googleError(querySelection.error) ?? "")
       : "";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(initialUrlError);
+  // Correct password but the email was never verified: finish verification with the emailed code.
+  const [pendingEmail, setPendingEmail] = useState("");
   const [profileUnavailable, setProfileUnavailable] = useState(false);
   const [initiatingUserId, setInitiatingUserId] = useState<string | null>(null);
   const [isOAuthLoading, setIsOAuthLoading] = useState(false);
@@ -45,7 +53,7 @@ function MarketingLoginForm() {
     if (errorParam === 'profile_unavailable') {
       setProfileUnavailable(true);
     } else if (errorParam === 'auth_failed' || errorParam === 'google_not_configured') {
-      const msg = resolveGoogleAuthErrorMessage(errorParam);
+      const msg = googleError(errorParam);
       if (msg) {
         setError(msg);
       }
@@ -68,6 +76,49 @@ function MarketingLoginForm() {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   );
 
+  // Session-bound canonical profile verification, then continue to the target.
+  const finishSignedIn = async (authUserId: string, newlyVerified = false) => {
+    setInitiatingUserId(authUserId);
+
+    const profileResult = await completeMarketingProfileAction();
+    if (!isCompletionSuccessReceipt(profileResult)) {
+      setProfileUnavailable(true);
+      setError(t("err_profile_verify"));
+      return;
+    }
+
+    if (profileResult.userId !== authUserId) {
+      setProfileUnavailable(true);
+      setError(t("err_identity_verify"));
+      return;
+    }
+
+    if (newlyVerified) {
+      try {
+        await recordSignupLeadAction();
+      } catch {
+        // Lead capture is best effort and never blocks the buyer.
+      }
+    }
+
+    setPendingEmail("");
+    router.push(getRedirectUrl());
+    router.refresh();
+  };
+
+  const confirmationCallbackUrl = () =>
+    buildMarketingOAuthCallbackUrl(window.location.origin, getRedirectUrl());
+
+  const handleVerifyCode = async (code: string) => {
+    const result = await verifySignupOtp(supabase, pendingEmail, code);
+    if (!result.ok) return result.error;
+    setError("");
+    await finishSignedIn(result.userId, true);
+    return null;
+  };
+
+  const handleResendCode = () => resendSignupOtp(supabase, pendingEmail, confirmationCallbackUrl());
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -80,31 +131,22 @@ function MarketingLoginForm() {
         });
 
         if (!isSignInReceiptValid(signInRes)) {
-          setError("Email atau kata sandi tidak sesuai.");
+          if (isEmailNotConfirmedError((signInRes as { error?: unknown } | null)?.error)) {
+            const address = email.trim();
+            const failure = await resendSignupOtp(supabase, address, confirmationCallbackUrl());
+            // Rate limited means a code was sent moments ago (e.g. right after sign-up): it still works.
+            if (failure && failure !== "otp_rate_limit") setError(t(`otp_err_${failure}`));
+            setPendingEmail(address);
+            setPassword("");
+            return;
+          }
+          setError(t("err_credentials"));
           return;
         }
 
-        const authUserId = signInRes.data.user.id;
-        setInitiatingUserId(authUserId);
-
-        // Session-bound canonical profile verification
-        const profileResult = await completeMarketingProfileAction();
-        if (!isCompletionSuccessReceipt(profileResult)) {
-          setProfileUnavailable(true);
-          setError("Profil akun belum dapat diverifikasi. Silakan coba lagi.");
-          return;
-        }
-
-        if (profileResult.userId !== authUserId) {
-          setProfileUnavailable(true);
-          setError("Gagal memverifikasi identitas akun. Silakan coba lagi.");
-          return;
-        }
-
-        router.push(getRedirectUrl());
-        router.refresh();
+        await finishSignedIn(signInRes.data.user.id);
       } catch {
-        setError("Terjadi kegagalan komunikasi. Silakan coba lagi.");
+        setError(t("err_network"));
       }
     });
   };
@@ -126,7 +168,7 @@ function MarketingLoginForm() {
         window.location.href = startUrl;
       }
     } catch {
-      setError("Terjadi kesalahan saat memulai autentikasi Google.");
+      setError(t("err_google_start"));
       setIsOAuthLoading(false);
     }
   };
@@ -137,12 +179,12 @@ function MarketingLoginForm() {
       try {
         const res = await completeMarketingProfileAction();
         if (!isCompletionSuccessReceipt(res)) {
-          setError("Profil akun belum dapat diverifikasi di database. Silakan coba beberapa saat lagi.");
+          setError(t("err_profile_db"));
           return;
         }
 
         if (initiatingUserId && res.userId !== initiatingUserId) {
-          setError("Identitas akun tidak sesuai. Silakan coba lagi.");
+          setError(t("err_identity_mismatch"));
           return;
         }
 
@@ -154,7 +196,7 @@ function MarketingLoginForm() {
         router.push(getRedirectUrl());
         router.refresh();
       } catch {
-        setError("Gagal memeriksa profil akun. Silakan coba beberapa saat lagi.");
+        setError(t("err_profile_check"));
       }
     });
   };
@@ -164,7 +206,7 @@ function MarketingLoginForm() {
     try {
       const res = await supabase.auth.signOut();
       if (!isSignOutReceiptValid(res)) {
-        setError("Gagal keluar akun. Silakan coba lagi.");
+        setError(t("err_signout"));
         return;
       }
       setProfileUnavailable(false);
@@ -172,98 +214,89 @@ function MarketingLoginForm() {
       setError("");
       router.refresh();
     } catch {
-      setError("Gagal keluar akun. Silakan coba lagi.");
+      setError(t("err_signout"));
     } finally {
       setIsSignOutLoading(false);
     }
   };
 
   const recoveryTarget = getRedirectUrl();
+  const forgotPasswordBase = activeLocale === 'en' ? '/en/pembeli/lupa-password' : '/pembeli/lupa-password';
   const forgotPasswordHref = recoveryTarget && recoveryTarget !== '/' && recoveryTarget !== '/en'
-    ? `/forgot-password?next=${encodeURIComponent(recoveryTarget)}`
-    : (activeLocale === 'en' ? '/forgot-password?next=%2Fen' : '/forgot-password');
+    ? `${forgotPasswordBase}?next=${encodeURIComponent(recoveryTarget)}`
+    : forgotPasswordBase;
 
   return (
     <div className="min-h-screen flex bg-white font-sans">
       {/* Left: Branding Banner (Hidden on mobile) */}
       <div 
         className="hidden lg:flex lg:w-[45%] p-12 flex-col justify-between relative overflow-hidden bg-cover bg-center bg-[var(--color-ink)]"
-        style={{ backgroundImage: "url('/assets/BG LOGIN 2.jpg')" }}
+        style={{ backgroundImage: "url('/assets/bg-login-2.webp')" }}
       >
         <div className="absolute inset-0 bg-gradient-to-br from-[var(--color-ink)]/95 via-[var(--color-ink)]/80 to-[var(--color-ink)]/40 mix-blend-multiply"></div>
         <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-[var(--color-signal)] opacity-20 rounded-full blur-[120px] -ml-40 -mb-40 pointer-events-none"></div>
         <div aria-hidden className="absolute inset-0 z-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.2) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.2) 1px, transparent 1px)', backgroundSize: '40px 40px' }} />
         
         <div className="relative z-10 flex items-center justify-between">
-          <Link href="/" className="inline-block transition-opacity hover:opacity-80">
+          <Link href={homeHref} className="inline-block transition-opacity hover:opacity-80">
             <img src="/assets/logo-wide.png" alt="E17 Course" className="h-10 lg:h-12 object-contain" />
           </Link>
-          <Link href="/" className="flex items-center text-white/80 hover:text-[var(--color-ink)] hover:bg-[var(--color-signal)] transition-colors text-[13px] font-bold uppercase tracking-widest gap-2 bg-white/10 px-5 py-2.5 rounded-full backdrop-blur-sm border border-white/20">
-            <ArrowLeft className="w-4 h-4" /> Kembali
+          <Link href={homeHref} className="flex items-center text-white/80 hover:text-[var(--color-ink)] hover:bg-[var(--color-signal)] transition-colors text-[13px] font-bold uppercase tracking-widest gap-2 bg-white/10 px-5 py-2.5 rounded-full backdrop-blur-sm border border-white/20">
+            <ArrowLeft className="w-4 h-4" /> {t("back")}
           </Link>
         </div>
 
         <div className="relative z-10 max-w-[460px] mt-20">
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/20 bg-white/5 backdrop-blur-md mb-6">
              <Sparkles className="w-3.5 h-3.5 text-[var(--color-signal)]" />
-             <span className="text-[10px] font-black tracking-widest text-white uppercase">Portal Pembelajar</span>
+             <span className="text-[10px] font-black tracking-widest text-white uppercase">{t("portal")}</span>
           </div>
           
           <h1 className="font-display italic text-white text-[56px] lg:text-[64px] font-black mb-6 leading-[1] tracking-tight uppercase text-balance">
-            Selamat datang <br/><span className="text-[var(--color-signal)]">kembali.</span>
+            {t("welcome1")} <br/><span className="text-[var(--color-signal)]">{t("welcome2")}</span>
           </h1>
           <p className="text-white/80 text-[17px] font-medium leading-relaxed mb-10 max-w-sm">
-            Lanjutkan perjalanan belajar Anda. Akses materi, kumpulkan portfolio, dan capai karir impian di industri teknologi.
+            {t("login_intro")}
           </p>
           
           <div className="bg-white/5 border border-white/10 rounded-[24px] p-6 backdrop-blur-xl relative overflow-hidden group">
             <div className="absolute top-0 right-0 w-32 h-32 bg-[var(--color-signal)]/10 rounded-full blur-[40px] -translate-y-1/2 translate-x-1/2 group-hover:bg-[var(--color-signal)]/20 transition-colors duration-700"></div>
             
-            <div className="flex -space-x-3 mb-5 relative z-10">
-               {[1, 2, 3, 4].map((i) => (
-                 <div key={i} className="w-10 h-10 rounded-full bg-[var(--color-ink)] border-2 border-black/40 flex items-center justify-center overflow-hidden">
-                    <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${i+20}&backgroundColor=f8fafc`} alt="Avatar" />
-                 </div>
-               ))}
-               <div className="w-10 h-10 rounded-full bg-[var(--color-signal)] border-2 border-black/40 flex items-center justify-center text-[var(--color-ink)] text-xs font-black z-10">
-                 +10k
-               </div>
-            </div>
             <p className="text-white/90 text-[14px] font-medium leading-snug relative z-10">
-              Bergabung bersama ribuan alumni yang telah berkarir di tech company ternama.
+              {t("one_account")}
             </p>
           </div>
         </div>
         
         <div className="relative z-10 text-white/50 text-[13px] font-medium">
-          © {new Date().getFullYear()} E17 Course. Hak Cipta Dilindungi.
+          © {new Date().getFullYear()} E17 Course. {t("copyright")}
         </div>
       </div>
 
       {/* Right: Auth Form */}
       <div className="w-full lg:w-[55%] flex items-center justify-center p-6 lg:p-12 relative bg-white">
-        <Link href="/" className="absolute top-6 left-6 lg:hidden flex items-center justify-center w-10 h-10 bg-[var(--color-paper)] border border-[var(--color-cream-line)] rounded-full text-[var(--color-ink)] hover:bg-[var(--color-signal)] shadow-sm transition-all z-10">
+        <Link href={homeHref} className="absolute top-6 left-6 lg:hidden flex items-center justify-center w-10 h-10 bg-[var(--color-paper)] border border-[var(--color-cream-line)] rounded-full text-[var(--color-ink)] hover:bg-[var(--color-signal)] shadow-sm transition-all z-10">
           <ArrowLeft className="w-5 h-5" />
         </Link>
         
         <div className="w-full max-w-[400px] my-auto pt-8 pb-8">
           <div className="text-center mb-10 flex flex-col items-center">
-            <Link href="/" className="inline-flex items-center gap-2 group transition-opacity hover:opacity-80 mb-8 lg:hidden">
+            <Link href={homeHref} className="inline-flex items-center gap-2 group transition-opacity hover:opacity-80 mb-8 lg:hidden">
               <span className="bg-[var(--color-signal)] text-[var(--color-ink)] font-black text-[18px] px-2 py-0.5 rounded italic">E17</span>
               <span className="text-[var(--color-ink)] font-display italic font-black text-2xl tracking-tight uppercase">Course</span>
             </Link>
             <h2 className="font-display italic uppercase text-[36px] lg:text-[40px] font-black text-[var(--color-ink)] mb-2 tracking-tight leading-[1]">
-              Masuk Akun
+              {t("login_title")}
             </h2>
-            <p className="text-[var(--color-muted)] text-[16px] font-medium">Silakan masuk untuk melanjutkan.</p>
+            <p className="text-[var(--color-muted)] text-[16px] font-medium">{t("login_sub")}</p>
           </div>
 
           {isIdleExpired && (
             <div className="mb-6 p-4 text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-2xl flex items-start gap-3 text-left">
               <Clock className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
               <div>
-                <p className="font-bold">Sesi Anda Telah Berakhir</p>
-                <p className="mt-0.5 text-xs text-amber-800">Tidak ada aktivitas selama 12 jam. Silakan masuk kembali untuk melanjutkan.</p>
+                <p className="font-bold">{t("idle_title")}</p>
+                <p className="mt-0.5 text-xs text-amber-800">{t("idle_desc")}</p>
               </div>
             </div>
           )}
@@ -273,9 +306,9 @@ function MarketingLoginForm() {
               <div className="flex items-start gap-3">
                 <AlertCircle className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
                 <div>
-                  <p className="font-bold">Profil Akun Belum Siap</p>
+                  <p className="font-bold">{t("profile_not_ready")}</p>
                   <p className="mt-1 text-xs text-amber-800 leading-relaxed">
-                    Sesi autentikasi Anda aktif, namun data profil akun belum dapat diverifikasi di sistem. Akun tidak diduplikasi. Silakan coba beberapa saat lagi atau keluar akun.
+                    {t("profile_not_ready_desc")}
                   </p>
                 </div>
               </div>
@@ -286,7 +319,7 @@ function MarketingLoginForm() {
                   disabled={isPending || isSignOutLoading}
                   className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  {isPending ? "Memeriksa..." : "Coba Lagi"}
+                  {isPending ? t("checking") : t("retry")}
                 </button>
                 <button
                   type="button"
@@ -294,12 +327,30 @@ function MarketingLoginForm() {
                   disabled={isPending || isSignOutLoading}
                   className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  {isSignOutLoading ? "Keluar..." : "Keluar Akun"}
+                  {isSignOutLoading ? t("signing_out") : t("sign_out")}
                 </button>
               </div>
             </div>
           )}
 
+          {pendingEmail && !profileUnavailable ? (
+            <div className="space-y-6">
+              {error && (
+                <div role="alert" className="p-4 text-[14px] text-red-600 bg-red-50 border-l-4 border-red-500 font-bold rounded-r-lg">
+                  {error}
+                </div>
+              )}
+              <EmailOtpStep
+                email={pendingEmail}
+                notice={t("login_unverified")}
+                onVerify={handleVerifyCode}
+                onResend={handleResendCode}
+                onBack={() => { setPendingEmail(""); setError(""); }}
+                backLabel={t("otp_back_login")}
+                initialCooldown={error ? 0 : undefined}
+              />
+            </div>
+          ) : (
           <div className="space-y-6">
             <button
               type="button"
@@ -313,7 +364,7 @@ function MarketingLoginForm() {
                 <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
                 <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
               </svg>
-              <span>{isOAuthLoading ? "Menghubungkan ke Google..." : "Lanjutkan dengan Google"}</span>
+              <span>{isOAuthLoading ? t("google_connecting") : t("google_continue")}</span>
             </button>
 
             <div className="relative">
@@ -321,7 +372,7 @@ function MarketingLoginForm() {
                 <div className="w-full border-t border-[var(--color-cream-line)]"></div>
               </div>
               <div className="relative flex justify-center text-sm">
-                <span className="px-4 bg-white text-[var(--color-muted)] text-[11px] font-black uppercase tracking-widest">atau dengan email</span>
+                <span className="px-4 bg-white text-[var(--color-muted)] text-[11px] font-black uppercase tracking-widest">{t("or_email")}</span>
               </div>
             </div>
 
@@ -333,33 +384,35 @@ function MarketingLoginForm() {
               )}
               
               <div className="space-y-2.5">
-                <label className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">Alamat Email</label>
+                <label className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">{t("email")}</label>
                 <input 
                   type="email" 
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="nama@email.com" 
-                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted-light)] placeholder:font-medium" 
+                  placeholder={t("email_ph")} 
+                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted)] placeholder:font-medium" 
                   required 
                 />
               </div>
 
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">Kata Sandi</label>
+                  <label className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">{t("password")}</label>
                   <Link
                     href={forgotPasswordHref}
-                    className="text-[13px] font-bold text-[var(--color-ink)] hover:text-[var(--color-signal)] hover:underline transition-colors"
+                    className="text-[13px] font-bold text-[var(--color-ink)] hover:text-[var(--color-signal-deep)] hover:underline transition-colors"
                   >
-                    Lupa sandi?
+                    {t("forgot")}
                   </Link>
                 </div>
                 <input 
                   type="password" 
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••" 
-                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted-light)] placeholder:font-medium" 
+                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted)] placeholder:font-medium" 
                   required 
                 />
               </div>
@@ -369,12 +422,12 @@ function MarketingLoginForm() {
                 disabled={isPending}
                 className="w-full h-[54px] mt-6 bg-[var(--color-ink)] hover:bg-[var(--color-ink-2)] text-white text-[15px] font-black rounded-full transition-all disabled:opacity-50 disabled:hover:scale-100 focus:ring-4 focus:ring-[var(--color-ink)]/20 cursor-pointer"
               >
-                {isPending ? "Memproses..." : "Masuk ke Akun"}
+                {isPending ? t("processing") : t("login_submit")}
               </Button>
             </form>
 
             <p className="text-center text-[15px] text-[var(--color-muted)] pt-6 font-medium">
-              Belum punya akun?{" "}
+              {t("no_account")}{" "}
               <Link
                 href={buildMarketingAuthLink('register', {
                   next: querySelection.next,
@@ -386,10 +439,11 @@ function MarketingLoginForm() {
                 })}
                 className="font-bold text-[var(--color-ink)] hover:bg-[var(--color-signal)] hover:text-[var(--color-ink)] px-2 py-1 rounded transition-colors underline decoration-2 decoration-[var(--color-signal)]/50 underline-offset-4"
               >
-                Daftar sekarang
+                {t("register_now")}
               </Link>
             </p>
           </div>
+          )}
         </div>
       </div>
     </div>
