@@ -4,6 +4,7 @@ import * as React from "react"
 import { UploadCloud, Clock, CheckCircle, FileText, AlertCircle, Loader2, CheckSquare } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
+import { taskSubmissionFileHref, taskSubmissionObjectPath } from "@/lib/private-file-links"
 import { toast } from "sonner"
 import { submitBnspTask } from "./bnsp-actions"
 import { Tier, hasCapability, isEnrollmentTier, EnrollmentTier } from "@/lib/access-tier"
@@ -144,6 +145,7 @@ export default function SiswaAssignmentsPage() {
              feedbackBy: submission?.feedback_by || null,
              studentText: studentText,
              fileUrl: actualFileUrl,
+             submissionId: submission?.id ?? null,
              submissionType: submission?.submission_type || 'file_upload'
           })
         })
@@ -179,13 +181,13 @@ export default function SiswaAssignmentsPage() {
       return toast.error("Hak akses tugas pada batch ini tidak tersedia.")
     }
     setUploadingTaskId(taskId)
-    let publicUrl = null
+    let storedFilePath = null
 
     try {
       // 1. Upload file if exists
       if (file) {
-        const fileExt = file.name.split('.').pop()
-        const fileName = `${userId}_${taskId}_${Date.now()}.${fileExt}`
+        // Bucket privat: path wajib di folder milik siswa (dicek storage RLS)
+        const fileName = taskSubmissionObjectPath(userId, taskId, file.name)
         
         const { error: uploadError } = await supabase.storage
           .from('task-submissions')
@@ -193,23 +195,20 @@ export default function SiswaAssignmentsPage() {
 
         if (uploadError) throw uploadError
 
-        const { data: publicUrlData } = supabase.storage
-          .from('task-submissions')
-          .getPublicUrl(fileName)
-
-        publicUrl = publicUrlData.publicUrl
+        // Simpan path objek; tautan dibuka lewat server (signed URL)
+        storedFilePath = fileName
       }
 
       // 2. Insert to task_submissions (BNSP vs Reguler)
       let fileUrlToSave = text.trim()
-      if (publicUrl && text.trim()) {
-        fileUrlToSave = JSON.stringify({ url: publicUrl, text: text.trim() })
-      } else if (publicUrl) {
-        fileUrlToSave = publicUrl
+      if (storedFilePath && text.trim()) {
+        fileUrlToSave = JSON.stringify({ url: storedFilePath, text: text.trim() })
+      } else if (storedFilePath) {
+        fileUrlToSave = storedFilePath
       }
 
       if (targetAssignment.isBnsp) {
-        await submitBnspTask(taskId, fileUrlToSave, publicUrl ? 'file_upload' : 'text')
+        await submitBnspTask(taskId, fileUrlToSave, storedFilePath ? 'file_upload' : 'text')
       } else {
         const { error: dbError } = await supabase
           .from('task_submissions')
@@ -217,7 +216,7 @@ export default function SiswaAssignmentsPage() {
             task_id: taskId,
             user_id: userId,
             file_url: fileUrlToSave,
-            submission_type: publicUrl ? 'file_upload' : 'text'
+            submission_type: storedFilePath ? 'file_upload' : 'text'
           })
 
         if (dbError) throw dbError
@@ -416,7 +415,7 @@ export default function SiswaAssignmentsPage() {
                   </div>
                   <div className="flex-1 bg-white border border-slate-200 rounded-xl p-4 shadow-sm w-full flex flex-col gap-3">
                     {assignment.fileUrl && assignment.submissionType === 'file_upload' && (
-                      <a href={assignment.fileUrl} target="_blank" rel="noreferrer" className="flex items-center text-sm text-emerald-700 font-bold bg-emerald-50 p-3 rounded-lg border border-emerald-100 hover:bg-emerald-100 transition-colors w-full">
+                      <a href={taskSubmissionFileHref(assignment.submissionId)} target="_blank" rel="noreferrer" className="flex items-center text-sm text-emerald-700 font-bold bg-emerald-50 p-3 rounded-lg border border-emerald-100 hover:bg-emerald-100 transition-colors w-full">
                         <FileText className="w-4 h-4 mr-2" />
                         Lihat File yang Dikumpulkan
                       </a>

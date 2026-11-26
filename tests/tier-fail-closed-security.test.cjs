@@ -759,6 +759,13 @@ test('SUITE 4: BNSP eligibility and fail-closed actions', async t => {
     if (name === '@/lib/bnsp.server') return bnspServer;
     if (name === '@/lib/access-tier') return accessTier;
     if (name === 'next/cache') return { revalidatePath: () => {} };
+    if (name === '@/lib/private-storage.server') {
+      return load('src/lib/private-storage.server.ts', dep => {
+        if (dep === 'server-only') return {};
+        if (dep === '@/utils/supabase/admin') return { createAdminClient: () => mockAdminClient };
+        throw new Error(`Unexpected import ${dep}`);
+      });
+    }
     throw new Error(`Unexpected import ${name}`);
   });
 

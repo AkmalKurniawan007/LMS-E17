@@ -174,8 +174,10 @@ export default function ProjectDetailClient({ submission: initialSubmission }: P
                         <div className="truncate">
                           <p className="text-sm font-semibold text-slate-700 truncate">
                             {(() => {
-                               const extParts = project.link.split('.');
-                               const ext = extParts.length > 1 ? `.${extParts[extParts.length - 1].split('?')[0]}` : '';
+                               // Signed URL membawa ?token=..., jadi ekstensi diambil dari pathname.
+                               const linkPath = (() => { try { return new URL(project.link).pathname } catch { return project.link.split('?')[0] } })();
+                               const extParts = linkPath.split('.');
+                               const ext = extParts.length > 1 ? `.${extParts[extParts.length - 1]}` : '';
                                return `File_Proyek_${project.student.replace(/\s+/g, '_')}${ext}`;
                             })()}
                           </p>

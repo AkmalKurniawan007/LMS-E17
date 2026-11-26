@@ -5,6 +5,7 @@ import { getAuthenticatedUserWithRole } from '@/lib/auth.server'
 import { ensureBnspProgress } from '@/lib/bnsp.server'
 import { hasCapability, Tier, isEnrollmentTier } from '@/lib/access-tier'
 import { revalidatePath } from 'next/cache'
+import { parseSubmissionValue, signTaskSubmissionFiles } from '@/lib/private-storage.server'
 
 export interface AssessBnspStudentPayload {
   enrollmentId: string
@@ -269,14 +270,24 @@ export async function getBnspStudentsForBatch(batchId: string): Promise<BnspStud
     const taskIds = bnspTasks.map(t => t.id)
     const { data: subs, error: subsError } = await supabaseAdmin
       .from('task_submissions')
-      .select('task_id, user_id, file_url, submitted_at')
+      .select('task_id, user_id, file_url, submission_type, submitted_at')
       .in('task_id', taskIds)
       .in('user_id', userIds)
 
     if (subsError) {
       console.error('[getBnspStudentsForBatch] Error fetching task_submissions:', subsError)
     } else if (subs) {
-      submissionsList = subs
+      // Bucket privat: berkas dibuka lewat signed URL setelah cek admin/mentor batch di atas.
+      const signedLinks = await signTaskSubmissionFiles(
+        subs.map(s => ({
+          file: s.submission_type === 'file_upload' ? parseSubmissionValue(s.file_url).file : null,
+          ownerId: s.user_id,
+        }))
+      )
+      submissionsList = subs.map((s, index) => ({
+        ...s,
+        file_url: s.submission_type === 'file_upload' ? signedLinks[index] || null : s.file_url,
+      }))
     }
   }
 

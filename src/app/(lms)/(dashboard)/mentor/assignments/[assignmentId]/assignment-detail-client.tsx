@@ -208,8 +208,10 @@ export default function AssignmentDetailClient({ submission: initialSubmission }
                         <div className="truncate">
                           <p className="text-sm font-semibold text-slate-700 truncate">
                             {(() => {
-                               const extParts = submission.link.split('.');
-                               const ext = extParts.length > 1 ? `.${extParts[extParts.length - 1].split('?')[0]}` : '';
+                               // Signed URL membawa ?token=..., jadi ekstensi diambil dari pathname.
+                               const linkPath = (() => { try { return new URL(submission.link).pathname } catch { return submission.link.split('?')[0] } })();
+                               const extParts = linkPath.split('.');
+                               const ext = extParts.length > 1 ? `.${extParts[extParts.length - 1]}` : '';
                                return `File_Tugas_${submission.student.replace(/\s+/g, '_')}${ext}`;
                             })()}
                           </p>

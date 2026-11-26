@@ -109,6 +109,7 @@ function harness(page) {
     if (name === '@/app/(lms)/actions') return { checkAndSyncStudentRole: async () => { h.syncs++; } };
     if (name === './bnsp-actions' || name === '@/app/(lms)/(dashboard)/siswa/assignments/bnsp-actions') return { submitBnspTask: async () => h.writes.push({ table: 'bnspRPC' }) };
     if (name === '@/utils/logger-actions') return { logAction: async () => {} };
+    if (name === '@/lib/private-file-links') return load('src/lib/private-file-links.ts', dep => { throw Error(`Unexpected dependency ${dep}`); });
     if (name === '@/app/(lms)/(dashboard)/admin/marketing/actions') return { cancelCheckoutOrder: async () => ({ success: true }) };
     if (name === 'next-intl') return require('./intl-test-messages.cjs').nextIntlMock(() => 'id');
     if (name === '@/i18n/routing') return { Link: 'a' };

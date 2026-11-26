@@ -95,6 +95,19 @@ function createHarness(role = 'mentor', editSources = {}) {
           answers: { q1: 'A' },
         },
       ],
+      // Audit log kini dibaca dari tabel public.audit_logs (bukan file JSON).
+      audit_logs: [
+        {
+          id: id(90),
+          user_id: null,
+          action_type: 'SYNTHETIC_AUDIT_ACTION',
+          entity_type: 'activity_log',
+          entity_id: null,
+          old_values: null,
+          new_values: { role: 'admin', details: 'Audit action test payload', user_email: null, target_id: null },
+          created_at: '2026-10-30T00:00:00Z',
+        },
+      ],
     },
     overrides: {},
     file: [
@@ -112,7 +125,7 @@ function createHarness(role = 'mentor', editSources = {}) {
   function query(table, client) {
     const allowed = client === 'session'
       ? ['users', 'quizzes', 'sessions', 'batch_mentors']
-      : ['quiz_attempts'];
+      : ['quiz_attempts', 'audit_logs', 'users'];
 
     assert.ok(
       allowed.includes(table),
@@ -165,6 +178,9 @@ function createHarness(role = 'mentor', editSources = {}) {
       },
       order(col, value) {
         ordering = { col, value };
+        return chain;
+      },
+      limit() {
         return chain;
       },
       single() {
@@ -314,7 +330,7 @@ function sensitiveTrace(h) {
       x.kind === 'fs-read' ||
       x.kind === 'fs-exists' ||
       x.kind === 'admin-create' ||
-      (x.kind === 'query' && x.table === 'quiz_attempts')
+      (x.kind === 'query' && (x.table === 'quiz_attempts' || x.table === 'audit_logs'))
   );
 }
 
@@ -472,27 +488,27 @@ test('SUITE 1: Sensitive Read Auth Module Contract', async (t) => {
 // SUITE 2: Audit Logs Reader (getAuditLogs)
 // ---------------------------------------------------------------------------
 test('SUITE 2: Audit Logs Reader (getAuditLogs)', async (t) => {
-  await t.test('Authorized canonical admin reads audit logs from mock filesystem', async () => {
+  await t.test('Authorized canonical admin reads audit logs from audit_logs table', async () => {
     const h = createHarness('admin');
     const logs = await h.readLogs();
     assert.deepEqual(clean(logs), h.state.file);
 
-    // Verify ordering: auth query precedes filesystem operations
+    // Verify ordering: auth query precedes the service-role audit_logs read; no filesystem use
     const authIdx = h.trace.findIndex((x) => x.kind === 'auth');
-    const fsExistsIdx = h.trace.findIndex((x) => x.kind === 'fs-exists');
-    const fsReadIdx = h.trace.findIndex((x) => x.kind === 'fs-read');
+    const adminIdx = h.trace.findIndex((x) => x.kind === 'admin-create');
+    const readIdx = h.trace.findIndex((x) => x.kind === 'query' && x.table === 'audit_logs' && x.client === 'admin');
     assert.ok(authIdx !== -1, 'auth must be checked');
-    assert.ok(fsExistsIdx > authIdx, 'fs-exists must occur after auth');
-    assert.ok(fsReadIdx > fsExistsIdx, 'fs-read must occur after fs-exists');
+    assert.ok(adminIdx > authIdx, 'admin client must be created after auth');
+    assert.ok(readIdx > adminIdx, 'audit_logs read must use the admin client after auth');
+    assert.ok(!h.trace.some((x) => x.kind === 'fs-read' || x.kind === 'fs-exists'), 'no filesystem access');
   });
 
-  await t.test('Missing audit logs file returns empty array [] cleanly', async () => {
+  await t.test('Empty audit_logs table returns empty array [] cleanly', async () => {
     const h = createHarness('admin');
-    h.state.fileExists = false;
+    h.state.rows.audit_logs = [];
     const logs = clean(await h.readLogs());
     assert.deepEqual(logs, []);
-    assert.ok(h.trace.some((x) => x.kind === 'fs-exists'));
-    assert.ok(!h.trace.some((x) => x.kind === 'fs-read'));
+    assert.ok(h.trace.some((x) => x.kind === 'query' && x.table === 'audit_logs'));
   });
 
   await t.test('Anonymous caller returns [] and asserts ZERO filesystem touches', async () => {

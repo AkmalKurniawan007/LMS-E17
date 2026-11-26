@@ -4,6 +4,7 @@ import * as React from "react"
 import { UploadCloud, FileText, CheckCircle2, Loader2, Award, QrCode } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
+import { certificateFileHref } from "@/lib/private-file-links"
 import { toast } from "sonner"
 import jsPDF from "jspdf"
 import { v4 as uuidv4 } from "uuid"
@@ -160,10 +161,6 @@ export default function CertificateManager({ batchId, initialTemplateUrl, studen
 
         if (uploadError) throw uploadError
 
-        const { data: pdfUrlData } = supabase.storage
-          .from('certificates')
-          .getPublicUrl(pdfName)
-
         // Insert to DB
         const { error: insertError } = await supabase
           .from('certificates')
@@ -171,7 +168,8 @@ export default function CertificateManager({ batchId, initialTemplateUrl, studen
             enrollment_id: student.id,
             certificate_number: certNumber,
             verification_code: verifyCode,
-            pdf_url: pdfUrlData.publicUrl,
+            // Simpan path objek (bucket privat); dibuka lewat /api/files/certificates/<id>
+            pdf_url: pdfName,
             status: 'valid'
           })
 
@@ -286,7 +284,7 @@ export default function CertificateManager({ batchId, initialTemplateUrl, studen
                           <p className="font-bold text-slate-700">{c.enrollments?.users?.full_name}</p>
                           <p className="text-[10px] text-slate-400 font-mono">{c.certificate_number}</p>
                         </div>
-                        <a href={c.pdf_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline font-bold">Lihat PDF</a>
+                        <a href={certificateFileHref(c.id)} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline font-bold">Lihat PDF</a>
                      </div>
                    ))}
                 </div>

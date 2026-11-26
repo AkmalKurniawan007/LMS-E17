@@ -7,6 +7,7 @@ import { ArrowLeft, UploadCloud, Link as LinkIcon, FileText, CheckCircle2, Messa
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/utils/supabase/client"
+import { taskSubmissionFileHref, taskSubmissionObjectPath } from "@/lib/private-file-links"
 import { toast } from "sonner"
 import { logAction } from "@/utils/logger-actions"
 import { submitBnspTask } from "../bnsp-actions"
@@ -84,12 +85,12 @@ export default function AssignmentSubmissionPage() {
     if (authority.error || authority.data?.user_id !== userId || !isEnrollmentTier(authority.data?.tier) || (taskData.is_bnsp && !hasCapability(authority.data.tier,'bnsp_exam'))) {
       setIsSubmitting(false);return toast.error('Hak tugas pada batch ini tidak tersedia.')
     }
-    let publicUrl = null
+    let storedFilePath = null
 
     try {
       if (selectedFile) {
-        const fileExt = selectedFile.name.split('.').pop()
-        const fileName = `${userId}_${assignmentId}_${Date.now()}.${fileExt}`
+        // Bucket privat: path wajib di folder milik siswa (dicek storage RLS)
+        const fileName = taskSubmissionObjectPath(userId, assignmentId, selectedFile.name)
         
         const { error: uploadError } = await supabase.storage
           .from('task-submissions')
@@ -97,22 +98,19 @@ export default function AssignmentSubmissionPage() {
 
         if (uploadError) throw uploadError
 
-        const { data: publicUrlData } = supabase.storage
-          .from('task-submissions')
-          .getPublicUrl(fileName)
-
-        publicUrl = publicUrlData.publicUrl
+        // Simpan path objek; tautan dibuka lewat server (signed URL)
+        storedFilePath = fileName
       }
 
       let fileUrlToSave = notesInput.trim()
-      if (publicUrl && notesInput.trim()) {
-        fileUrlToSave = JSON.stringify({ url: publicUrl, text: notesInput.trim() })
-      } else if (publicUrl) {
-        fileUrlToSave = publicUrl
+      if (storedFilePath && notesInput.trim()) {
+        fileUrlToSave = JSON.stringify({ url: storedFilePath, text: notesInput.trim() })
+      } else if (storedFilePath) {
+        fileUrlToSave = storedFilePath
       }
 
       if (taskData.is_bnsp) {
-        await submitBnspTask(assignmentId, fileUrlToSave, publicUrl ? 'file_upload' : 'text')
+        await submitBnspTask(assignmentId, fileUrlToSave, storedFilePath ? 'file_upload' : 'text')
       } else {
         const { error: dbError } = await supabase
           .from('task_submissions')
@@ -120,7 +118,7 @@ export default function AssignmentSubmissionPage() {
             task_id: assignmentId,
             user_id: userId,
             file_url: fileUrlToSave,
-            submission_type: publicUrl ? 'file_upload' : 'text'
+            submission_type: storedFilePath ? 'file_upload' : 'text'
           })
 
         if (dbError) throw dbError
@@ -334,7 +332,7 @@ export default function AssignmentSubmissionPage() {
                   <div className="flex items-center p-4 border border-gray-200 rounded-lg bg-gray-50">
                     <LinkIcon className="h-5 w-5 text-gray-400 mr-3" />
                     <div className="min-w-0 flex-1">
-                      <a href={parsedSubmissionFileUrl} target="_blank" rel="noreferrer" className="text-sm font-medium text-blue-600 truncate hover:underline block">
+                      <a href={taskSubmissionFileHref(submissionData.id)} target="_blank" rel="noreferrer" className="text-sm font-medium text-blue-600 truncate hover:underline block">
                         Lihat File yang Dikumpulkan
                       </a>
                     </div>

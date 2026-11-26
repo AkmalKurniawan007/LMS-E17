@@ -1,7 +1,16 @@
 'use server'
 
 import { createClient } from '@/utils/supabase/server'
+import { createAdminClient } from '@/utils/supabase/admin'
 import { revalidatePath } from 'next/cache'
+import { isStrictUuid } from '@/lib/sensitive-read-auth.server'
+import {
+  canStaffManageBatch,
+  getManagedBatchIds,
+  getStudentIdsInBatches,
+  requireStaff,
+  type StaffActor,
+} from '@/lib/mentor-authority.server'
 
 export type PendingPortfolio = {
   id: string
@@ -22,24 +31,28 @@ export type PendingPortfolio = {
   }
 }
 
+// Portofolio tanpa batch_id hanya boleh ditinjau mentor yang mengajar siswa itu.
+async function canStaffReviewPortfolio(
+  staff: StaffActor,
+  project: { user_id: string | null; batch_id: string | null }
+): Promise<boolean> {
+  if (staff.role === 'admin') return true
+  if (project.batch_id) return canStaffManageBatch(staff, project.batch_id)
+  if (!project.user_id) return false
+  const managedBatchIds = await getManagedBatchIds(staff)
+  if (!managedBatchIds || managedBatchIds.length === 0) return false
+  const studentIds = await getStudentIdsInBatches(managedBatchIds)
+  return studentIds.includes(project.user_id)
+}
+
 export async function getPendingPortfolios(): Promise<PendingPortfolio[]> {
+  const access = await requireStaff()
+  if (!access.ok) return []
+
   const supabase = await createClient()
-  const { data: authData } = await supabase.auth.getUser()
+  const managedBatchIds = await getManagedBatchIds(access.staff)
 
-  if (!authData.user) return []
-  const mentorId = authData.user.id
-
-  // Get all batches taught by this mentor
-  const { data: mentorBatches } = await supabase
-    .from('batch_mentors')
-    .select('batch_id')
-    .eq('mentor_id', mentorId)
-    
-  if (!mentorBatches || mentorBatches.length === 0) return []
-  
-  const batchIds = [...new Set(mentorBatches.map(b => b.batch_id))]
-
-  const { data: portfolios, error } = await supabase
+  let query = supabase
     .from('portfolio_projects')
     .select(`
       id,
@@ -60,8 +73,18 @@ export async function getPendingPortfolios(): Promise<PendingPortfolio[]> {
       )
     `)
     .eq('status', 'pending')
-    .or(`batch_id.in.(${batchIds.join(',')}),batch_id.is.null`)
     .order('created_at', { ascending: false })
+
+  if (managedBatchIds !== null) {
+    if (managedBatchIds.length === 0) return []
+    const batchFilter = `batch_id.in.(${managedBatchIds.join(',')})`
+    const studentIds = await getStudentIdsInBatches(managedBatchIds)
+    query = studentIds.length > 0
+      ? query.or(`${batchFilter},and(batch_id.is.null,user_id.in.(${studentIds.join(',')}))`)
+      : query.or(batchFilter)
+  }
+
+  const { data: portfolios, error } = await query
 
   if (error || !portfolios) return []
 
@@ -77,12 +100,34 @@ export async function reviewPortfolio(
   action: 'approve' | 'reject', 
   feedback?: string
 ): Promise<{success: boolean, error?: string}> {
+  if (action !== 'approve' && action !== 'reject') {
+    return { success: false, error: 'Aksi peninjauan tidak valid.' }
+  }
+  if (feedback !== undefined && feedback !== null && (typeof feedback !== 'string' || feedback.length > 5000)) {
+    return { success: false, error: 'Feedback tidak valid (maksimal 5000 karakter).' }
+  }
+  if (!isStrictUuid(id)) {
+    return { success: false, error: 'Portofolio tidak ditemukan.' }
+  }
+
+  const access = await requireStaff()
+  if (!access.ok) return { success: false, error: access.error }
+  const mentorId = access.staff.userId
+
+  const { data: project, error: projectError } = await createAdminClient()
+    .from('portfolio_projects')
+    .select('id, user_id, batch_id, status')
+    .eq('id', id)
+    .maybeSingle()
+
+  if (projectError || !project || project.status !== 'pending') {
+    return { success: false, error: 'Portofolio tidak ditemukan atau sudah ditinjau.' }
+  }
+  if (!(await canStaffReviewPortfolio(access.staff, project))) {
+    return { success: false, error: 'Akses ditolak: siswa ini bukan bagian dari batch yang Anda ampu.' }
+  }
+
   const supabase = await createClient()
-  const { data: authData } = await supabase.auth.getUser()
-
-  if (!authData.user) return { success: false, error: 'Unauthorized' }
-  const mentorId = authData.user.id
-
   const status = action === 'approve' ? 'validated' : 'rejected'
   
   const { error } = await supabase

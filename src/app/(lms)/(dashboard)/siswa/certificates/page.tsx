@@ -4,6 +4,7 @@ import * as React from "react"
 import { Award, Download, CheckCircle2, AlertCircle, Loader2, Link as LinkIcon, ExternalLink } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
+import { certificateFileHref } from "@/lib/private-file-links"
 import Link from "next/link"
 
 export default function SiswaCertificatesPage() {
@@ -56,7 +57,8 @@ export default function SiswaCertificatesPage() {
         id: c.id,
         number: c.certificate_number,
         verifyCode: c.verification_code,
-        url: c.pdf_url,
+        // Bucket sertifikat privat: unduh lewat server yang mengecek pemilik.
+        url: certificateFileHref(c.id),
         date: new Date(c.issued_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
         batchName: c.enrollments?.batches?.name || 'Batch',
         programName: c.enrollments?.batches?.programs?.name || 'Program',

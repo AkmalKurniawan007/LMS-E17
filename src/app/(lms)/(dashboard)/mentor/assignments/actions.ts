@@ -3,6 +3,8 @@
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { logAction } from '@/utils/logger-actions'
+import { getManagedBatchIds, requireStaff, requireSubmissionStaff } from '@/lib/mentor-authority.server'
+import { parseSubmissionValue, signTaskSubmissionFiles } from '@/lib/private-storage.server'
 
 export type SubmissionItem = {
   id: string
@@ -77,38 +79,24 @@ function formatDateTime(dateString: string): string {
 }
 
 export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
-  const supabase = await createClient()
-  const { data: authData } = await supabase.auth.getUser()
-
-  if (!authData.user) {
+  // Hanya admin/mentor; peran dibaca dari public.users, bukan dari klien.
+  const access = await requireStaff()
+  if (!access.ok) {
     return []
   }
 
-  const userId = authData.user.id
-
-  // Fetch current user's role
-  const { data: userProfile } = await supabase
-    .from('users')
-    .select('role')
-    .eq('id', userId)
-    .single()
-
-  const isMentor = userProfile?.role === 'mentor'
+  const supabase = await createClient()
+  const managedBatchIds = await getManagedBatchIds(access.staff)
 
   let allowedTaskIds: string[] | null = null
 
-  if (isMentor) {
-    // 1. Fetch batches assigned to this mentor
-    const { data: mentorBatches, error: bmError } = await supabase
-      .from('batch_mentors')
-      .select('batch_id')
-      .eq('mentor_id', userId)
-
-    if (bmError || !mentorBatches || mentorBatches.length === 0) {
+  if (managedBatchIds !== null) {
+    // 1. Batch yang ditugaskan ke mentor ini
+    if (managedBatchIds.length === 0) {
       return []
     }
 
-    const batchIds = mentorBatches.map(b => b.batch_id)
+    const batchIds = managedBatchIds
 
     // 2. Fetch sessions in these batches
     const { data: sessions, error: sessError } = await supabase
@@ -181,7 +169,11 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
     `)
     .order('submitted_at', { ascending: false })
 
-  if (allowedTaskIds && allowedTaskIds.length > 0) {
+  if (allowedTaskIds) {
+    // Mentor tanpa tugas di batchnya tidak boleh jatuh ke query tanpa filter.
+    if (allowedTaskIds.length === 0) {
+      return []
+    }
     query = query.in('task_id', allowedTaskIds)
   }
 
@@ -192,7 +184,16 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
     return []
   }
 
-  return data.map((sub: any) => {
+  // Berkas privat dibuka lewat signed URL yang dibuat server setelah cek batch di atas.
+  const signedLinks = await signTaskSubmissionFiles(
+    data.map((sub) => ({
+      file: sub.submission_type === 'file_upload' ? parseSubmissionValue(sub.file_url).file : null,
+      // Relasi users bisa bertipe objek atau array; ambil baris pertamanya.
+      ownerId: [sub.users].flat()[0]?.id,
+    }))
+  )
+
+  return data.map((sub: any, index: number) => {
     const studentObj = sub.users || {}
     const taskObj = sub.tasks || {}
     const sessionObj = taskObj.sessions || {}
@@ -206,13 +207,9 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
     const hasGrade = gradeRecord && gradeRecord.score !== null && gradeRecord.score !== undefined
     const scoreVal = hasGrade ? Number(gradeRecord.score) : null
 
-    let fileUrl = sub.file_url || ''
-    if (fileUrl.startsWith('{"url"')) {
-      try {
-        const parsed = JSON.parse(fileUrl)
-        fileUrl = parsed.url
-      } catch (e) {}
-    }
+    const fileUrl = sub.submission_type === 'file_upload'
+      ? signedLinks[index]
+      : parseSubmissionValue(sub.file_url).file || ''
 
     return {
       id: sub.id,
@@ -234,12 +231,13 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
 }
 
 export async function getSubmissionDetail(id: string): Promise<SubmissionDetail | null> {
-  const supabase = await createClient()
-  const { data: authData } = await supabase.auth.getUser()
-
-  if (!authData.user) {
+  // Admin, atau mentor yang ditugaskan pada batch kiriman ini.
+  const access = await requireSubmissionStaff(id)
+  if (!access.ok) {
     return null
   }
+
+  const supabase = await createClient()
 
   const { data, error } = await supabase
     .from('task_submissions')
@@ -305,15 +303,12 @@ export async function getSubmissionDetail(id: string): Promise<SubmissionDetail 
   const hasGrade = gradeRecord && gradeRecord.score !== null && gradeRecord.score !== undefined
   const scoreVal = hasGrade ? Number(gradeRecord.score) : null
 
-  let fileUrl = data.file_url
-  let studentText = null
-
-  if (fileUrl?.startsWith('{"url"')) {
-    try {
-      const parsed = JSON.parse(fileUrl)
-      fileUrl = parsed.url
-      studentText = parsed.text
-    } catch (e) {}
+  const parsedValue = parseSubmissionValue(data.file_url)
+  const studentText = parsedValue.text
+  let fileUrl = parsedValue.file
+  if (data.submission_type === 'file_upload') {
+    const [signedLink] = await signTaskSubmissionFiles([{ file: fileUrl, ownerId: access.submission.userId }])
+    fileUrl = signedLink
   }
 
   return {
@@ -348,51 +343,31 @@ export async function gradeSubmission(
   score: number,
   feedback: string
 ): Promise<{ success: boolean; error?: string }> {
-  const supabase = await createClient()
-  const { data: authData } = await supabase.auth.getUser()
-
-  if (!authData.user) {
-    return { success: false, error: 'Sesi telah berakhir. Harap login kembali.' }
-  }
-
-  const mentorId = authData.user.id
-
-  if (score < 0 || score > 100 || isNaN(score)) {
+  if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 100) {
     return { success: false, error: 'Nilai harus berupa angka antara 0 sampai 100.' }
   }
-
-  // 1. Fetch submission to get user_id & session batch
-  const { data: submission, error: subError } = await supabase
-    .from('task_submissions')
-    .select(`
-      id,
-      user_id,
-      task_id,
-      tasks:task_id (
-        id,
-        title,
-        session_id,
-        sessions:session_id (
-          id,
-          batch_id
-        )
-      )
-    `)
-    .eq('id', submissionId)
-    .single()
-
-  if (subError || !submission) {
-    return { success: false, error: 'Data tugas siswa tidak ditemukan.' }
+  if (typeof feedback !== 'string' || feedback.length > 5000) {
+    return { success: false, error: 'Feedback tidak valid (maksimal 5000 karakter).' }
   }
 
+  // 1. Hanya admin, atau mentor yang ditugaskan pada batch tugas ini
+  const access = await requireSubmissionStaff(submissionId)
+  if (!access.ok) {
+    return { success: false, error: access.error }
+  }
+
+  const supabase = await createClient()
+  const mentorId = access.staff.userId
+  const studentId = access.submission.userId
+
   // 2. Find enrollment_id if available
-  const batchId = (submission.tasks as any)?.sessions?.batch_id
+  const batchId = access.submission.batchId
   let enrollmentId: string | null = null
-  if (batchId && submission.user_id) {
+  if (batchId && studentId) {
     const { data: enrollment } = await supabase
       .from('enrollments')
       .select('id')
-      .eq('user_id', submission.user_id)
+      .eq('user_id', studentId)
       .eq('batch_id', batchId)
       .maybeSingle()
     if (enrollment) {
@@ -407,7 +382,7 @@ export async function gradeSubmission(
     .eq('task_submission_id', submissionId)
     .maybeSingle()
 
-  const componentName = (submission.tasks as any)?.title || 'Tugas'
+  const componentName = access.submission.taskTitle
 
   if (existingGrade) {
     const { error: updateGradeError } = await supabase
