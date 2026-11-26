@@ -776,7 +776,7 @@ test('SUITE 4: Precision Classification of Enum Errors (Negative & Positive Matr
     };
   });
 
-  await t.test('4.1 Positive: Exact Postgres message triggers ONE fallback to mengundurkan diri and succeeds', async () => {
+  await t.test('4.1 Positive: Exact Postgres message triggers ONE fallback to mengundurkan_diri and succeeds', async () => {
     mockEnrollmentsUpdateErrorFunc = (updates) => {
       if (updates.status === 'nonaktif') {
         return {
@@ -790,7 +790,7 @@ test('SUITE 4: Precision Classification of Enum Errors (Negative & Positive Matr
     const res = await actions.updateOrderStatus('ord-enum', 'cancelled');
     assert.strictEqual(res.success, true);
     assert.strictEqual(mockEnrollmentUpdateCallCount, 2, 'Must try primary then exact one fallback');
-    assert.strictEqual(mockEnrollmentsTable['en-enum'].status, 'mengundurkan diri');
+    assert.strictEqual(mockEnrollmentsTable['en-enum'].status, 'mengundurkan_diri');
     assert.strictEqual(mockOrdersTable['ord-enum'].status, 'cancelled');
   });
 
@@ -808,7 +808,7 @@ test('SUITE 4: Precision Classification of Enum Errors (Negative & Positive Matr
     const res = await actions.updateOrderStatus('ord-enum', 'cancelled');
     assert.strictEqual(res.success, true);
     assert.strictEqual(mockEnrollmentUpdateCallCount, 2);
-    assert.strictEqual(mockEnrollmentsTable['en-enum'].status, 'mengundurkan diri');
+    assert.strictEqual(mockEnrollmentsTable['en-enum'].status, 'mengundurkan_diri');
   });
 
   await t.test('4.3 Positive: Quoted "public"."enrollment_status" triggers ONE fallback', async () => {
@@ -825,7 +825,7 @@ test('SUITE 4: Precision Classification of Enum Errors (Negative & Positive Matr
     const res = await actions.updateOrderStatus('ord-enum', 'cancelled');
     assert.strictEqual(res.success, true);
     assert.strictEqual(mockEnrollmentUpdateCallCount, 2);
-    assert.strictEqual(mockEnrollmentsTable['en-enum'].status, 'mengundurkan diri');
+    assert.strictEqual(mockEnrollmentsTable['en-enum'].status, 'mengundurkan_diri');
   });
 
   await t.test('4.4 Negative: UUID error mentioning enum only in hint fails closed without fallback', async () => {
@@ -1135,7 +1135,7 @@ test('SUITE 6: Multi-Stage Error Propagation, Error+Data Dominance & Non-Atomic 
     mockEnrollmentsUpdateErrorFunc = updates => updates.status === 'nonaktif'
       ? { code: '22P02', message: 'invalid input value for enum enrollment_status: "nonaktif"' }
       : { code: '42501', message: 'Legacy update denied' };
-    mockEnrollmentsUpdateData = [{ id: 'en-stage', status: 'mengundurkan diri' }];
+    mockEnrollmentsUpdateData = [{ id: 'en-stage', status: 'mengundurkan_diri' }];
     const res = await actions.updateOrderStatus('ord-stage', 'cancelled');
     assert.strictEqual(res.success, false);
     assert.strictEqual(res.error, 'Legacy update denied');

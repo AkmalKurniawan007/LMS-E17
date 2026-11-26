@@ -6,6 +6,7 @@ import { use } from "react"
 import { ArrowLeft, PlayCircle, CheckCircle, FileText, ChevronRight, HelpCircle, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { getOwnedClassMaterial } from '@/lib/enrollment-authority-actions'
+import { getMaterialCompletion, markMaterialComplete } from '@/lib/material-progress-actions'
 
 export default function SiswaLearningViewerPage({
   params,
@@ -18,6 +19,8 @@ export default function SiswaLearningViewerPage({
   const [sessionData, setSessionData] = React.useState<any>(null)
   const [isLoading, setIsLoading] = React.useState(true)
   const [isCompleted, setIsCompleted] = React.useState(false)
+  const [isSavingProgress, setIsSavingProgress] = React.useState(false)
+  const [progressError, setProgressError] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     fetchData()
@@ -27,7 +30,14 @@ export default function SiswaLearningViewerPage({
     setIsLoading(true)
     setMaterial(null)
     setSessionData(null)
-    const result = await getOwnedClassMaterial(sessionId,materialId)
+    setIsCompleted(false)
+    setProgressError(null)
+    const [result, progress] = await Promise.all([
+      getOwnedClassMaterial(sessionId, materialId),
+      getMaterialCompletion(sessionId, materialId),
+    ])
+    // Status selesai dibaca dari tabel material_progress, jadi tetap ada setelah halaman dimuat ulang.
+    setIsCompleted(progress.completed)
     const sessRes = {data:result.data?.session}
     const matRes = {data:result.data?.material}
     
@@ -45,8 +55,14 @@ export default function SiswaLearningViewerPage({
     setIsLoading(false)
   }
 
-  const handleMarkAsComplete = () => {
-    setIsCompleted(true)
+  const handleMarkAsComplete = async () => {
+    if (isSavingProgress) return
+    setIsSavingProgress(true)
+    setProgressError(null)
+    const result = await markMaterialComplete(sessionId, materialId)
+    if (result.completed) setIsCompleted(true)
+    else setProgressError(result.error || 'Progres materi gagal disimpan. Coba lagi.')
+    setIsSavingProgress(false)
   }
 
   if (isLoading) {
@@ -126,11 +142,15 @@ export default function SiswaLearningViewerPage({
            <div className="w-full space-y-4">
              <Button 
                onClick={handleMarkAsComplete} 
+               disabled={isSavingProgress}
                size="lg" 
                className="w-full sm:w-auto font-bold bg-e17-navy hover:bg-slate-800 text-white h-12 px-8"
              >
-               Tandai Selesai
+               {isSavingProgress ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Menyimpan...</> : 'Tandai Selesai'}
              </Button>
+             {progressError && (
+               <p role="alert" className="text-sm font-medium text-red-600">{progressError}</p>
+             )}
              {material.nextItemType === "quiz" && (
                <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col items-center">
                  <p className="text-xs text-slate-500 mb-2">Terdapat Kuis setelah materi ini. Selesaikan materi untuk membuka kuis.</p>

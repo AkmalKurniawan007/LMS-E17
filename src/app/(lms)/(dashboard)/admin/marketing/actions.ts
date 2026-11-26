@@ -727,11 +727,11 @@ export async function updateOrderStatus(
     if (enrollUpdateErr) {
       if (isMissingNonaktifEnum(enrollUpdateErr)) {
         // Fallback jika enum enrollment_status di DB belum di-migrate memiliki value 'nonaktif'
-        console.warn('Gagal update status enrollments ke nonaktif, mencoba fallback ke mengundurkan diri:', enrollUpdateErr.message)
+        console.warn('Gagal update status enrollments ke nonaktif, mencoba fallback ke mengundurkan_diri:', enrollUpdateErr.message)
         const { error: legacyErr } = await supabase
           .from('enrollments')
           .update({
-            status: 'mengundurkan diri' as any,
+            status: 'mengundurkan_diri',
             status_reason: statusReason,
           })
           .eq('checkout_order_id', orderId)

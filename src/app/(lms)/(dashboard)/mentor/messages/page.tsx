@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Search, Send, CheckCircle2, User, Clock, Image as ImageIcon, Paperclip, MoreVertical, Users, MessageSquare, Plus, X } from "lucide-react"
 import { createClient } from "@/utils/supabase/client"
+import { messagesRoomFilter, realtimeRoomIds } from "@/lib/chat-realtime"
 import { getChatRooms, getRoomMessages, sendMessage, getAvailableStudentsForMentor, createDirectMessageRoom, type ChatRoom, type ChatMessage } from "./actions"
 
 export default function MentorMessagesPage() {
@@ -70,15 +71,30 @@ export default function MentorMessagesPage() {
     scrollToBottom()
   }, [messages])
 
-  // Real-time subscription
+  // Real-time subscription: hanya ruang yang lolos pemeriksaan akses di server (daftar dari getChatRooms),
+  // bukan seluruh tabel public.messages. RLS messages_select tetap berlaku di sisi Realtime.
+  const activeRoomId = activeRoom?.id ?? null
+  const activeRoomIdRef = React.useRef<string | null>(activeRoomId)
+  React.useEffect(() => { activeRoomIdRef.current = activeRoomId }, [activeRoomId])
+  const realtimeRoomKey = React.useMemo(
+    () => realtimeRoomIds(rooms.map(r => r.id), activeRoomId).join(','),
+    [rooms, activeRoomId]
+  )
+
   React.useEffect(() => {
+    const roomIds = realtimeRoomKey ? realtimeRoomKey.split(',') : []
+    const filter = messagesRoomFilter(roomIds)
+    if (!filter) return
+    const allowed = new Set(roomIds)
     const channel = supabase
-      .channel('public:messages')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async (payload) => {
-        const newMsg = payload.new as any
-        
-        if (activeRoom && newMsg.room_id === activeRoom.id) {
-          const msgs = await getRoomMessages(activeRoom.id)
+      .channel(`messages:mentor:${roomIds[0]}:${roomIds.length}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter }, async (payload) => {
+        const roomId = (payload.new as { room_id?: unknown })?.room_id
+        if (typeof roomId !== 'string' || !allowed.has(roomId.toLowerCase())) return
+
+        const currentRoomId = activeRoomIdRef.current
+        if (currentRoomId && roomId.toLowerCase() === currentRoomId.toLowerCase()) {
+          const msgs = await getRoomMessages(currentRoomId)
           setMessages(msgs)
         } else {
           const data = await getChatRooms()
@@ -90,7 +106,7 @@ export default function MentorMessagesPage() {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [activeRoom, supabase])
+  }, [realtimeRoomKey, supabase])
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault()

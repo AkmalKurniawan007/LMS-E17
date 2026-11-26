@@ -13,6 +13,7 @@ import "react-datepicker/dist/react-datepicker.css"
 import { id } from "date-fns/locale"
 import { TIER_LABELS, ENROLLMENT_TIERS, isEnrollmentTier, type EnrollmentTier } from "@/lib/access-tier"
 import { updateStudentTier } from "../tier-actions"
+import { normalizeEnrollmentStatus } from "@/lib/enrollment-status"
 
 export default function AdminBatchDetailPage({
   params,
@@ -384,7 +385,7 @@ export default function AdminBatchDetailPage({
     if (!confirm(`Keluarkan ${studentName} dari batch ini?`)) return
     const { error } = await supabase
       .from('enrollments')
-      .update({ status: 'mengundurkan diri' })
+      .update({ status: 'mengundurkan_diri' })
       .eq('id', enrollId)
       
     if (error) alert("Gagal mengeluarkan siswa: " + error.message)
@@ -624,7 +625,7 @@ export default function AdminBatchDetailPage({
                       <tr key={student.id} className="hover:bg-slate-50 transition-colors">
                         <td className="px-6 py-4">
                           <div className="font-bold text-e17-dark">{student.name}</div>
-                          {student.status === 'mengundurkan diri' && (
+                          {normalizeEnrollmentStatus(student.status) === 'mengundurkan_diri' && (
                             <span className="text-[10px] font-bold text-red-500 uppercase">Mengundurkan Diri</span>
                           )}
                         </td>
@@ -653,7 +654,7 @@ export default function AdminBatchDetailPage({
                               size="sm" 
                               className="h-8 text-xs font-semibold text-slate-700 border-slate-200 hover:bg-slate-100"
                               onClick={() => handleOpenTierModal(student)}
-                              disabled={student.status === 'mengundurkan diri'}
+                              disabled={normalizeEnrollmentStatus(student.status) === 'mengundurkan_diri'}
                             >
                               {isEnrollmentTier(student.tier) ? 'Ubah Tier' : 'Verifikasi Tier'}
                             </Button>
@@ -662,7 +663,7 @@ export default function AdminBatchDetailPage({
                               size="sm" 
                               className="h-8 text-xs text-red-500 hover:bg-red-50 hover:text-red-600"
                               onClick={() => handleRemoveStudent(student.id, student.name)}
-                              disabled={student.status === 'mengundurkan diri'}
+                              disabled={normalizeEnrollmentStatus(student.status) === 'mengundurkan_diri'}
                             >
                               Keluarkan
                             </Button>

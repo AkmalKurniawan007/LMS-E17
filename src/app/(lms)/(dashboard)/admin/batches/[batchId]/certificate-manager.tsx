@@ -95,7 +95,7 @@ export default function CertificateManager({ batchId, initialTemplateUrl, studen
     }
 
     // Ambil siswa yang lulus
-    const graduatedStudents = students.filter(s => s.status === 'lulus' || s.status === 'selesai' || s.status === 'aktif') // Sesuaikan logika lulus
+    const graduatedStudents = students.filter(s => s.status === 'lulus' || s.status === 'aktif') // Sesuaikan logika lulus
     if (graduatedStudents.length === 0) {
       toast.error("Tidak ada siswa yang memenuhi syarat untuk diterbitkan sertifikat.")
       return

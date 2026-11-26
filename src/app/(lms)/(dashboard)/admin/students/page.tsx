@@ -12,6 +12,7 @@ import { Pagination } from "@/components/ui/pagination"
 import { resendActivationEmail } from "./actions"
 import { PortfolioModerationDialog } from "@/components/admin/PortfolioModerationDialog"
 import { isStrictUuid } from "@/lib/portfolio-moderation"
+import { normalizeEnrollmentStatus } from "@/lib/enrollment-status"
 
 type EnrollmentStatus = "Aktif" | "Lulus" | "Tidak Lulus" | "Mengundurkan Diri"
 
@@ -123,10 +124,10 @@ export default function AdminStudentsPage() {
   }
 
   const capitalizeStatus = (status: string): EnrollmentStatus => {
-    if (status === 'aktif') return 'Aktif'
-    if (status === 'lulus') return 'Lulus'
-    if (status === 'tidak lulus') return 'Tidak Lulus'
-    if (status === 'mengundurkan diri') return 'Mengundurkan Diri'
+    const value = normalizeEnrollmentStatus(status)
+    if (value === 'lulus') return 'Lulus'
+    if (value === 'tidak_lulus') return 'Tidak Lulus'
+    if (value === 'mengundurkan_diri') return 'Mengundurkan Diri'
     return 'Aktif'
   }
 
@@ -179,7 +180,9 @@ export default function AdminStudentsPage() {
     if (!pendingChange) return
     
     // Update to database
-    const dbStatus = pendingChange.newStatus.toLowerCase()
+    // Label tampilan -> nilai enum kanonik ('Tidak Lulus' -> 'tidak_lulus').
+    const dbStatus = normalizeEnrollmentStatus(pendingChange.newStatus)
+    if (!dbStatus) return
     const { error } = await supabase
       .from('enrollments')
       .update({ status: dbStatus, status_reason: reason })
