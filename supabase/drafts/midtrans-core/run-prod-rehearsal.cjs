@@ -59,6 +59,16 @@ async function main() {
     console.log('GREEN: existing Snap checkout, settlement, rights and placement before Core');
     run(psql(db), 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon,authenticated,service_role;');
     const migration = read(inputs, '20261126_midtrans_core_v3.sql');
+    const rollback = read(inputs, '20261126_midtrans_core_v3_rollback.sql');
+    const fingerprint = () => run(psql(db), `SELECT md5(string_agg(x, '|' ORDER BY x)) FROM (
+      SELECT 'f:'||p.oid::regprocedure::text||':'||md5(p.prosrc)||':'||coalesce(p.proacl::text,'')||':'||p.prosecdef||':'||coalesce(array_to_string(p.proconfig,','),'') FROM pg_proc p WHERE p.pronamespace='public'::regnamespace
+      UNION ALL SELECT 'c:'||conrelid::regclass::text||':'||conname||':'||pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace='public'::regnamespace
+      UNION ALL SELECT 't:'||tgrelid::regclass::text||':'||tgname||':'||pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal
+      UNION ALL SELECT 'r:'||c.relname||':'||c.relkind::text||':'||coalesce(c.relacl::text,'')||':'||c.relrowsecurity||':'||c.relforcerowsecurity FROM pg_class c WHERE c.relnamespace='public'::regnamespace
+      UNION ALL SELECT 'a:'||attrelid::regclass::text||':'||attname||':'||format_type(atttypid,atttypmod)||':'||attnotnull FROM pg_attribute WHERE attrelid IN (SELECT oid FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r') AND attnum>0 AND NOT attisdropped
+      UNION ALL SELECT 'p:'||polrelid::regclass::text||':'||polname||':'||coalesce(pg_get_expr(polqual,polrelid),'')||':'||coalesce(pg_get_expr(polwithcheck,polrelid),'') FROM pg_policy
+    ) s(x);`).trim();
+    const before = fingerprint();
     // Drift gate: a changed live v2 function must stop the migration before anything is replaced.
     run(psql(db), `CREATE TABLE public.rehearsal_saved_def AS SELECT pg_get_functiondef('public.midtrans_chain_v2(uuid,uuid,uuid)'::regprocedure) AS def;
       DO $d$ BEGIN EXECUTE regexp_replace((SELECT def FROM public.rehearsal_saved_def),'AS \\$function\\$','AS $function$ -- drift'); END $d$;`);
@@ -72,6 +82,14 @@ async function main() {
     console.log('GREEN: second apply refused, nothing changed');
     assert.equal(run(psql(db), `SET ROLE service_role; SELECT public.list_ready_midtrans_core_methods_v3('40000000-0000-0000-0000-000000000001','midtrans-sandbox-core-v3:'||repeat('a',64));`).trim().split('\n').pop(), '[]');
     console.log('GREEN: after install no method is ready (payments stay off)');
+    run(psql(db), rollback);
+    assert.equal(fingerprint(), before, 'schema after rollback must equal the production-equivalent schema before migration');
+    console.log('GREEN: rollback restores functions, constraints, triggers, tables, columns, grants and policies exactly');
+    run(psql(db), 'BEGIN;\n' + read(gw, 'local-settlement-tests.sql') + '\nROLLBACK;');
+    console.log('GREEN: Snap still passes after rollback');
+    run(psql(db), rollback, /Midtrans Core v3 is not installed/);
+    run(psql(db), migration);
+    console.log('GREEN: rollback is idempotent-safe and the migration re-applies cleanly');
     run(psql(db), 'BEGIN;\n' + read(gw, 'local-settlement-tests.sql') + '\nROLLBACK;');
     console.log('GREEN: existing Snap settlement, rights and placement still pass after Core');
     const statements = read(__dirname, 'local-prepare-test.sql');
@@ -123,6 +141,9 @@ async function main() {
     console.log('GREEN: exact Core inquiry, append-only lifecycle, and atomic payment and learning grants');
     assert.match(run(psql(db), read(__dirname, 'local-readiness-test.sql')), /CORE_READINESS_LOCAL_OK/);
     console.log('GREEN: marked local checkout readiness, exact account, config, and current channel approval');
+    run(psql(db), rollback, /Core data exists in public\.checkout_midtrans_core_\w+_v3|Core invoices or intents exist/);
+    assert.equal(run(psql(db), `SELECT to_regclass('public.checkout_midtrans_core_charge_v3') IS NOT NULL;`).trim(), 't');
+    console.log('GREEN: rollback refuses once Core payment data exists; nothing removed');
   } finally {
     run(['rm', '--force', '--volumes', container]);
   }
