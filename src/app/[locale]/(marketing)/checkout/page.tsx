@@ -17,6 +17,7 @@ import {
   XCircle,
   AlertCircle,
   QrCode,
+  Landmark,
   Layers,
   ExternalLink,
   Edit3,
@@ -88,6 +89,15 @@ const TIER_RANK: Record<string, number> = {
   complete: 3,
   bootcamp: 3,
 };
+
+// Presentation only: shared look for the payment method cards.
+const methodCardClass = (selected: boolean) =>
+  `grid min-h-[72px] cursor-pointer grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-2xl border-2 p-4 sm:grid-cols-[2.75rem_minmax(0,1fr)_auto_auto] sm:gap-x-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-ink)] has-[:focus-visible]:ring-offset-2 ${
+    selected
+      ? "border-[var(--color-ink)] bg-[var(--color-butter)]/30 shadow-[var(--shadow-btn)]"
+      : "border-[var(--color-cream-line)] bg-white hover:border-[var(--color-line-strong)]"
+  }`;
+const methodRadioClass = "col-start-3 row-span-2 row-start-1 h-5 w-5 shrink-0 cursor-pointer justify-self-end accent-[var(--color-ink)] sm:col-start-4 sm:row-span-1";
 
 function CheckoutForm() {
   const t = useTranslations("Checkout");
@@ -1002,83 +1012,77 @@ function CheckoutForm() {
           )}
 
           {/* Payment Method Selector */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
-            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4 border-b border-slate-100 pb-4">
+          <div className="bg-white rounded-[28px] border border-[var(--color-cream-line)] p-5 sm:p-7 shadow-sm">
+            <h2 className="font-display text-xl font-black italic uppercase tracking-tight text-[var(--color-ink)]">
               Pilih Metode Pembayaran
             </h2>
+            <p className="mt-1 mb-5 text-sm text-[var(--color-muted)]">Pilih satu cara bayar. Total akhir tampil di metode yang kamu pilih.</p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
-              <label
-                className={`p-4 rounded-xl border-2 cursor-pointer flex flex-col justify-between transition-all ${
-                  paymentMethodType === "manual_transfer"
-                    ? "border-orange-500 bg-orange-50/40 ring-1 ring-orange-500 shadow-sm"
-                    : "border-slate-200 bg-white hover:border-slate-300"
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2">
-                    <Building className="w-4 h-4 text-orange-600" />
-                    <span className="font-bold text-slate-900 text-sm">Transfer Manual</span>
-                  </div>
+            <fieldset className="mb-5 space-y-5">
+              <legend className="sr-only">Metode pembayaran</legend>
+              <div>
+                <p className="mb-2 text-sm font-bold text-[var(--color-ink-2)]">Transfer Manual</p>
+                <label className={methodCardClass(paymentMethodType === "manual_transfer")}>
+                  <span className="row-span-2 flex h-11 w-11 shrink-0 items-center justify-center self-start rounded-xl bg-[var(--color-paper)] text-[var(--color-ink)] sm:row-span-1 sm:self-center" aria-hidden="true">
+                    <Building className="w-5 h-5" />
+                  </span>
+                  <span className="col-start-2 row-start-1 min-w-0">
+                    <span className="block text-[15px] font-bold text-[var(--color-ink)]">Transfer Manual</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">
+                      BCA, Mandiri, BSI, atau E-Wallet admin. Konfirmasi via upload bukti transfer.
+                    </span>
+                  </span>
+                  {paymentMethodType === "manual_transfer" && <strong className="col-start-2 row-start-2 font-mono text-sm text-[var(--color-ink)] sm:col-start-3 sm:row-start-1">{formatPrice(finalPrice)}</strong>}
                   <input
                     type="radio"
                     name="paymentMethodType"
                     value="manual_transfer"
                     checked={paymentMethodType === "manual_transfer"}
                     onChange={() => setPaymentMethodType("manual_transfer")}
-                    className="w-4 h-4 text-orange-600 border-slate-300"
+                    className={methodRadioClass}
                   />
-                </div>
-                <p className="text-xs text-slate-500 mt-2">
-                  BCA, Mandiri, BSI, atau E-Wallet admin. Konfirmasi via upload bukti transfer.
-                </p>
-              </label>
+                </label>
+              </div>
 
-              {coreMethods.length > 0 && <div className="space-y-4 sm:col-span-2">
-                {([
-                  ['qris', 'QRIS', 'Pindai dengan aplikasi bank atau dompet digital yang mendukung QRIS.'],
-                  ['gopay', 'E-Wallet', 'Bayar langsung lewat aplikasi GoPay.'],
-                  ['bni_va', 'Virtual Account', 'Transfer ke nomor VA BNI dari m-banking, internet banking, atau ATM.'],
-                ] as const).filter(([method]) => coreMethods.includes(method)).map(([method, group, hint]) => (
-                  <div key={method}>
-                    <p className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-500">{group}</p>
-                    <label className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border-2 p-4 transition-colors ${nativeMethod === method ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:border-slate-300'}`}>
-                      <span>
-                        <span className="block text-sm font-bold text-slate-900">{MIDTRANS_CORE_METHOD_LABELS[method]}</span>
-                        <span className="block text-xs text-slate-600">{hint} Status diperbarui otomatis.</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-3">
-                        {nativeMethod === method && activeCoreQuote && <strong className="text-sm text-slate-900">{formatPrice(activeCoreQuote.amount)}</strong>}
-                        <input type="radio" name="paymentMethodType" value={method} checked={nativeMethod === method} onChange={() => setPaymentMethodType(method)} />
-                      </span>
-                    </label>
-                  </div>
-                ))}
-              </div>}
-              {coreMethods.length === 0 && <label
-                className={`p-4 rounded-xl border-2 cursor-pointer flex flex-col justify-between transition-all ${
-                  paymentMethodType === "midtrans"
-                    ? "border-emerald-500 bg-emerald-50/40 ring-1 ring-emerald-500 shadow-sm"
-                    : "border-slate-200 bg-white hover:border-slate-300"
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2">
-                    <QrCode className="w-4 h-4 text-emerald-600" />
-                    <span className="font-bold text-slate-900 text-sm">Midtrans Snap</span>
-                  </div>
-                  <input
-                    type="radio"
-                    name="paymentMethodType"
-                    value="midtrans"
-                    checked={paymentMethodType === "midtrans"}
-                    onChange={() => setPaymentMethodType("midtrans")}
-                    className="w-4 h-4 text-emerald-600 border-slate-300"
-                  />
+              {coreMethods.length > 0 && ([
+                // One QRIS code is payable from every e-wallet and m-banking app, so no separate e-wallet choice is offered.
+                ['qris', 'QRIS', 'Bisa dibayar dari GoPay, DANA, OVO, ShopeePay, LinkAja, atau m-banking.', QrCode],
+                ['bni_va', 'Virtual Account', 'Transfer ke nomor VA BNI dari m-banking, internet banking, atau ATM.', Landmark],
+              ] as const).filter(([method]) => coreMethods.includes(method)).map(([method, group, hint, Icon]) => (
+                <div key={method}>
+                  <p className="mb-2 text-sm font-bold text-[var(--color-ink-2)]">{group}</p>
+                  <label className={methodCardClass(nativeMethod === method)}>
+                    <span className="row-span-2 flex h-11 w-11 shrink-0 items-center justify-center self-start rounded-xl bg-[var(--color-paper)] text-[var(--color-ink)] sm:row-span-1 sm:self-center" aria-hidden="true">
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <span className="col-start-2 row-start-1 min-w-0">
+                      <span className="block text-[15px] font-bold text-[var(--color-ink)]">{MIDTRANS_CORE_METHOD_LABELS[method]}</span>
+                      <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">{hint} Status diperbarui otomatis.</span>
+                    </span>
+                    {nativeMethod === method && activeCoreQuote && <strong className="col-start-2 row-start-2 font-mono text-sm text-[var(--color-ink)] sm:col-start-3 sm:row-start-1">{formatPrice(activeCoreQuote.amount)}</strong>}
+                    <input type="radio" name="paymentMethodType" value={method} checked={nativeMethod === method} onChange={() => setPaymentMethodType(method)} className={methodRadioClass} />
+                  </label>
                 </div>
-                <p className="mt-2 text-xs text-slate-600">Untuk uji coba, bukan pembayaran dengan uang sungguhan. Jika tersedia, langkah berikutnya membuka halaman Midtrans.</p>
+              ))}
+
+              {coreMethods.length === 0 && <label className={methodCardClass(paymentMethodType === "midtrans")}>
+                <span className="row-span-2 flex h-11 w-11 shrink-0 items-center justify-center self-start rounded-xl bg-[var(--color-paper)] text-[var(--color-ink)] sm:row-span-1 sm:self-center" aria-hidden="true">
+                  <QrCode className="w-5 h-5" />
+                </span>
+                <span className="col-start-2 row-start-1 min-w-0">
+                  <span className="block text-[15px] font-bold text-[var(--color-ink)]">Midtrans Snap</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">Untuk uji coba, bukan pembayaran dengan uang sungguhan. Jika tersedia, langkah berikutnya membuka halaman Midtrans.</span>
+                </span>
+                <input
+                  type="radio"
+                  name="paymentMethodType"
+                  value="midtrans"
+                  checked={paymentMethodType === "midtrans"}
+                  onChange={() => setPaymentMethodType("midtrans")}
+                  className={methodRadioClass}
+                />
               </label>}
-            </div>
+            </fieldset>
 
             {/* If Manual Transfer: Show accounts selector */}
             {paymentMethodType === "manual_transfer" && (
@@ -1185,8 +1189,8 @@ function CheckoutForm() {
 
         {/* Order Summary Sidebar */}
         <div className="lg:col-span-5">
-          <div className="bg-slate-900 rounded-xl p-6 text-white sticky top-24 shadow-xl">
-            <h2 className="text-lg font-bold mb-6 border-b border-white/10 pb-4">
+          <div className="bg-[var(--color-ink)] rounded-[28px] p-6 sm:p-7 text-white sticky top-24 shadow-xl">
+            <h2 className="font-display text-xl font-black italic uppercase tracking-tight mb-6 border-b border-white/10 pb-4">
               {t("summary")}
             </h2>
 
@@ -1284,9 +1288,9 @@ function CheckoutForm() {
               )}
             </div>
 
-            <div className="border-t border-white/10 pt-4 mb-6 flex justify-between items-end">
+            <div className="border-t-2 border-dashed border-white/15 pt-5 mb-6 flex justify-between items-end gap-4">
               <span className="text-slate-300 font-medium">{t("total")}</span>
-              <span className="text-2xl font-extrabold text-white font-mono">
+              <span className="text-2xl sm:text-[28px] font-extrabold text-[var(--color-signal-soft)] font-mono tracking-tight">
                 {formatPrice(finalPrice)}
               </span>
             </div>
@@ -1309,7 +1313,7 @@ function CheckoutForm() {
                 (isModularPackage && (isLoadingModules || !!modulesError || !!selectionError || !hasExplicitSelection || !!existingPendingOrder)) ||
                 (!!existingPendingOrder && (!!existingPendingOrder.payment_proof_url || existingPendingOrder.program_id !== program?.id))
               }
-              className="w-full bg-white hover:bg-slate-100 text-slate-900 font-bold h-auto min-h-12 py-3 whitespace-normal leading-snug text-sm sm:text-base rounded-lg disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
+              className="w-full bg-[var(--color-signal)] hover:bg-[var(--color-signal-hover)] text-[var(--color-ink)] font-black h-auto min-h-12 py-3.5 px-5 whitespace-normal leading-snug text-sm sm:text-base rounded-full shadow-[var(--shadow-gold)] focus-visible:ring-2 focus-visible:ring-[var(--color-signal-soft)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-ink)] disabled:opacity-60 disabled:shadow-none cursor-pointer disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 t("processing")
@@ -1343,7 +1347,7 @@ function CheckoutForm() {
             </Button>
 
             {paymentMethodType === 'manual_transfer' && isUpgrade && <p role="alert">Kredit upgrade memerlukan verifikasi admin. Harga selisih belum tersedia; jangan membuat pembayaran baru.</p>}
-            {nativeMethod && <p role="status" className="mt-3 text-sm">{activeCoreQuote
+            {nativeMethod && <p role="status" className="mt-3 text-sm text-slate-300">{activeCoreQuote
               ? 'Uji coba Sandbox. Instruksi pembayaran akan tampil di E17Course.'
               : 'Pembayaran otomatis belum bisa dilanjutkan. Periksa pesanan sebelum mencoba lagi.'}</p>}
             {paymentMethodType === 'midtrans' && coreMethods.length === 0 && <div className="mt-3 space-y-2">

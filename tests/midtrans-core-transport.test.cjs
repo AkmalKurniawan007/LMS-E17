@@ -58,6 +58,12 @@ test('documented QRIS charge uses HTTP 200 with a bound pending body code 201', 
   assert.equal(receipt.transactionId, tx);
   assert.equal(calls, 1);
 });
+test('GoPay charge accepts HTTP 200 with a bound pending body and keeps the QR when the app link is not allowed',async()=>{
+  const b=nativeBinding('gopay');
+  global.fetch=async()=>Response.json(response(b,{actions:[{name:'generate-qr-code',method:'GET',url:qrUrl('gopay')},{name:'deeplink-redirect',method:'GET',url:'https://simulator.sandbox.midtrans.com/gopay/partner/app/payment-pin?id=x'}]}),{status:200});
+  const receipt=await transport.createBoundMidtransCoreCharge(config,b,undefined,clock);
+  assert.deepEqual(receipt.instructions,{method:'gopay',qrUrl:qrUrl('gopay'),appUrl:null});
+});
 test('BNI charge accepts the observed HTTP 200 only with a bound BNI VA body code 201', async () => {
   const b = nativeBinding('bni_va');
   let calls = 0;

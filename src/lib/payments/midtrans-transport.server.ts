@@ -132,8 +132,8 @@ export async function createBoundMidtransCoreCharge(config: MidtransCheckoutConf
  try {
   // Sandbox charges were observed above 3s; a lost reply is recoverable, but a longer wait avoids most of them.
   const receipt = await request(config, `${config.coreApiUrl}/charge`, 'POST', payload, signal, 20000);
-  // Sandbox QRIS and BNI VA can return HTTP 200 with a separately validated body status_code of 201.
-  if (receipt.status !== 201 && !(receipt.status === 200 && (method === 'qris' || method === 'bni_va'))) throw new Error('Invalid Core charge status');
+  // Sandbox Core charges can return HTTP 200; the body status_code 201 and binding are validated separately.
+  if (receipt.status !== 201 && receipt.status !== 200) throw new Error('Invalid Core charge status');
   return { ...parseMidtransCoreInstructions({ method, merchantOrderId, merchantId: config.merchantId, amount }, receipt.data), responseDigest: receipt.digest };
  } catch { throw new Error('Midtrans Core charge outcome unknown; do not redispatch'); }
 }

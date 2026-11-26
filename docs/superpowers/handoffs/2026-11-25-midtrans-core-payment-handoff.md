@@ -13,8 +13,11 @@ Referensi alur yang diinginkan pengguna: toko top-up game (pilih metode → hala
 | QRIS: QR tampil, bayar via simulator, akses Modul A saja | Lulus |
 | BNI VA: nomor VA tampil, bayar via simulator, status berubah otomatis, akses Modul A saja | Lulus |
 | Respons pembuatan tagihan hilang → instruksi dipulihkan dari status pesanan yang sama, tanpa tagihan baru | Lulus |
-| GoPay ke Midtrans Sandbox | Belum diuji |
-| Webhook Midtrans (status berubah walau halaman ditutup) | Belum; butuh URL publik + izin pengguna |
+| GoPay | Dihapus dari pilihan checkout atas keputusan pengguna: QRIS sudah bisa dibayar dari GoPay/DANA/OVO/ShopeePay/m-banking. Kode GoPay tetap ada untuk pesanan lama. |
+| Virtual Account | BNI saja dulu (keputusan pengguna); BCA/BRI/Mandiri/Permata menyusul |
+| Webhook: tanda tangan asli Midtrans diterima (200), kiriman ulang tidak dobel, tanda tangan palsu ditolak (400) — latihan lokal dengan body status asli Midtrans | Lulus |
+| Webhook: kiriman asli dari Midtrans Sandbox (26 Nov, lewat tunnel sementara yang hanya meneruskan POST webhook): notifikasi pending → 200, settlement → 200; pesanan lunas & Modul A terbuka saat halaman pembayaran ditutup; 1 pencatatan | Lulus |
+| Tampilan UI pembayaran (dirapikan Claude Code, dicek di Next asli desktop & 360px) | Lulus (keadaan gagal hanya diuji lewat tes) |
 | Tampilan akhir halaman pembayaran | Ditunda atas permintaan pengguna ("fungsi dulu") |
 
 ## Perubahan kode penting sesi ini (belum di-commit)
@@ -27,7 +30,7 @@ Referensi alur yang diinginkan pengguna: toko top-up game (pilih metode → hala
   - `reconcileBoundCorePayment`: kasus di atas → `record_midtrans_core_charge_v3` sekali, tidak pernah charge ulang.
   - DTO `MidtransCorePaymentDTO` punya `expiresAt`.
 - `src/components/marketing/checkout/MidtransCorePaymentPanel.tsx`: spanduk status, progres 4 tahap, hitung mundur,
-  nomor invoice, rincian, QR/VA, cek status otomatis (2 dtk bila instruksi belum ada, lalu tiap 10 dtk, maks ~15 menit).
+  nomor invoice, rincian, QR/VA, cek status otomatis (2 dtk bila instruksi belum ada, lalu tiap 5 dtk, maks ~15 menit; juga saat kembali ke tab dan saat batas waktu habis). Tombol manual hanya muncul setelah cek otomatis berhenti.
 - `src/app/[locale]/(marketing)/checkout/page.tsx`: metode dikelompokkan (QRIS / E-Wallet / Virtual Account), tombol bayar tidak terpotong.
 - `src/app/(lms)/(dashboard)/admin/marketing/actions.ts`: `getOrderForPayment` mengutamakan tampilan Core; kirim `program_name`, `tier_label`.
 - `src/app/[locale]/(marketing)/pembeli/payment/[orderId]/page.tsx`: meneruskan ringkasan ke panel.
@@ -39,7 +42,7 @@ Referensi alur yang diinginkan pengguna: toko top-up game (pilih metode → hala
 ## Verifikasi terakhir
 ```bash
 node --test tests/midtrans-{core-application,core-transport,core-instructions,webhook-security,checkout-ui-security,learning-rights,owner-projection}.test.cjs tests/marketing-{learning-access,checkout-reliability}.test.cjs
-# 319/319 lulus
+# 321/321 lulus
 npx tsc -p .superpowers/sdd/2026-11-25-payment-ux/tsconfig.json   # exit 0 (bisa >5 menit)
 node supabase/drafts/midtrans-core/run-local-prepare.cjs --local-dummy-only   # uji SQL di PostgreSQL sekali pakai (Podman)
 ```

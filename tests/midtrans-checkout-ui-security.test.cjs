@@ -47,6 +47,13 @@ test('checkout offers only the enabled native methods, locks quoted total and ne
  assert.deepEqual(h.nav,[`/pembeli/payment/${ORDER}`]);
 });
 const coreOwnerStub={orderId:ORDER,programId:PROGRAM,method:'qris',amount:210000};
+test('checkout offers QRIS for all e-wallets and Virtual Account, never a separate GoPay choice',async()=>{
+ const h=harness({query:'program=p&tier=expert',coreEnabled:['qris','bni_va','gopay']});
+ const tree=await checkoutReady(h);
+ const methods=nodes(tree).filter(x=>x.type==='input'&&x.props.name==='paymentMethodType').map(x=>x.props.value);
+ assert.deepEqual(methods,['manual_transfer','qris','bni_va']);
+ assert.match(text(tree),/GoPay, DANA, OVO, ShopeePay/);
+});
 test('unverified automatic checkout offers no fake channel menu or payable CTA',async()=>{
  const h=harness({query:'program=p&tier=expert'});let tree=await checkoutReady(h);
  assert.doesNotMatch(text(tree),/QRIS \/ VA|ShopeePay/i);
@@ -93,12 +100,16 @@ for (const method of ['qris','bni_va','gopay']) test('buyer order renders only n
 test('buyer verifies the original Core charge once and can proceed to learning only from a matching paid receipt',async()=>{
  const pending={...coreOwnerView,method:'bni_va',instructions:{method:'bni_va',vaNumber:'0000000000001234'}};
  for(const orderId of [ORDER,OTHER]){
-  const h=harness({order:coreOrder(pending),coreReconcile:{success:true,outcome:'paid',payment:{...pending,orderId,status:'paid',instructions:null}}});
-  let tree=await renderCoreOrder(h);
+  const timers=[];
+  const clock={setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;},clearTimeout:()=>{},Date,window:{confirm:()=>true,location:{origin:'https://site.example'},crypto:require('node:crypto').webcrypto,addEventListener(){},removeEventListener(){}},document:{addEventListener(){},removeEventListener(){},visibilityState:'visible'}};
+  const h=harness({clock,order:coreOrder(pending),coreReconcile:{success:true,outcome:'paid',payment:{...pending,orderId,status:'paid',instructions:null}}});
+  let tree=await renderCoreOrder(h);await h.settle();tree=h.render(ownerPaymentPage,{params:{orderId:ORDER}});
   assert.equal(h.calls.some(c=>c[0]==='core-reconcile'),false);
-  const check=nodes(tree).find(n=>n.type==='button'&&/Cek status pembayaran/.test(text(n)));
-  assert.ok(check);
-  await Promise.all([check.props.onClick(),check.props.onClick()]);
+  // Automatic checking replaces the manual button while it runs.
+  assert.equal(nodes(tree).some(n=>n.type==='button'&&/Cek status/.test(text(n))),false);
+  assert.match(text(tree),/diperbarui otomatis/);
+  const poll=timers.find(t=>t.ms===5000);assert.ok(poll);
+  await Promise.all([poll.fn(),poll.fn()]);for(let i=0;i<30;i++)await Promise.resolve();
   tree=h.render(ownerPaymentPage,{params:{orderId:ORDER}});
   assert.deepEqual(h.calls.filter(c=>c[0]==='core-reconcile'),[['core-reconcile',ORDER]]);
   if(orderId===ORDER){
