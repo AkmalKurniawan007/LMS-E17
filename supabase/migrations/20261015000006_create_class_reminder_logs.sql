@@ -1,4 +1,4 @@
--- Migration: 20261015000004_create_class_reminder_logs.sql
+-- Migration: 20261015000006_create_class_reminder_logs.sql (dulu 20261015000004, diganti karena versinya bentrok)
 -- Keterangan: Tabel log riwayat pengiriman email pengingat kelas harian otomatis (07:00 WIB)
 -- Mencegah duplikasi pengiriman email pada hari yang sama (idempotency).
 

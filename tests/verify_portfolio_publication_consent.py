@@ -428,12 +428,11 @@ class PortfolioPublicationConsentTests(unittest.TestCase):
         self.assertNotIn("CREATE TABLE public.portfolios", self.sql)
 
     def test_14_previous_eleven_migrations_and_typo_untouched(self):
-        # Migrations 000001 through 000011 + typo file
+        # Migrations 000001 through 000011 (file typo 0 byte sudah dihapus 26 Nov 2026)
         expected_files = [
             'supabase/migrations/20261019000001_marketing_security_phase1.sql',
             'supabase/migrations/20261019000002_marketing_rpc_security.sql',
             'supabase/migrations/20261019000003_signup_role_and_crm_security.sql',
-            'supabase/migrations/20261019000003_signup_role_and_crm_s ecurity.sql',
             'supabase/migrations/20261019000004_checkout_buyer_write_security.sql',
             'supabase/migrations/20261019000005_enrollment_mutation_security.sql',
             'supabase/migrations/20261019000006_explicit_enrollment_tier.sql',

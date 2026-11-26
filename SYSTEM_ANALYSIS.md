@@ -16,7 +16,7 @@
 ### Pekerjaan selesai dan pembagian peran
 - **Coder (`coder-2`, model `nine-router/pi`)**: audit statis LMS admin/mentor/siswa dan SQL di `src/` serta `supabase/`; tidak mengedit. Temuan yang belum direview ulang koordinator ditandai di bawah.
 - **Koordinator OpenAI**: meninjau auth/middleware, bagian transaksi marketing, memeriksa ulang temuan utama, mencoba TypeScript/ESLint, memeriksa log startup dan koneksi lokal. Tidak memperbaiki kode LMS; pembaruan langsung hanya checkpoint ini.
-- Sumber schema/dokumentasi: `supabase/e17.sql`, `supabase/migrations/`, `supabase/markdown.sql`. Kondisi database aktif dapat berbeda.
+- Sumber schema/dokumentasi: `supabase/e17.sql`, `supabase/migrations/`, `supabase/drafts/legacy-sql/markdown.sql`. Kondisi database aktif dapat berbeda.
 
 ### Fakta kode yang diverifikasi ulang koordinator (belum diuji melalui akun/browser)
 | Prioritas | Temuan dan lokasi | Makna/batas bukti |

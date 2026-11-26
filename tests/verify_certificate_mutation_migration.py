@@ -331,10 +331,6 @@ class CertificateMutationTests(unittest.TestCase):
                     hashlib.sha256((ROOT / 'supabase/migrations' / name).read_bytes()).hexdigest(),
                     expected
                 )
-        self.assertEqual(
-            (ROOT / 'supabase/migrations/20261019000003_signup_role_and_crm_s ecurity.sql').read_bytes(),
-            b''
-        )
 
 
 if __name__ == '__main__':

@@ -562,7 +562,7 @@ test('Historical body fingerprints independently computed from repository files'
   assert.ok(sql.includes('f0130878b58eed0d0d6fdba51b127611'), 'SQL must include computed 20261013 MD5');
 
   // 4. Migration 20261001 3-arg
-  const m01Body = extractBody('supabase/migrations/20261001_marketing_auth_and_checkout.sql', 'confirm_checkout_order');
+  const m01Body = extractBody('supabase/migrations/20261001000002_marketing_auth_and_checkout.sql', 'confirm_checkout_order');
   if (m01Body !== null) {
     const m01Md5 = pureJsMd5(m01Body);
     assert.equal(m01Md5, '4613eb8c90b7ae59c2cec5d63e806d30');

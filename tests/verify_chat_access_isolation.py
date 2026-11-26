@@ -313,7 +313,6 @@ class ChatAccessIsolationMigrationTests(unittest.TestCase):
         for name, expected in hashes.items():
             with self.subTest(migration=name):
                 self.assertEqual(hashlib.sha256((ROOT / 'supabase/migrations' / name).read_bytes()).hexdigest(), expected)
-        self.assertEqual((ROOT / 'supabase/migrations/20261019000003_signup_role_and_crm_s ecurity.sql').read_bytes(), b'')
 
     def test_11_application_code_structure_and_session_only(self):
         helper = (ROOT / 'src/lib/chat-access.server.ts').read_text()

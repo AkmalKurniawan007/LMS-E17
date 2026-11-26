@@ -120,7 +120,6 @@ class EnrollmentReadTests(unittest.TestCase):
         }
         for name, expected in hashes.items():
             with self.subTest(migration=name): self.assertEqual(hashlib.sha256((ROOT / 'supabase/migrations' / name).read_bytes()).hexdigest(), expected)
-        self.assertEqual((ROOT / 'supabase/migrations/20261019000003_signup_role_and_crm_s ecurity.sql').read_bytes(), b'')
 
     def test_12_reminder_worker_is_not_public_action_or_client_trusted_bypass(self):
         worker = (ROOT / 'src/lib/class-reminders.server.ts').read_text()

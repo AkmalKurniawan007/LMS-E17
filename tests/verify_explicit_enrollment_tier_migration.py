@@ -253,11 +253,6 @@ class ExplicitEnrollmentTierMigrationTests(unittest.TestCase):
             with self.subTest(filename=filename):
                 self.assertEqual(hashlib.sha256((ROOT / 'supabase/migrations' / filename).read_bytes()).hexdigest(), digest)
 
-        # Protect user typo 0-byte file
-        typo_path = ROOT / 'supabase/migrations/20261019000003_signup_role_and_crm_s ecurity.sql'
-        self.assertTrue(typo_path.exists())
-        self.assertEqual(typo_path.stat().st_size, 0)
-        self.assertEqual(hashlib.sha256(typo_path.read_bytes()).hexdigest(), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')
 
     def test_10_migration_06_audit_logs_contract_and_upfront_lock(self):
         precheck = split_sql_statements(self.migration)[1]
