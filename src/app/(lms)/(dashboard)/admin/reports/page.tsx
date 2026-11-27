@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import * as XLSX from 'xlsx'
 import { formatAdminCertificateDateShort } from "@/lib/admin-certificate-date"
+import { getBatchGradeReport } from "../grades/actions"
+import { gradeReportToSheetRows } from "@/lib/grade-report"
 
 // Stat Card Component
 function StatCard({ icon: Icon, label, value, subtext, color }: any) {
@@ -125,37 +127,21 @@ export default function AdminReportsPage() {
 
     try {
       const batchName = batches.find(b => b.id === selectedBatch)?.name || 'Batch'
-      
-      const { data: enrolls } = await supabase
-        .from('enrollments')
-        .select('id, status, final_grade, attendance_percentage, users(full_name, email)')
-        .eq('batch_id', selectedBatch)
 
-      if (!enrolls || enrolls.length === 0) {
+      // Nilai komponen, nilai akhir, presensi, dan status kelulusan dari database (RPC admin).
+      const { data: report, error } = await getBatchGradeReport(selectedBatch)
+      if (error || !report) {
+        alert(error || "Gagal membuat laporan")
+        setIsGenerating(false)
+        return
+      }
+      if (report.rows.length === 0) {
         alert("Tidak ada siswa di batch ini.")
         setIsGenerating(false)
         return
       }
 
-      // Format data for Excel
-      const excelData = enrolls.map((enr: any) => {
-        const finalGrade = typeof enr.final_grade === 'number' ? enr.final_grade : 0
-        const attendance = typeof enr.attendance_percentage === 'number' ? enr.attendance_percentage : 0
-
-        return {
-          "Nama Siswa": enr.users?.full_name || 'Tanpa Nama',
-          "Email": enr.users?.email || '-',
-          "Kehadiran (%)": attendance,
-          "Rata-rata Kuis (30%)": "N/A",
-          "Rata-rata Tugas (30%)": "N/A",
-          "Final Project (40%)": "N/A",
-          "Nilai Akhir": finalGrade,
-          "Status Lulus": finalGrade >= 70 ? "LULUS" : "GAGAL",
-          "Status Sistem": enr.status?.toUpperCase() || 'TERDAFTAR'
-        }
-      })
-
-      downloadExcel(excelData, `Laporan_Akademik_${batchName.replace(/\\s+/g, '_')}`)
+      downloadExcel(gradeReportToSheetRows(report), `Laporan_Akademik_${batchName.replace(/\s+/g, '_')}`)
       setActiveModal(null)
     } catch (error) {
       console.error(error)
@@ -391,7 +377,7 @@ export default function AdminReportsPage() {
                 <p>Format yang didukung: <strong>.XLSX (Microsoft Excel)</strong></p>
                 <p className="mt-1 mb-2">Kolom: Nama, Absensi, Nilai, Status.</p>
                 <div className="bg-amber-50 border border-amber-200 text-amber-800 p-2 rounded text-[11px]">
-                  <strong>Catatan:</strong> Saat ini sistem belum menyimpan rincian nilai komponen Kuis, Tugas, dan Final Project. Kolom tersebut akan diisi dengan <strong>"N/A"</strong>. Nilai Akhir ditarik langsung dari sistem.
+                  <strong>Catatan:</strong> Nilai Kuis, Tugas, Proyek Akhir, presensi, nilai akhir, dan status kelulusan dihitung di database dengan bobot dari Pengaturan dan batch. Status kelulusan mengikuti penetapan di menu Nilai.
                 </div>
               </div>
               <Button onClick={generateAcademicReport} disabled={isGenerating} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold h-11">

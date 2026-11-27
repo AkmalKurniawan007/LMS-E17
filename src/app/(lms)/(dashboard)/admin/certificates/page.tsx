@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Pagination } from "@/components/ui/pagination"
 import { createClient } from "@/utils/supabase/client"
-import { logAction } from "@/utils/logger-actions"
+import { revokeCertificate } from "./actions"
 import QRCode from "react-qr-code"
 import { formatAdminCertificateDateLong } from "@/lib/admin-certificate-date"
 
@@ -53,6 +53,8 @@ export default function AdminCertificatesPage() {
 
   // Preview Student Cert Modal
   const [previewCert, setPreviewCert] = React.useState<Certificate | null>(null)
+  // Dideklarasikan terakhir supaya urutan state lama tidak bergeser.
+  const [revokeError, setRevokeError] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     fetchCertificates()
@@ -104,19 +106,17 @@ export default function AdminCertificatesPage() {
     if (!selectedCert || !revokeReason) return
 
     setIsSubmitting(true)
+    setRevokeError(null)
 
-    // Update real db
-    const { error } = await supabase
-      .from('certificates')
-      .update({ status: 'revoked', revoked_reason: revokeReason })
-      .eq('id', selectedCert.id)
-      
-    if (!error) {
-      await logAction('admin', 'Pencabutan Sertifikat', `Mencabut sertifikat ${selectedCert.certificate_number} milik ${selectedCert.student_name}. Alasan: ${revokeReason}`, { target_id: selectedCert.id })
-      fetchCertificates()
+    // Pencabutan di server: cek peran admin + audit_logs dilakukan RPC admin_revoke_certificate.
+    const result = await revokeCertificate(selectedCert.id, revokeReason)
+    setIsSubmitting(false)
+    if (!result.ok) {
+      setRevokeError(result.error || "Pencabutan sertifikat gagal.")
+      return
     }
 
-    setIsSubmitting(false)
+    fetchCertificates()
     setRevokeModalOpen(false)
     setRevokeReason("")
   }
@@ -344,8 +344,9 @@ export default function AdminCertificatesPage() {
                   />
                 </div>
                 
+                {revokeError && <p className="text-sm font-medium text-red-600">{revokeError}</p>}
                 <div className="pt-2 flex justify-end gap-3">
-                  <Button type="button" variant="outline" onClick={() => { setRevokeModalOpen(false); setRevokeReason(""); }} disabled={isSubmitting}>Batal</Button>
+                  <Button type="button" variant="outline" onClick={() => { setRevokeModalOpen(false); setRevokeReason(""); setRevokeError(null); }} disabled={isSubmitting}>Batal</Button>
                   <Button type="submit" className="bg-red-600 hover:bg-red-700 text-white font-bold shadow-md" disabled={isSubmitting}>
                     {isSubmitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                     Ya, Cabut Sertifikat

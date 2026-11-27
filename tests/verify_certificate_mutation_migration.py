@@ -303,13 +303,14 @@ class CertificateMutationTests(unittest.TestCase):
         manager_text = manager_file.read_text()
         admin_cert_text = admin_cert_page.read_text()
 
-        # Manager performs browser session direct insert into certificates
-        self.assertIn(".from('certificates')", manager_text)
-        self.assertIn('.insert({', manager_text)
-
-        # Admin cert page performs browser session direct update on certificates
-        self.assertIn(".from('certificates')", admin_cert_text)
-        self.assertIn('.update({', admin_cert_text)
+        # Fase 2 langkah 4: browser tidak lagi menulis tabel certificates.
+        # Penerbitan lewat Server Action issueBatchCertificates (RPC admin_issue_certificate),
+        # pencabutan lewat revokeCertificate (RPC admin_revoke_certificate).
+        self.assertIn('issueBatchCertificates(batchId)', manager_text)
+        self.assertNotIn('.insert({', manager_text)
+        self.assertNotIn('Math.random', manager_text)
+        self.assertIn('revokeCertificate(selectedCert.id', admin_cert_text)
+        self.assertNotRegex(admin_cert_text, r"from\('certificates'\)\s*\.update")
 
     def test_14_reviewed_predecessor_cohort_and_typo(self):
         # Preserves immutable pins 1-4, 7-10; pins reviewed predecessor cohort 5-6 after DB-A6 hardening

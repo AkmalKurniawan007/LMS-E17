@@ -47,6 +47,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // PDF sertifikat dibuat di server (Server Action); muat dari node_modules apa adanya.
+  serverExternalPackages: ["jspdf", "qrcode"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

@@ -6,12 +6,7 @@ import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import { certificateFileHref } from "@/lib/private-file-links"
 import { toast } from "sonner"
-import jsPDF from "jspdf"
-import { v4 as uuidv4 } from "uuid"
-
-// Kita butuh fungsi qr supaya bisa di-render jadi string image atau data URI
-// Untuk disederhanakan, kita gunakan library pihak ketiga untuk men-generate QR Code Data URL.
-import QRCode from "qrcode"
+import { issueBatchCertificates } from "../../certificates/actions"
 
 interface CertificateManagerProps {
   batchId: string
@@ -88,115 +83,45 @@ export default function CertificateManager({ batchId, initialTemplateUrl, studen
     }
   }
 
+  // Penerbitan sepenuhnya di server: hanya peserta berstatus lulus, nomor dari database,
+  // PDF ber-QR disimpan di bucket privat, dan tercatat di audit log.
+  const graduatedStudents = students.filter(s => s.status === 'lulus')
+
   const generateBulkCertificates = async () => {
     if (!templateUrl) {
       toast.error("Silakan unggah template sertifikat terlebih dahulu.")
       return
     }
-
-    // Ambil siswa yang lulus
-    const graduatedStudents = students.filter(s => s.status === 'lulus' || s.status === 'aktif') // Sesuaikan logika lulus
     if (graduatedStudents.length === 0) {
-      toast.error("Tidak ada siswa yang memenuhi syarat untuk diterbitkan sertifikat.")
+      toast.error("Belum ada siswa berstatus lulus. Tetapkan kelulusan di menu Nilai terlebih dahulu.")
       return
     }
 
-    if (!confirm(`Terbitkan sertifikat untuk ${graduatedStudents.length} siswa?`)) return
+    if (!confirm(`Terbitkan sertifikat untuk ${graduatedStudents.length} siswa berstatus lulus?`)) return
 
     setIsGenerating(true)
     setProgress({ current: 0, total: graduatedStudents.length })
-
     try {
-      // Pre-load image
-      const imgData = await fetchImageAsBase64(templateUrl)
-
-      for (let i = 0; i < graduatedStudents.length; i++) {
-        const student = graduatedStudents[i]
-        
-        // Cek apakah sudah punya sertifikat
-        const existing = certificates.find(c => c.enrollments?.user_id === student.user_id)
-        if (existing) {
-           setProgress(p => ({ ...p, current: i + 1 }))
-           continue
+      const result = await issueBatchCertificates(batchId)
+      setProgress({ current: graduatedStudents.length, total: graduatedStudents.length })
+      if (result.error) {
+        toast.error(result.error)
+      } else {
+        const parts = [`${result.issued} baru`]
+        if (result.repaired > 0) parts.push(`${result.repaired} PDF diperbaiki`)
+        if (result.skipped > 0) parts.push(`${result.skipped} sudah ada/dicabut`)
+        if (result.failed.length > 0) {
+          toast.error(`Sebagian gagal (${result.failed.length}): ${result.failed[0].name} - ${result.failed[0].reason}`)
+        } else {
+          toast.success(`Sertifikat diproses: ${parts.join(', ')}.`)
         }
-
-        const certNumber = `E17-${batchId.slice(0,4).toUpperCase()}-${Math.floor(Math.random() * 10000).toString().padStart(4, '0')}`
-        const verifyCode = uuidv4()
-        const verifyUrl = `${window.location.origin}/verify/${verifyCode}`
-
-        // Generate QR
-        const qrDataUrl = await QRCode.toDataURL(verifyUrl, { margin: 1 })
-
-        // Create PDF
-        const doc = new jsPDF({
-          orientation: 'landscape',
-          unit: 'mm',
-          format: 'a4'
-        })
-
-        // Draw Template (A4 Landscape: 297 x 210 mm)
-        doc.addImage(imgData, 'JPEG', 0, 0, 297, 210)
-
-        // Draw Name (Tengah)
-        doc.setFontSize(36)
-        doc.setTextColor(0, 0, 0)
-        doc.text(student.name, 297 / 2, 110, { align: 'center' })
-
-        // Draw Certificate Number
-        doc.setFontSize(12)
-        doc.setTextColor(100, 100, 100)
-        doc.text(`No: ${certNumber}`, 20, 190)
-
-        // Draw QR Code
-        doc.addImage(qrDataUrl, 'PNG', 247, 160, 30, 30)
-
-        // Output as Blob
-        const pdfBlob = doc.output('blob')
-
-        // Upload to Storage
-        const pdfName = `cert_${verifyCode}.pdf`
-        const { error: uploadError } = await supabase.storage
-          .from('certificates')
-          .upload(pdfName, pdfBlob)
-
-        if (uploadError) throw uploadError
-
-        // Insert to DB
-        const { error: insertError } = await supabase
-          .from('certificates')
-          .insert({
-            enrollment_id: student.id,
-            certificate_number: certNumber,
-            verification_code: verifyCode,
-            // Simpan path objek (bucket privat); dibuka lewat /api/files/certificates/<id>
-            pdf_url: pdfName,
-            status: 'valid'
-          })
-
-        if (insertError) throw insertError
-
-        setProgress(p => ({ ...p, current: i + 1 }))
       }
-
-      toast.success("Sertifikat berhasil diterbitkan!")
       fetchCertificates()
-    } catch (err: any) {
-      toast.error("Terjadi kesalahan: " + err.message)
+    } catch {
+      toast.error("Terjadi kesalahan saat menerbitkan sertifikat.")
     } finally {
       setIsGenerating(false)
     }
-  }
-
-  // Helper to load image from URL to Base64 (bypassing CORS if same origin or properly configured)
-  const fetchImageAsBase64 = async (url: string): Promise<string> => {
-    const response = await fetch(url)
-    const blob = await response.blob()
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onloadend = () => resolve(reader.result as string)
-      reader.onerror = reject
-      reader.readAsDataURL(blob)
-    })
   }
 
   return (
@@ -248,21 +173,21 @@ export default function CertificateManager({ batchId, initialTemplateUrl, studen
            <h3 className="font-bold text-slate-700">2. Terbitkan Masal</h3>
            <div className="bg-white border border-slate-200 rounded-lg p-5">
               <p className="text-sm text-slate-600 mb-4 leading-relaxed">
-                Sistem akan otomatis membubuhkan nama siswa di tengah template, menambahkan QR Code verifikasi, dan menerbitkan dokumen PDF untuk setiap siswa.
+                Server membubuhkan nama siswa di tengah template, menambahkan QR Code verifikasi, dan menyimpan PDF untuk setiap siswa <strong>berstatus lulus</strong> ({graduatedStudents.length} siswa).
               </p>
               
               {isGenerating ? (
                  <div className="space-y-2">
                    <div className="flex justify-between text-xs font-bold text-slate-500">
-                     <span>Proses: {progress.current} / {progress.total} Sertifikat</span>
-                     <span>{Math.round((progress.current / progress.total) * 100)}%</span>
+                     <span>Memproses {progress.total} sertifikat di server...</span>
+                     <Loader2 className="w-4 h-4 animate-spin" />
                    </div>
                    <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                     <div className="bg-e17-navy h-2.5 rounded-full transition-all duration-300" style={{ width: `${(progress.current / progress.total) * 100}%` }}></div>
+                     <div className="bg-e17-navy h-2.5 rounded-full transition-all duration-300" style={{ width: progress.total > 0 ? `${(progress.current / progress.total) * 100}%` : '0%' }}></div>
                    </div>
                  </div>
               ) : (
-                 <Button onClick={generateBulkCertificates} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-12">
+                 <Button onClick={generateBulkCertificates} disabled={graduatedStudents.length === 0} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-12">
                    <Award className="w-5 h-5 mr-2" /> Terbitkan Sertifikat Sekarang
                  </Button>
               )}
@@ -282,7 +207,7 @@ export default function CertificateManager({ batchId, initialTemplateUrl, studen
                      <div key={c.id} className="flex items-center justify-between p-2 bg-white border border-slate-100 rounded text-xs">
                         <div>
                           <p className="font-bold text-slate-700">{c.enrollments?.users?.full_name}</p>
-                          <p className="text-[10px] text-slate-400 font-mono">{c.certificate_number}</p>
+                          <p className="text-[10px] text-slate-400 font-mono">{c.certificate_number}{c.status === 'revoked' ? ' (dicabut)' : ''}</p>
                         </div>
                         <a href={certificateFileHref(c.id)} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline font-bold">Lihat PDF</a>
                      </div>

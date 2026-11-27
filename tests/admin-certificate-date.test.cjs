@@ -430,7 +430,7 @@ describe('SUITE 3: Component Execution - AdminCertificatesPage', () => {
       if (dep === '@/components/ui/pagination') return { Pagination: () => ({ type: 'pagination' }) };
       if (dep === 'lucide-react') return new Proxy({}, { get: (_, k) => String(k) });
       if (dep === 'react-qr-code') return 'QRCode';
-      if (dep === '@/utils/logger-actions') return { logAction: async () => ({}) };
+      if (dep === './actions') return { revokeCertificate: async () => ({ ok: true, error: null }) };
       if (dep === '@/lib/admin-certificate-date') return certDateMod;
       throw new Error(`Unexpected dep: ${dep}`);
     });
@@ -886,6 +886,8 @@ describe('SUITE 4: Handler Execution - generateAuditReport in AdminReportsPage',
       if (dep === 'lucide-react') return new Proxy({}, { get: (_, k) => String(k) });
       if (dep === 'xlsx') return mockXlsx;
       if (dep === '@/lib/admin-certificate-date') return certDateMod;
+      if (dep === '../grades/actions') return { getBatchGradeReport: async () => ({ data: null, error: 'tidak dipakai' }) };
+      if (dep === '@/lib/grade-report') return { gradeReportToSheetRows: () => [] };
       throw new Error(`Unexpected dep: ${dep}`);
     });
 
