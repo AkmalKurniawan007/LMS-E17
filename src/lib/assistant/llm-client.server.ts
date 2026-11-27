@@ -20,6 +20,8 @@ export type GenerateTextInput = {
   temperature?: number
   maxOutputTokens?: number
   responseMimeType?: 'text/plain' | 'application/json'
+  /** JSON Schema keluaran terstruktur (dipakai bersama responseMimeType application/json). */
+  responseJsonSchema?: Record<string, unknown>
 }
 
 export type GenerateTextResult = {
@@ -69,6 +71,7 @@ export function createGeminiProvider(config: AssistantAiConfig): AssistantLlmPro
           temperature: input.temperature ?? 0.2,
           maxOutputTokens: input.maxOutputTokens,
           responseMimeType: input.responseMimeType,
+          responseJsonSchema: input.responseJsonSchema,
         },
       })
       const text = response.text ?? ''
