@@ -7,6 +7,7 @@ import {
 } from '@/lib/session-idle'
 import { parseMarketingQueryParams, sanitizeMarketingReturnPath } from '@/lib/marketing-return-path'
 import { buildMarketingAuthTarget } from '@/lib/marketing-auth-flow'
+import { isLmsProfileReceiptValid, resolveLmsPostLoginDestination, sanitizeLmsAreaNextPath } from '@/lib/lms-auth-redirect'
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -78,6 +79,7 @@ export async function updateSession(request: NextRequest) {
     strippedPath.startsWith('/profile')
 
   const isBuyerRoute = strippedPath.startsWith('/checkout')
+  const isBuyerReset = /^\/pembeli\/atur-ulang-password\/?$/.test(strippedPath)
 
   // Enforce 12-hour inactivity timeout for authenticated users
   if (user) {
@@ -89,6 +91,11 @@ export async function updateSession(request: NextRequest) {
       if (isSessionIdleExpired(lastActivity, now)) {
         // Inactivity timeout exceeded (> 12 hours) -> Sign out and redirect
         await supabase.auth.signOut()
+        if (isBuyerReset) {
+          // Public recovery must remain reachable, without copying the one-time proof into a login redirect.
+          supabaseResponse.cookies.delete(SESSION_ACTIVITY_COOKIE_NAME)
+          return supabaseResponse
+        }
 
         const redirectUrl = request.nextUrl.clone()
         if (isDashboardPage) {
@@ -124,7 +131,9 @@ export async function updateSession(request: NextRequest) {
     if (isDashboardPage) {
       const url = request.nextUrl.clone()
       url.pathname = '/login'
-      url.searchParams.set('next', request.nextUrl.pathname)
+      url.search = ''
+      const next = sanitizeLmsAreaNextPath(request.nextUrl.pathname + request.nextUrl.search)
+      if (next) url.searchParams.set('next', next)
       return redirectWithCookies(url)
     }
     if (isBuyerRoute) {
@@ -145,16 +154,24 @@ export async function updateSession(request: NextRequest) {
     // The session cookie is set before the profile action POSTs back to this page.
     if (isMarketingAuthPage && request.method === 'POST') return supabaseResponse
 
-    // Buyer auth can be bypassed by an existing session: reconcile the original
-    // outer basket/context here exactly as the page does, before consuming next.
-    const selection = parseMarketingQueryParams(request.nextUrl.searchParams)
-    if (isMarketingAuthPage && (selection.next !== null || selection.program !== null || selection.tier !== null || selection.hasSelection)) {
-      const target = buildMarketingAuthTarget({ ...selection, locale: currentLocale === 'en' ? 'en' : 'id' })
-      return redirectWithCookies(new URL(target, request.url))
+    if (isMarketingAuthPage || strippedPath === '/login') {
+      const profile = await supabase.from('users').select('id, role').eq('id', user.id).single()
+      if (!isLmsProfileReceiptValid(profile, user.id)) {
+        const url = request.nextUrl.clone()
+        url.searchParams.set('error', 'profile_unavailable')
+        return redirectWithCookies(url)
+      }
+
+      const params = request.nextUrl.searchParams
+      const nextValues = params.getAll('next')
+      const target = isMarketingAuthPage
+        ? buildMarketingAuthTarget({ ...parseMarketingQueryParams(params), locale: currentLocale }, true)
+        : nextValues.length === 1 ? nextValues[0] : null
+      const destination = resolveLmsPostLoginDestination(profile.data.role, target, currentLocale)
+      return redirectWithCookies(new URL(destination, request.url))
     }
 
-    // Preserve unrelated LMS auth routing and role-based fallback behavior.
-    // Check if there is a 'next' query parameter to redirect back to, sanitized strictly
+    // Preserve unrelated recovery routing.
     const rawNext = request.nextUrl.searchParams.get('next')
     if (rawNext) {
       const safeNext = sanitizeMarketingReturnPath(rawNext, { defaultPath: '/', currentLocale })

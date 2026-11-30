@@ -85,6 +85,54 @@ test('persisted legacy rows remain listable and archivable without relaxing new 
   assert.equal((await author.actions.createCourseModuleAction({...input,priceIdr:0})).success,false)
   assert.equal(author.calls.length,0)
 })
+test('curriculum placement action binds expected receipt and takes confirmation as a boolean', async () => {
+  const updated_at = '2026-11-28T00:01:00.123456Z'
+  const prior = { id: U, module_id: L, is_published: true, updated_at }
+  const placement = { ...prior, module_id: M }
+  const input = { programId: P, curriculumId: U, moduleId: M, expected: prior, targetPublished: true, confirmPublished: true }
+  const data = { program_id: P, curriculum_source_id: U, placement }
+  const s = setup({ receipt: { error: null, data } })
+  assert.equal((await s.actions.setCurriculumModuleAction(input)).success, true)
+  assert.equal(s.calls[0].name, 'admin_set_curriculum_module_v1')
+  assert.equal(s.calls[0].args.p_expected_updated_at, updated_at)
+  assert.equal(s.calls[0].args.p_expected_module_id, L)
+  assert.equal(s.calls[0].args.p_confirm_published, true)
+  for (const bad of [{ ...input, confirmPublished: 'true' }, { ...input, expected: { ...prior, updated_at: 'bad stamp' } }]) {
+    assert.equal((await s.actions.setCurriculumModuleAction(bad)).success, false)
+  }
+  assert.equal(s.calls.length, 1)
+  const wrong = setup({ receipt: { error: null, data: { ...data, placement: { ...placement, module_id: L } } } })
+  assert.equal((await wrong.actions.setCurriculumModuleAction(input)).success, false)
+  const student = setup({ role: 'siswa' })
+  assert.equal((await student.actions.setCurriculumModuleAction(input)).success, false)
+  assert.equal(student.calls.length, 0)
+})
+
+test('linked edits send the original placement receipt to the guarded RPC', async () => {
+  const s = setup()
+  const updated_at = '2026-11-28T00:01:00.123456Z'
+  const receipt = { ...s.lesson, video_url: null, curriculum_source_id: U, is_published: true }
+  const h = setup({ receipt: {error:null,data:receipt} })
+  const result = await h.actions.updateCourseModuleLessonAction({ programId:P, moduleId:M, lessonId:L, title:'Linked', sortOrder:0, isPublished:true,
+    expectedLinked:{ updated_at, is_published:false } })
+  assert.equal(result.success,true)
+  assert.equal(h.calls[0].name,'admin_save_linked_curriculum_module_lesson_v1')
+  assert.equal(h.calls[0].args.p_expected_updated_at,updated_at)
+  assert.equal(h.calls[0].args.p_expected_published,false)
+  assert.equal(h.calls[0].args.p_module_id,M)
+})
+
+test('admin list rejects duplicate source references and linked rows with a second URL', async () => {
+  const b = setup()
+  const linked = { ...b.lesson, curriculum_source_id: U, video_url: null }
+  const valid = setup({ receipt: { data: [{ ...b.module, lessons: [linked] }], error: null } })
+  assert.equal((await valid.actions.getProgramModulesForAdminAction(P)).success, true)
+  for (const lessons of [[linked, { ...linked, id: U }], [{ ...linked, video_url: 'https://example.test/second' }], [{ ...linked, curriculum_source_id: 'wrong' }]]) {
+    const invalid = setup({ receipt: { data: [{ ...b.module, lessons }], error: null } })
+    assert.equal((await invalid.actions.getProgramModulesForAdminAction(P)).success, false)
+  }
+})
+
 test('admin list validates every nested parent and envelope',async()=>{
   const b=setup()
   for (const receipt of [{data:[]},{error:null,data:null},{error:null,data:[{...b.module,lessons:[{...b.lesson,module_id:U}]}]},{error:null,data:[{...b.module,lessons:[]},{...b.module,lessons:[]}]}]) {

@@ -4,6 +4,8 @@ import createMiddleware from 'next-intl/middleware'
 import { routing } from './i18n/routing'
 
 const intlMiddleware = createMiddleware(routing)
+// Recovery links explicitly select the locale in their path, even if the device prefers another.
+const recoveryIntlMiddleware = createMiddleware({ ...routing, localeDetection: false })
 
 export async function proxy(request: NextRequest) {
   // 1. Run Supabase auth middleware
@@ -36,7 +38,8 @@ export async function proxy(request: NextRequest) {
   }
 
   // 3. Apply next-intl middleware for marketing pages
-  const intlResponse = intlMiddleware(request)
+  const isBuyerReset = /^(?:\/en)?\/pembeli\/atur-ulang-password\/?$/.test(pathname)
+  const intlResponse = (isBuyerReset ? recoveryIntlMiddleware : intlMiddleware)(request)
   
   // Merge cookies from Supabase to intlResponse so auth remains valid
   supabaseResponse.cookies.getAll().forEach(cookie => {

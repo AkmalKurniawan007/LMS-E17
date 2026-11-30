@@ -64,11 +64,11 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
   const minPrice = allPrices.length > 0 ? Math.min(...allPrices) : null;
 
   // State modal login/checkout
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authTrigger, setAuthTrigger] = useState<HTMLButtonElement | null>(null);
   const [authSelectedProgram, setAuthSelectedProgram] = useState<any>(undefined);
   const [authSelectedTier, setAuthSelectedTier] = useState<PricingTier | undefined>(undefined);
 
-  const handleCheckoutClick = (tier: PricingTier | any) => {
+  const handleCheckoutClick = (tier: PricingTier | any, trigger: HTMLButtonElement) => {
     if (!featuredProgram) return;
     const tierType = tier.tier_type ?? tier.type;
     const programSlug = featuredProgram.slug || featuredProgram.id;
@@ -84,15 +84,16 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
     } else {
       setAuthSelectedProgram(featuredProgram);
       setAuthSelectedTier(tier);
-      setIsAuthModalOpen(true);
+      setAuthTrigger(trigger);
     }
   };
 
   return (
     <>
       <CheckoutLoginModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
+        isOpen={authTrigger !== null}
+        onClose={() => setAuthTrigger(null)}
+        trigger={authTrigger}
         program={authSelectedProgram}
         tier={authSelectedTier}
       />
@@ -470,7 +471,7 @@ function ProjectShowcaseInner({ isLoggedIn = false, dynamicPrograms }: { isLogge
                         </div>
 
                         <button
-                          onClick={() => handleCheckoutClick(tier)}
+                          onClick={(event) => handleCheckoutClick(tier, event.currentTarget)}
                           className={`w-full py-4 px-6 rounded-full text-[15px] font-black transition-all ${
                             isPopular
                               ? "bg-[var(--color-signal)] text-[var(--color-ink)] hover:bg-[var(--color-signal-hover)] shadow-md"

@@ -15,9 +15,10 @@ export interface RecoveryContext {
 }
 export type RecoveryStatus =
   | 'idle' | 'validation_error' | 'configuration_error' | 'request_accepted'
-  | 'rate_limited' | 'request_unavailable' | 'invalid_proof' | 'update_rejected'
+  | 'rate_limited' | 'request_unavailable' | 'verified' | 'invalid_proof' | 'update_rejected'
   | 'unknown' | 'updated'
 export interface RecoveryState {
+  email?: string
   status: RecoveryStatus
   success: boolean
   error: string | null
@@ -53,7 +54,7 @@ export function getRecoveryContext(input: RecoveryContextInput = {}): RecoveryCo
   const invalid = rawNext !== null && (rawNext.length > MAX_RETURN_LENGTH || ambiguousReturn(rawNext))
   const next = buildMarketingAuthTarget({ next: invalid ? null : rawNext, locale, error: invalid ? 'invalid_selection' : undefined })
   const loginHref = `${locale === 'en' ? '/en' : ''}/pembeli/login?${new URLSearchParams({ next })}`
-  const requestHref = `/forgot-password?${new URLSearchParams({ context: 'marketing', locale, next })}`
+  const requestHref = `${locale === 'en' ? '/en' : ''}/pembeli/lupa-password?${new URLSearchParams({ next })}`
   return { context: 'marketing', locale, next, loginHref, requestHref }
 }
 
@@ -79,8 +80,12 @@ export function recoveryFormContext(data: FormData): RecoveryContext | null {
 export function validRecoveryEmail(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 254 && /^[^\s@\x00-\x1f\x7f]+@[^\s@\x00-\x1f\x7f]+\.[^\s@\x00-\x1f\x7f]+$/.test(value)
 }
-export function validRecoveryPassword(value: unknown): value is string {
-  return typeof value === 'string' && value.length >= 6 && value.length <= 128
+/** Web Marketing keeps its 8-character minimum (MARKETING_MIN_PASSWORD); LMS keeps 6. */
+export function recoveryPasswordMin(context: RecoveryContext['context'] = 'lms'): number {
+  return context === 'marketing' ? 8 : 6
+}
+export function validRecoveryPassword(value: unknown, context: RecoveryContext['context'] = 'lms'): value is string {
+  return typeof value === 'string' && value.length >= recoveryPasswordMin(context) && value.length <= 128
 }
 export function validRecoveryProof(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{8,512}$/.test(value)
@@ -106,15 +111,18 @@ const messages: Record<RecoveryStatus, string> = {
   request_accepted: 'Jika alamat email memenuhi syarat, tautan pemulihan akan dikirim. Periksa juga folder Spam.',
   rate_limited: 'Terlalu banyak permintaan. Tunggu beberapa saat sebelum mencoba lagi.',
   request_unavailable: 'Permintaan belum dapat dipastikan. Silakan coba beberapa saat lagi.',
+  verified: '',
   invalid_proof: 'Tautan pemulihan tidak dapat diverifikasi. Minta tautan baru untuk melanjutkan.',
   update_rejected: 'Kata sandi belum diperbarui. Minta tautan baru untuk mencoba kembali.',
   unknown: 'Hasil perubahan belum dapat dipastikan. Coba masuk dengan kata sandi baru atau minta tautan baru. Jangan ulangi tautan ini.',
   updated: 'Kata sandi berhasil diperbarui. Silakan masuk kembali.',
 }
 export function recoveryState(status: RecoveryStatus, context: RecoveryContext): RecoveryState {
-  const success = status === 'request_accepted' || status === 'updated'
+  const success = status === 'request_accepted' || status === 'verified' || status === 'updated'
+  const message = status === 'validation_error' && context.context === 'marketing'
+    ? messages[status].replace('6–128', '8–128') : messages[status]
   return {
-    status, success, error: success || status === 'idle' ? null : messages[status], message: messages[status],
+    status, success, error: success || status === 'idle' ? null : message, message,
     terminal: ['invalid_proof', 'update_rejected', 'unknown', 'updated'].includes(status),
     loginHref: context.loginHref, requestHref: context.requestHref,
   }

@@ -36,6 +36,9 @@ function loadTsModule(relativePath, mocks = {}, env = {}) {
     if (id === '@/lib/marketing-auth-flow') {
       return loadTsModule('src/lib/marketing-auth-flow.ts', mocks, env);
     }
+    if (id === '@/lib/lms-auth-redirect') {
+      return loadTsModule('src/lib/lms-auth-redirect.ts', mocks, env);
+    }
     if (id === '@/lib/session-idle') {
       return loadTsModule('src/lib/session-idle.ts', mocks, env);
     }
@@ -91,7 +94,12 @@ test('buyer auth POST reaches the action; GET and protected route redirects are 
   const mw = loadTsModule('src/utils/supabase/middleware.ts', {
     '@supabase/ssr': { createServerClient: (_url, _key, opts) => {
       opts.cookies.setAll([{ name: 'sb-refreshed', value: 'synthetic', options: { httpOnly: true } }]);
-      return { auth: { getUser: async () => ({ data: { user }, error: null }) } };
+      return {
+        auth: { getUser: async () => ({ data: { user }, error: null }) },
+        from: () => ({ select: () => ({ eq: () => ({
+          single: async () => ({ data: { id: user.id, role: null }, error: null }),
+        }) }) }),
+      };
     } },
     'next/server': { NextResponse: NextResponseMock },
   });
@@ -113,6 +121,100 @@ test('buyer auth POST reaches the action; GET and protected route redirects are 
   const guest = await mw.updateSession(createMockRequest(origin + target, {}, {}, 'POST'));
   assert.equal(guest.status, 307);
   assert.equal(new URL(guest.headers.get('location')).pathname, '/en/pembeli/login');
+});
+
+test('anonymous dashboard login nests the exact batch query only on an allowed LMS path', async () => {
+  const mw = loadTsModule('src/utils/supabase/middleware.ts', {
+    '@supabase/ssr': { createServerClient: () => ({ auth: {
+      getUser: async () => ({ data: { user: null }, error: null }),
+    } }) },
+    'next/server': { NextResponse: NextResponseMock },
+  });
+  const origin = 'https://course.test';
+  const batch = '30000000-0000-4000-8000-000000000002';
+  const target = `/siswa/courses?batch=${batch}&next=ignored`;
+  const result = await mw.updateSession(createMockRequest(origin + target));
+  const login = new URL(result.headers.get('location'));
+  assert.equal(result.status, 307);
+  assert.equal(login.origin + login.pathname, origin + '/login');
+  assert.deepEqual([...login.searchParams], [['next', target]]);
+
+  const lookalike = await mw.updateSession(createMockRequest(`${origin}/siswa-other?batch=${batch}`));
+  assert.equal(new URL(lookalike.headers.get('location')).search, '');
+});
+
+test('authenticated GET uses the same session-owned role to select a destination at both entrances', async () => {
+  const origin = 'https://course.test';
+  let role;
+  let profileId = 'synthetic-user';
+  const chain = { eq: (_col, id) => { assert.equal(id, 'synthetic-user'); return chain; },
+    single: async () => ({ data: { id: profileId, role }, error: null }) };
+  const mw = loadTsModule('src/utils/supabase/middleware.ts', {
+    '@supabase/ssr': { createServerClient: () => ({
+      auth: { getUser: async () => ({ data: { user: { id: 'synthetic-user' } }, error: null }) },
+      from: (table) => { assert.equal(table, 'users'); return { select: () => chain }; },
+    }) },
+    'next/server': { NextResponse: NextResponseMock },
+  });
+  for (const entry of ['/login', '/en/pembeli/login']) {
+    for (const [canonicalRole, next, expected] of [
+      ['admin', '/checkout?program=p&tier=complete', '/admin'],
+      ['mentor', '/mentor/batches/1', '/mentor/batches/1'],
+      ['siswa', '/en/checkout?program=p&tier=complete', '/en/checkout?program=p&tier=complete'],
+      [null, '/en/siswa/courses', '/en/pembeli/kelas-saya'],
+      ['siswa', '/pembeli/kelas-saya', '/siswa'],
+    ]) {
+      role = canonicalRole;
+      const request = createMockRequest(`${origin}${entry}?next=${encodeURIComponent(next)}&role=admin`);
+      const result = await mw.updateSession(request);
+      assert.equal(result.headers.get('location'), origin + expected, `${entry}: ${role}, ${next}`);
+    }
+  }
+  role = 'admin';
+  profileId = 'some-other-user';
+  const response = await mw.updateSession(createMockRequest(`${origin}/en/pembeli/login?next=/admin`));
+  assert.equal(new URL(response.headers.get('location')).searchParams.get('error'), 'profile_unavailable');
+});
+
+test('localized buyer reset is public and passes GET and POST through proxy without locale redirects', async () => {
+  const { NextRequest } = require('next/server');
+  let user;
+  let signOuts = 0;
+  const mw = loadTsModule('src/utils/supabase/middleware.ts', {
+    '@supabase/ssr': { createServerClient: () => ({ auth: {
+      getUser: async () => ({ data: { user }, error: null }),
+      signOut: async () => { signOuts++; return { error: null }; },
+    } }) },
+    'next/server': require('next/server'),
+  });
+  const { registerHooks } = require('node:module');
+  // Next's bundler resolves this extensionless import from next-intl; Node's ESM loader does not.
+  const hook = registerHooks({ resolve: (id, context, next) => next(id === 'next/server' ? 'next/server.js' : id, context) });
+  let proxy;
+  try {
+    proxy = loadTsModule('src/proxy.ts', {
+      '@/utils/supabase/middleware': mw,
+      './i18n/routing': { routing: { locales: ['id','en'], defaultLocale: 'id', localePrefix: 'as-needed' } },
+    });
+  } finally {
+    hook.deregister();
+  }
+  const origin = 'https://course.test';
+  for (const prefix of ['', '/en']) {
+    for (const method of ['GET', 'POST']) {
+      for (const state of ['anonymous', 'active', 'idle']) {
+        user = state === 'anonymous' ? null : { id: 'synthetic-buyer' };
+        const { SESSION_ACTIVITY_COOKIE_NAME } = loadTsModule('src/lib/session-idle.ts');
+        const cookie = 'NEXT_LOCALE=en' + (state === 'idle' ? `; ${SESSION_ACTIVITY_COOKIE_NAME}=${Date.now() - 86_400_000}` : '');
+        const url = `${origin}${prefix}/pembeli/atur-ulang-password?type=recovery&token_hash=fixture-proof`;
+        const response = await proxy.proxy(new NextRequest(url, { method, headers: { cookie } }));
+        assert.equal(response.status, 200, `${prefix || 'id'} ${method} ${state}`);
+        assert.equal(response.headers.get('location'), null);
+        if (!prefix) assert.equal(new URL(response.headers.get('x-middleware-rewrite')).pathname, '/id/pembeli/atur-ulang-password');
+      }
+    }
+  }
+  assert.equal(signOuts, 4, 'existing idle sign-out still applies');
 });
 
 // Original outer query must be reconciled before middleware bypasses the auth page.
@@ -140,7 +242,7 @@ for (const prefix of ['', '/en', '/id']) {
             '@supabase/ssr': { createServerClient: (_url, _key, options) => {
               options.cookies.setAll([{ name: 'sb-refreshed', value: 'synthetic', options: { httpOnly: true } }]);
               const chain = { eq: () => chain, limit: () => chain,
-                single: async () => ({ data: { role: null }, error: null }),
+                single: async () => ({ data: { id: 'synthetic-user', role: null }, error: null }),
                 maybeSingle: async () => ({ data: null, error: null }) };
               return { auth: { getUser: async () => ({ data: { user: { id: 'synthetic-user' } }, error: null }) }, from: () => ({ select: () => chain }) };
             } },
@@ -214,7 +316,7 @@ test('SUITE 1: Route Classification & Middleware Behavioral Execution', async (t
       from: () => ({
         select: () => ({
           eq: () => ({
-            single: async () => ({ data: { role: null }, error: null }),
+            single: async () => ({ data: { id: 'usr-1', role: null }, error: null }),
           }),
         }),
       }),
@@ -271,7 +373,7 @@ test('SUITE 1: Route Classification & Middleware Behavioral Execution', async (t
   await t.test('1.5 (Behavioral) Open redirect attempt in next parameter is sanitized to safe path', async () => {
     const chain = {
       eq: () => chain,
-      single: async () => ({ data: { role: null }, error: null }),
+      single: async () => ({ data: { id: 'usr-1', role: null }, error: null }),
       maybeSingle: async () => ({ data: null, error: null }),
       limit: () => chain,
     };
@@ -299,8 +401,6 @@ test('SUITE 1: Route Classification & Middleware Behavioral Execution', async (t
     const req = createMockRequest('https://course.test/pembeli/login?next=%2F%2Fevil.com');
     const res = await mw.updateSession(req);
 
-    // Unsafe next //evil.com is sanitized to / -> not redirected to evil host!
-    assert.notEqual(res.headers.get('location'), '//evil.com');
-    assert.notEqual(res.headers.get('location'), 'https://evil.com');
+    assert.equal(res.headers.get('location'), 'https://course.test/pembeli/kelas-saya');
   });
 });

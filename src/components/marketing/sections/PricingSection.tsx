@@ -23,7 +23,7 @@ function PricingSectionInner({ isLoggedIn = false, dynamicPrograms }: { isLogged
   const shouldReduceMotion = useReducedMotion();
   
   // Auth Modal State (hanya untuk login jika belum)
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authTrigger, setAuthTrigger] = useState<HTMLButtonElement | null>(null);
   const [authSelectedProgram, setAuthSelectedProgram] = useState<any>(undefined);
   const [authSelectedTier, setAuthSelectedTier] = useState<PricingTier | undefined>(undefined);
 
@@ -55,7 +55,7 @@ function PricingSectionInner({ isLoggedIn = false, dynamicPrograms }: { isLogged
 
   const activeProgram = programsToUse.find((p: any) => p.id === activeTab) || programsToUse[0] || defaultPrograms[0];
 
-  const handleCheckoutClick = (tier: PricingTier | any) => {
+  const handleCheckoutClick = (tier: PricingTier | any, trigger: HTMLButtonElement) => {
     const tierType = tier.tier_type ?? tier.type;
     const programIdentifier = activeProgram.slug || activeProgram.id;
     
@@ -70,15 +70,16 @@ function PricingSectionInner({ isLoggedIn = false, dynamicPrograms }: { isLogged
     } else {
       setAuthSelectedProgram(activeProgram);
       setAuthSelectedTier(tier);
-      setIsAuthModalOpen(true);
+      setAuthTrigger(trigger);
     }
   };
 
   return (
     <>
       <CheckoutLoginModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
+        isOpen={authTrigger !== null}
+        onClose={() => setAuthTrigger(null)}
+        trigger={authTrigger}
         program={authSelectedProgram}
         tier={authSelectedTier}
       />
@@ -154,7 +155,7 @@ function PricingSectionInner({ isLoggedIn = false, dynamicPrograms }: { isLogged
                     originalPrice={originalPrice}
                     price={price}
                     i={i} 
-                    handleCheckoutClick={() => handleCheckoutClick(tier)} 
+                    handleCheckoutClick={(event: React.MouseEvent<HTMLButtonElement>) => handleCheckoutClick(tier, event.currentTarget)}
                     shouldReduceMotion={shouldReduceMotion}
                   />
                 );

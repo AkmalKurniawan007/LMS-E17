@@ -4,6 +4,8 @@ import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { isStrictUuid } from '@/lib/sensitive-read-auth.server'
+import { getEnrollmentPackages } from '@/lib/mentor-packages.server'
+import type { MentoringPackage } from '@/lib/mentoring-package'
 import {
   canStaffManageBatch,
   getManagedBatchIds,
@@ -20,6 +22,8 @@ export type PendingPortfolio = {
   status: string
   created_at: string
   user_id: string
+  package: MentoringPackage | null
+  packageLabel: string | null
   user?: {
     full_name: string
     avatar_url?: string
@@ -62,6 +66,7 @@ export async function getPendingPortfolios(): Promise<PendingPortfolio[]> {
       status,
       created_at,
       user_id,
+      batch_id,
       users:user_id (
         full_name,
         avatar_url
@@ -88,11 +93,20 @@ export async function getPendingPortfolios(): Promise<PendingPortfolio[]> {
 
   if (error || !portfolios) return []
 
-  return portfolios.map((p: any) => ({
-    ...p,
-    user: p.users ? { full_name: p.users.full_name } : { full_name: 'Unknown Student' },
-    batch: p.batches ? { program: p.batches.programs } : undefined
-  }))
+  const batchPortfolios = portfolios.filter(p => p.batch_id && (managedBatchIds === null || managedBatchIds.includes(p.batch_id)))
+  const packages = await getEnrollmentPackages(batchPortfolios.flatMap(p => p.batch_id ? [p.batch_id] : []), batchPortfolios.map(p => p.user_id))
+  const packageByOwner = new Map(packages.map(p => [`${p.batchId}/${p.userId}`, p]))
+
+  return portfolios.map((p: any) => {
+    const pkg = packageByOwner.get(`${p.batch_id}/${p.user_id}`)
+    return {
+      ...p,
+      package: pkg?.package ?? null,
+      packageLabel: pkg?.packageLabel ?? null,
+      user: p.users ? { full_name: p.users.full_name } : { full_name: 'Unknown Student' },
+      batch: p.batches ? { program: p.batches.programs } : undefined
+    }
+  })
 }
 
 export async function reviewPortfolio(

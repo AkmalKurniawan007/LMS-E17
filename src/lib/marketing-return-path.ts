@@ -172,9 +172,15 @@ export function parseMarketingQueryParams(
   let rawError: string | null = null
   const modulesValues: string[] = []
   const selectedModulesValues: string[] = []
+  const seenContext = new Set<string>()
+  let ambiguousContext = false
 
   searchParams.forEach((val, key) => {
     const lower = key.toLowerCase()
+    if (lower === 'next' || lower === 'program' || lower === 'tier') {
+      if (seenContext.has(lower)) ambiguousContext = true
+      seenContext.add(lower)
+    }
     if (lower === 'next' && next === null) next = val
     if (lower === 'program' && program === null) program = val
     if (lower === 'tier' && tier === null) tier = val
@@ -184,7 +190,7 @@ export function parseMarketingQueryParams(
   })
 
   const isRepeated = modulesValues.length > 1 || selectedModulesValues.length > 1
-  let isSelectionInvalid = isRepeated || (rawError === 'invalid_selection')
+  let isSelectionInvalid = ambiguousContext || isRepeated || (rawError === 'invalid_selection')
   let normalizedModules: string | null = null
   const hasSelection = modulesValues.length > 0 || selectedModulesValues.length > 0
 
@@ -201,9 +207,9 @@ export function parseMarketingQueryParams(
   }
 
   return {
-    next,
-    program,
-    tier,
+    next: ambiguousContext ? null : next,
+    program: ambiguousContext ? null : program,
+    tier: ambiguousContext ? null : tier,
     modules: normalizedModules,
     selectedmodules: null,
     error: isSelectionInvalid ? 'invalid_selection' : rawError,
@@ -342,6 +348,10 @@ export function sanitizeMarketingReturnPath(
       }
     })
 
+    for (const field of ['program', 'tier']) {
+      if (paramEntries.filter(({ lower }) => lower === field).length > 1) return fallback
+    }
+
     const sanitizedParams = new URLSearchParams()
     let hasInvalidSelection = false
     let normalizedModules: string | null = null
@@ -386,7 +396,7 @@ export function sanitizeMarketingReturnPath(
         }
       } else {
         if (!/[\x00-\x1F\x7F<>"'`\\]/.test(val)) {
-          sanitizedParams.set(key, val.slice(0, 500))
+          sanitizedParams.set(lower === 'program' || lower === 'tier' ? lower : key, val.slice(0, 500))
         }
       }
     }
@@ -610,6 +620,11 @@ export function reconcileAuthContext(input: {
       })
       keysToDelete.forEach((k) => nextParsed.searchParams.delete(k))
       nextParsed.searchParams.set('modules', nextNorm.normalized!)
+    }
+
+    if (pathWithoutLocale === '/checkout') {
+      if (outerProgram && !queryProgram) nextParsed.searchParams.set('program', outerProgram)
+      if (outerTier && !queryTier) nextParsed.searchParams.set('tier', outerTier)
     }
 
     const finalSafeNext = nextParsed.pathname + (nextParsed.search ? `?${nextParsed.searchParams.toString()}` : '')

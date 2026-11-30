@@ -287,6 +287,17 @@ test('SUITE 2: Pure marketing auth target & OAuth callback URL builders', async 
     assert.equal(target, '/belajar-mandiri/web-dev');
   });
 
+  await t.test('post-auth checkout fills missing program and tier from compatible outer selection', () => {
+    const target = authFlowLib.buildMarketingAuthTarget({
+      next: '/en/checkout', locale: 'en', program: 'web', tier: 'complete', modules: USER_A,
+    }, true);
+    const url = new URL(target, 'https://course.test');
+    assert.equal(url.pathname, '/en/checkout');
+    assert.equal(url.searchParams.get('program'), 'web');
+    assert.equal(url.searchParams.get('tier'), 'complete');
+    assert.equal(url.searchParams.get('modules'), USER_A);
+  });
+
   await t.test('2.2 buildMarketingAuthTarget rejects conflicting legacy selection in explicit next', () => {
     const out = authFlowLib.buildMarketingAuthTarget({
       next: `/checkout?program=p&tier=junior&modules=${USER_A}&selectedmodules=${USER_B}`,
@@ -563,6 +574,7 @@ test('SUITE 3: Strict SDK receipt predicates & Profile completion DAL', async (t
     const result = await serverDal.completeMarketingProfile();
     assert.equal(result.ok, true);
     assert.equal(result.userId, USER_A);
+    assert.equal(result.role, null);
   });
 
   await t.test('3.9 isSessionValid validates required SDK session fields and rejects empty or malformed envelopes', () => {

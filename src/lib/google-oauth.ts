@@ -7,7 +7,7 @@
  */
 
 import { sanitizeLmsNextPath } from '@/lib/lms-auth-redirect'
-import { sanitizeMarketingReturnPath } from '@/lib/marketing-return-path'
+import { buildMarketingAuthTarget } from '@/lib/marketing-auth-flow'
 
 export function buildGoogleOAuthStartUrl(input: {
   flow: 'marketing' | 'lms'
@@ -23,11 +23,7 @@ export function buildGoogleOAuthStartUrl(input: {
   }
 
   const locale: 'id' | 'en' = input.locale === 'en' ? 'en' : 'id'
-  const defaultPath = locale === 'en' ? '/en' : '/'
-  const safeNext = sanitizeMarketingReturnPath(input.next, {
-    defaultPath,
-    currentLocale: locale,
-  })
+  const safeNext = buildMarketingAuthTarget({ next: input.next, locale }, true)
   return `/api/auth/google?flow=marketing&locale=${locale}&next=${encodeURIComponent(safeNext)}`
 }
 

@@ -3,7 +3,9 @@ import 'server-only'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { isValidUuid, normalizeUuid } from './module-commerce'
+import { PRIVATE_MODULE_LESSON_FIELDS, resolveModuleLessonVideo, validSourceTiers, type PrivateModuleLesson } from './module-lesson-video.server'
 import { isEnrollmentTier } from './access-tier'
+import { earliestLimit, isExpired, latestLimit, loadGrantExpiries, videoAccessExpiredMessage, type GrantExpiryRow } from './video-access-expiry'
 import { effectiveEnrollmentTier } from './enrollment-authority.server'
 import { isCanonicalOrder } from './payments/checkout-routing'
 import { parseMidtransRead } from './payments/midtrans-checkout-validation.server'
@@ -128,6 +130,8 @@ export interface SafeLearnerCurriculumItemDTO {
   sortOrder: number
   accessTiers?: string[] | null
   isLocked: boolean
+  // Display-only grouping: the module this session is linked to (no URL, no source ref).
+  moduleGroup?: { id: string; title: string; sortOrder: number; lessonSortOrder: number } | null
 }
 
 export interface MarketingLearnerSyllabusDTO {
@@ -146,6 +150,10 @@ export interface MarketingLearnerSyllabusDTO {
     role: string | null
     expiresAt: string | null
     ownedModuleIds: string[]
+    /** Latest end date of an otherwise valid right that has already expired; drives the expiry message. */
+    expiredAt: string | null
+    /** Per owned module: end date, or null = forever. */
+    moduleExpiries: Record<string, string | null>
   }
   curriculumType: 'modular' | 'legacy' | 'hybrid'
   modules: SafeLearnerModuleDTO[]
@@ -284,6 +292,11 @@ export interface UserProgramAccessResult {
   expiresAt: string | null
   ownedModuleIds: string[]
   role: string | null
+  expiredAt: string | null
+  /** Per owned module: end date, or null = forever. */
+  moduleExpiries: Record<string, string | null>
+  /** Modules whose purchased access has ended: module id -> end date. */
+  expiredModules: Record<string, string>
 }
 
 /**
@@ -300,7 +313,8 @@ export async function verifyUserProgramAccess(
   serviceClient: SupabaseClient,
   userId: string,
   program: ResolvedMarketingProgram,
-  verifiedReader?: { userId: string; client: SupabaseClient }
+  verifiedReader?: { userId: string; client: SupabaseClient },
+  includeIndependentGrants = false,
 ): Promise<LearnerServerActionResult<UserProgramAccessResult>> {
   try {
     const cleanUserId = normalizeUuid(userId, 'User ID')
@@ -339,41 +353,43 @@ export async function verifyUserProgramAccess(
           expiresAt: null,
           ownedModuleIds: [],
           role: 'admin',
+          expiredAt: null,
+          moduleExpiries: {},
+          expiredModules: {},
         },
       }
     }
 
     // Mentor check: strictly assigned mentors only
-    if (role === 'mentor') {
-      const isAssigned = await isMentorAssignedToProgram(serviceClient, cleanUserId, program.lms_program_id)
-      if (isAssigned) {
-        return {
-          ok: true,
-          data: {
-            hasAccess: true,
-            isFullAccess: true,
-            isAdmin: false,
-            isMentor: true,
-            tier: 'complete',
-            expiresAt: null,
-            ownedModuleIds: [],
-            role: 'mentor',
-          },
-        }
-      }
-      // Unassigned mentors fall through to standard buyer checks (or deny if no purchase)
-    }
+    const isAssignedMentor = role === 'mentor' && await isMentorAssignedToProgram(serviceClient, cleanUserId, program.lms_program_id)
 
     // A linked source is not independent authority. Explicit NULL preserves legacy rights;
     // missing provenance or missing/mismatched parent fails closed for that source only.
-    let bestFull: { tier: string; expiresAt: string | null } | null = null
+    let bestFull: { tier: string; expiresAt: string | null } | null = isAssignedMentor ? { tier: 'complete', expiresAt: null } : null
     const rank = (tier: string) => ({ junior: 1, self_paced: 1, expert: 2, mentoring: 2, complete: 3, bootcamp: 3 }[tier] || 0)
     const consider = (tier: string | null, expiresAt: string | null = null) => {
-      if (tier && (!bestFull || rank(tier) > rank(bestFull.tier))) bestFull = { tier, expiresAt }
+      if (!tier) return
+      const best = bestFull as { tier: string; expiresAt: string | null } | null
+      if (!best || rank(tier) > rank(best.tier) ||
+          (rank(tier) === rank(best.tier) && best.expiresAt !== null && (expiresAt === null || expiresAt > best.expiresAt))) bestFull = { tier, expiresAt }
     }
+    // Expired rights are recorded (never granted) so the reader can say why access ended.
+    let expiredAt: string | null = null
+    const expiredModules: Record<string, string> = {}
+    const moduleExpiries: Record<string, string | null> = {}
+    const noteExpired = (iso: string | null | undefined): string | null => {
+      if (typeof iso !== 'string' || isNaN(new Date(iso).getTime())) return null
+      if (expiredAt === null || iso > expiredAt) expiredAt = iso
+      return iso
+    }
+    let expiryLookupFailed = false
+    let expiryCache: Promise<{ ok: true; rows: GrantExpiryRow[] } | { ok: false }> | null = null
+    const grantExpiries = () => (expiryCache ??= loadGrantExpiries(serviceClient, cleanUserId, program.id))
     const isHighest = () => bestFull !== null && rank(bestFull.tier) === 3
-    const fullResult = () => ({ ok: true as const, data: { hasAccess: true, isFullAccess: true, isAdmin: false,
-      isMentor: false, tier: bestFull!.tier, expiresAt: bestFull!.expiresAt, ownedModuleIds: [], role } })
+    const fullResult = (ownedModuleIds: string[] = []) => ({ ok: true as const, data: { hasAccess: true, isFullAccess: true, isAdmin: false,
+      isMentor: isAssignedMentor, tier: bestFull!.tier, expiresAt: bestFull!.expiresAt, ownedModuleIds, role,
+      expiredAt: null, moduleExpiries, expiredModules } })
+    if (isAssignedMentor && !includeIndependentGrants) return fullResult()
     const fullSource = async (sourceId: unknown, independentTier: string): Promise<string | null> => {
       if (sourceId === null) return independentTier
       if (typeof sourceId !== 'string') return null
@@ -413,9 +429,18 @@ export async function verifyUserProgramAccess(
       if (enEnvelope.ok && enEnvelope.data && enEnvelope.data.length > 0) {
         for (const en of enEnvelope.data) {
           const batch = Array.isArray(en.batches) ? en.batches[0] : en.batches
-          if (batch?.program_id === program.lms_program_id && isEnrollmentTier(en.tier)) consider(await effectiveEnrollmentTier(serviceClient, en, cleanUserId, program.lms_program_id, verifiedReader))
+          if (batch?.program_id === program.lms_program_id && isEnrollmentTier(en.tier)) {
+            // Placement from a canonical paid order is class access only; its video right (and expiry) is the bundle grant in step 4.
+            // Unreadable/missing order fails closed for this source only.
+            if (typeof en.checkout_order_id === 'string') {
+              const po = checkStrictDbEnvelope<any>(await serviceClient.from('checkout_orders')
+                .select('id,intent_id,scope_hash,payment_method').eq('id', en.checkout_order_id).maybeSingle())
+              if (!po.ok || !po.data || isCanonicalOrder(po.data)) continue
+            }
+            consider(await effectiveEnrollmentTier(serviceClient, en, cleanUserId, program.lms_program_id, verifiedReader))
+          }
         }
-        if (isHighest()) return fullResult()
+        if (isHighest() && !includeIndependentGrants) return fullResult()
       }
     }
 
@@ -441,11 +466,13 @@ export async function verifyUserProgramAccess(
         const vaProg = typeof va.program_id === 'string' ? va.program_id.trim() : ''
         const matchesProgram = legacyIdentifiers.some(id => id && id.toLowerCase() === vaProg.toLowerCase())
         if (!matchesProgram) return false
-        return isLifetimeOrUnexpired(va.expires_at, now)
+        if (isLifetimeOrUnexpired(va.expires_at, now)) return true
+        noteExpired(va.expires_at)
+        return false
       })
 
       for (const va of eligibleVa) consider(await fullSource(va.order_id, va.tier || 'junior'), va.expires_at || null)
-      if (isHighest()) return fullResult()
+      if (isHighest() && !includeIndependentGrants) return fullResult()
     }
 
     // 4. Check confirmed / paid parent checkout_orders for full-program access
@@ -480,7 +507,14 @@ export async function verifyUserProgramAccess(
     for (const order of coEnvelope.data || []) {
       if (!isCanonicalOrder(order) || order.order_kind !== 'bundle') continue
       const row = await current(order)
-      if (row) consider(row.tier_type)
+      if (!row) continue
+      // Duration recorded when the bundle grant was created. No record = grant predates the feature = no limit.
+      const recorded = await grantExpiries()
+      if (!recorded.ok) { expiryLookupFailed = true; continue }
+      const limits = recorded.rows.filter(r => r.grant_kind === 'bundle' && r.order_id === order.id).map(r => r.expires_at)
+      const limit = limits.length ? earliestLimit(...limits) : null
+      if (isExpired(limit, now)) { noteExpired(limit); continue }
+      consider(row.tier_type, limit)
     }
     if (!hasExplicitVideoGrant && coEnvelope.data && coEnvelope.data.length > 0) {
       const matchingOrders = coEnvelope.data.filter((co: any) => {
@@ -493,7 +527,7 @@ export async function verifyUserProgramAccess(
 
       for (const order of matchingOrders) consider(order.tier_type || 'junior')
     }
-    if (bestFull) return fullResult()
+    if (bestFull && !includeIndependentGrants) return fullResult()
 
     // 5. Check active unexpired module_access_grants bound to paid/confirmed checkout orders
     const grantsRes = await serviceClient
@@ -505,7 +539,7 @@ export async function verifyUserProgramAccess(
 
     const grantsEnvelope = checkStrictDbEnvelope<Array<any>>(grantsRes)
     if (!grantsEnvelope.ok) {
-      return { ok: false, error: 'Gagal memeriksa hak akses modul (fail closed)', status: 500 }
+      return bestFull ? fullResult() : { ok: false, error: 'Gagal memeriksa hak akses modul (fail closed)', status: 500 }
     }
 
     const verifiedOwnedModuleIds = new Set<string>()
@@ -514,8 +548,12 @@ export async function verifyUserProgramAccess(
       for (const grant of grantsEnvelope.data) {
         if (grant.is_active !== true) continue
         if (grant.user_id !== cleanUserId) continue
-        if (grant.program_id !== program.id) continue
-        if (!isLifetimeOrUnexpired(grant.expires_at, now)) continue
+        if (grant.program_id !== program.id || !isValidUuid(grant.module_id) || typeof grant.checkout_order_id !== 'string' || !grant.checkout_order_id) continue
+        if (grant.expires_at !== null && typeof grant.expires_at !== 'string') continue
+        const recorded = await grantExpiries()
+        if (!recorded.ok) { expiryLookupFailed = true; continue }
+        const limit = earliestLimit(grant.expires_at,
+          ...recorded.rows.filter(r => r.grant_kind === 'module' && r.grant_id === grant.id).map(r => r.expires_at))
 
         // Check parent order binding
         const orderRes = await serviceClient
@@ -527,11 +565,12 @@ export async function verifyUserProgramAccess(
         const orderEnvelope = checkStrictDbEnvelope<any>(orderRes)
         if (!orderEnvelope.ok) {
           // Parent order lookup DB error must fail closed
+          if (bestFull) continue
           return { ok: false, error: 'Gagal memverifikasi status pesanan hak akses modul', status: 500 }
         }
 
         const order = orderEnvelope.data
-        if (!order || order.user_id !== cleanUserId) continue
+        if (!order || order.id !== grant.checkout_order_id || order.user_id !== cleanUserId) continue
 
         const orderProg = typeof order.program_id === 'string' ? order.program_id.trim().toLowerCase() : ''
         const programIdLower = program.id.toLowerCase()
@@ -539,6 +578,7 @@ export async function verifyUserProgramAccess(
         if (orderProg !== programIdLower && orderProg !== programSlugLower) continue
 
         if (order.status !== 'confirmed' && order.status !== 'paid') continue
+        if (order.order_kind != null && order.order_kind !== 'modular') continue
         if (isCanonicalOrder(order)) {
           if (order.order_kind !== 'modular') continue
           // Only Midtrans canonical orders grant modules; any other canonical provider is quarantined.
@@ -546,12 +586,25 @@ export async function verifyUserProgramAccess(
           if (!(await current(order))) continue
         }
 
-        verifiedOwnedModuleIds.add(grant.module_id.toLowerCase())
+        const moduleKey = grant.module_id.toLowerCase()
+        if (isExpired(limit, now)) {
+          const at = noteExpired(limit)
+          if (at && (!expiredModules[moduleKey] || at > expiredModules[moduleKey])) expiredModules[moduleKey] = at
+          continue
+        }
+        verifiedOwnedModuleIds.add(moduleKey)
+        const known = moduleKey in moduleExpiries ? [moduleExpiries[moduleKey], limit] : [limit]
+        moduleExpiries[moduleKey] = latestLimit(known)
       }
     }
+    for (const id of verifiedOwnedModuleIds) delete expiredModules[id]
 
     const ownedModuleIds = Array.from(verifiedOwnedModuleIds)
+    if (bestFull) return fullResult(ownedModuleIds)
     const hasAccess = ownedModuleIds.length > 0
+    if (!hasAccess && expiryLookupFailed && expiredAt === null) {
+      return { ok: false, error: 'Gagal memverifikasi masa akses video (fail closed)', status: 500 }
+    }
 
     return {
       ok: true,
@@ -564,6 +617,9 @@ export async function verifyUserProgramAccess(
         expiresAt: null,
         ownedModuleIds,
         role,
+        expiredAt,
+        moduleExpiries,
+        expiredModules,
       },
     }
   } catch (err: any) {
@@ -612,7 +668,7 @@ export async function getMarketingLearnerSyllabus(
     const readerAuth = await reader.auth.getUser()
     const verifiedReader = readerAuth?.error === null && readerAuth.data?.user?.id === cleanUserId
       ? { userId: cleanUserId, client: reader } : undefined
-    const accessRes = await verifyUserProgramAccess(serviceClient, cleanUserId, program, verifiedReader)
+    const accessRes = await verifyUserProgramAccess(serviceClient, cleanUserId, program, verifiedReader, true)
     if (!accessRes.ok) {
       return accessRes
     }
@@ -621,6 +677,19 @@ export async function getMarketingLearnerSyllabus(
     if (!access.isAdmin && !program.is_active && !access.hasAccess) {
       return { ok: false, error: 'Program tidak aktif', status: 404 }
     }
+
+    // Read tiers without URLs; the source ref is used only to choose a single syllabus route.
+    const currRes = await serviceClient.from('marketing_program_curriculum')
+      .select('id, program_id, title, description, duration, sort_order, access_tiers')
+      .eq('program_id', program.id).order('sort_order', { ascending: true })
+    const currEnvelope = checkStrictDbEnvelope<Array<any>>(currRes)
+    const curriculumRows = currEnvelope.ok && Array.isArray(currEnvelope.data)
+      ? currEnvelope.data.filter(c => c?.program_id === program.id) : []
+    const curriculumById = new Map(curriculumRows.map(c => [c.id, c]))
+    const allowedFromCurriculum = (c: any) => validSourceTiers(c.access_tiers) &&
+      (access.isAdmin || (access.isFullAccess && isTierAllowed(access.tier, c.access_tiers)))
+    const preferredModuleSources = new Set<string>()
+    const moduleGroupBySource = new Map<string, NonNullable<SafeLearnerCurriculumItemDTO['moduleGroup']>>()
 
     // 3. Query modular course catalog (course_modules + course_module_lessons)
     let moduleRows: any[] = []
@@ -651,7 +720,7 @@ export async function getMarketingLearnerSyllabus(
       // Query lessons: SAFE fields only! STRICTLY NO video_url!
       const lesQuery = serviceClient
         .from('course_module_lessons')
-        .select('id, module_id, program_id, title, description, sort_order, is_published')
+        .select('id, module_id, program_id, title, description, sort_order, is_published, curriculum_source_id')
         .in('module_id', moduleIds)
         .eq('program_id', program.id)
         .order('sort_order', { ascending: true })
@@ -668,6 +737,16 @@ export async function getMarketingLearnerSyllabus(
         }
 
         const isModuleOwned = access.isAdmin || access.isFullAccess || access.ownedModuleIds.includes(les.module_id.toLowerCase())
+        if (les.curriculum_source_id != null) {
+          const source = curriculumById.get(les.curriculum_source_id)
+          if (les.program_id !== program.id || !moduleIds.includes(les.module_id) || !source || !validSourceTiers(source.access_tiers)) continue
+          const linkedModule = visibleModules.find(m => m.id === les.module_id)
+          if (linkedModule && !moduleGroupBySource.has(source.id)) {
+            moduleGroupBySource.set(source.id, { id: linkedModule.id, title: linkedModule.title, sortOrder: linkedModule.sort_order, lessonSortOrder: les.sort_order })
+          }
+          if (allowedFromCurriculum(source) || !access.ownedModuleIds.includes(les.module_id.toLowerCase())) continue
+          preferredModuleSources.add(source.id)
+        }
         const safeLesson: SafeLearnerLessonDTO = {
           id: les.id,
           moduleId: les.module_id,
@@ -699,25 +778,7 @@ export async function getMarketingLearnerSyllabus(
       })
     }
 
-    // 4. Query legacy curriculum catalog (marketing_program_curriculum)
-    // SAFE fields only! STRICTLY NO video_url!
-    const currRes = await serviceClient
-      .from('marketing_program_curriculum')
-      .select('id, program_id, title, description, duration, sort_order, access_tiers')
-      .eq('program_id', program.id)
-      .order('sort_order', { ascending: true })
-
-    const currEnvelope = checkStrictDbEnvelope<Array<any>>(currRes)
-    const curriculumRows = (currEnvelope.ok && currEnvelope.data) ? currEnvelope.data : []
-
-    const safeCurriculumItems: SafeLearnerCurriculumItemDTO[] = curriculumRows.map(c => {
-      let isLocked = true
-      if (access.isAdmin) {
-        isLocked = false
-      } else if (access.isFullAccess) {
-        isLocked = !isTierAllowed(access.tier, c.access_tiers)
-      }
-
+    const safeCurriculumItems: SafeLearnerCurriculumItemDTO[] = curriculumRows.filter(c => !preferredModuleSources.has(c.id)).map(c => {
       return {
         id: c.id,
         programId: c.program_id,
@@ -725,8 +786,9 @@ export async function getMarketingLearnerSyllabus(
         description: c.description || null,
         duration: c.duration || null,
         sortOrder: c.sort_order,
-        accessTiers: c.access_tiers || null,
-        isLocked,
+        accessTiers: validSourceTiers(c.access_tiers) ? c.access_tiers : null,
+        isLocked: !allowedFromCurriculum(c),
+        moduleGroup: moduleGroupBySource.get(c.id) ?? null,
       }
     })
 
@@ -758,6 +820,8 @@ export async function getMarketingLearnerSyllabus(
           role: access.role,
           expiresAt: access.expiresAt,
           ownedModuleIds: access.ownedModuleIds,
+          expiredAt: access.expiredAt,
+          moduleExpiries: access.moduleExpiries,
         },
         curriculumType,
         modules: safeModules,
@@ -779,6 +843,7 @@ export interface AuthorizePlaybackParams {
   moduleId?: string | null
   type?: 'modular' | 'legacy'
   verifiedUser?: { id: string }
+  expectedCurriculumSourceId?: string
 }
 
 /**
@@ -798,6 +863,7 @@ export async function getAuthorizedLearnerLessonVideo({
   moduleId,
   type,
   verifiedUser,
+  expectedCurriculumSourceId,
 }: AuthorizePlaybackParams): Promise<LearnerServerActionResult<AuthorizedLearnerVideoDTO>> {
   try {
     if (!lessonId || typeof lessonId !== 'string') {
@@ -827,7 +893,7 @@ export async function getAuthorizedLearnerLessonVideo({
 
     // 1. Resolve program
     const program = await resolveMarketingProgram(serviceClient, programIdentifier)
-    if (!program) {
+    if (!program || (expectedCurriculumSourceId !== undefined && program.id !== programIdentifier)) {
       return { ok: false, error: 'Program tidak ditemukan', status: 404 }
     }
 
@@ -836,13 +902,14 @@ export async function getAuthorizedLearnerLessonVideo({
     const readerAuth = await reader.auth.getUser()
     const verifiedReader = readerAuth?.error === null && readerAuth.data?.user?.id === cleanUserId
       ? { userId: cleanUserId, client: reader } : undefined
-    const accessRes = await verifyUserProgramAccess(serviceClient, cleanUserId, program, verifiedReader)
+    const accessRes = await verifyUserProgramAccess(serviceClient, cleanUserId, program, verifiedReader, type === 'modular' || Boolean(moduleId?.trim()))
     if (!accessRes.ok) {
       return accessRes
     }
     const access = accessRes.data
 
     if (!access.hasAccess && !access.isAdmin) {
+      if (access.expiredAt) return { ok: false, error: videoAccessExpiredMessage(access.expiredAt), status: 403 }
       return {
         ok: false,
         error: 'Forbidden: Anda belum memiliki akses ke program pembelajaran ini',
@@ -866,6 +933,8 @@ export async function getAuthorizedLearnerLessonVideo({
       // Check module ownership
       const isOwned = access.isAdmin || access.isFullAccess || access.ownedModuleIds.includes(normModuleId.toLowerCase())
       if (!isOwned) {
+        const endedAt = access.expiredModules[normModuleId.toLowerCase()] ?? access.expiredAt
+        if (endedAt) return { ok: false, error: videoAccessExpiredMessage(endedAt), status: 403 }
         return {
           ok: false,
           error: 'Forbidden: Modul ini belum dibeli atau hak akses Anda telah kedaluwarsa',
@@ -874,22 +943,12 @@ export async function getAuthorizedLearnerLessonVideo({
       }
 
       // Query private lesson with strict composite binding
-      const lessonRes = await serviceClient
-        .from('course_module_lessons')
-        .select('id, module_id, program_id, title, video_url, is_published')
-        .eq('id', normLessonId)
-        .eq('module_id', normModuleId)
-        .eq('program_id', program.id)
-        .maybeSingle()
+      const lessonQuery = serviceClient.from('course_module_lessons').select(PRIVATE_MODULE_LESSON_FIELDS)
+        .eq('id', normLessonId).eq('module_id', normModuleId).eq('program_id', program.id)
+      if (expectedCurriculumSourceId !== undefined) lessonQuery.eq('curriculum_source_id', expectedCurriculumSourceId)
+      const lessonRes = await lessonQuery.maybeSingle()
 
-      const lessonEnvelope = checkStrictDbEnvelope<{
-        id: string
-        module_id: string
-        program_id: string
-        title: string
-        video_url: string | null
-        is_published: boolean
-      } | null>(lessonRes)
+      const lessonEnvelope = checkStrictDbEnvelope<PrivateModuleLesson | null>(lessonRes)
 
       if (!lessonEnvelope.ok) {
         return { ok: false, error: 'Gagal memuat materi video pelajaran', status: 500 }
@@ -904,16 +963,26 @@ export async function getAuthorizedLearnerLessonVideo({
       if (
         lesson.id.toLowerCase() !== normLessonId.toLowerCase() ||
         lesson.module_id.toLowerCase() !== normModuleId.toLowerCase() ||
-        lesson.program_id.toLowerCase() !== program.id.toLowerCase()
+        lesson.program_id.toLowerCase() !== program.id.toLowerCase() ||
+        (expectedCurriculumSourceId !== undefined && lesson.curriculum_source_id !== expectedCurriculumSourceId)
       ) {
         return { ok: false, error: 'Integritas binding materi pelajaran tidak cocok', status: 403 }
       }
 
       // Draft lesson verification
+      if (typeof lesson.is_published !== 'boolean') {
+        return { ok: false, error: 'Status publikasi materi tidak valid', status: 500 }
+      }
       if (!lesson.is_published && !access.isAdmin) {
         return { ok: false, error: 'Materi pelajaran belum dipublikasikan atau masih berstatus draft', status: 403 }
       }
 
+      const video = resolveModuleLessonVideo(lesson)
+      if (!video.ok) return video
+      if (video.sourceTiers !== undefined && !access.isAdmin && !access.ownedModuleIds.includes(normModuleId) &&
+        (!access.isFullAccess || !isTierAllowed(access.tier, video.sourceTiers))) {
+        return { ok: false, status: 403, error: 'Paket belajar Anda tidak mencakup akses ke video materi ini' }
+      }
       return {
         ok: true,
         data: {
@@ -921,7 +990,7 @@ export async function getAuthorizedLearnerLessonVideo({
           moduleId: lesson.module_id,
           programId: lesson.program_id,
           title: lesson.title,
-          videoUrl: lesson.video_url || null,
+          videoUrl: video.videoUrl,
         },
       }
     } else {
@@ -989,5 +1058,102 @@ export async function getAuthorizedLearnerLessonVideo({
     }
   } catch (err: any) {
     return { ok: false, error: err.message || 'Kesalahan otorisasi video pembelajaran', status: 500 }
+  }
+}
+
+// ============================================================================
+// OWNED PROGRAMS FOR THE "AKSES VIDEO" PAGE (METADATA ONLY - NO video_url)
+// ============================================================================
+
+export interface OwnedVideoProgramDTO {
+  programId: string
+  slug: string
+  name: string
+  shortName: string | null
+  status: 'active' | 'expired'
+  isAdmin: boolean
+  isFullAccess: boolean
+  tier: string | null
+  /** Full-program rights: end date, or null = forever. */
+  accessUntil: string | null
+  /** Latest end date of a right that has already ended. */
+  expiredAt: string | null
+  /** Paket 1 (module) rights only. */
+  modules: Array<{ id: string; title: string; accessUntil: string | null; expired: boolean; expiredAt: string | null }>
+}
+
+/**
+ * Lists ONLY the programs the signed-in user actually has (or had) rights to:
+ * bundle/module/legacy/enrollment rights or admin. Programs the user never bought are never returned.
+ * Each program reuses verifyUserProgramAccess, so expiry is enforced by the same server logic as playback.
+ */
+export async function listOwnedVideoPrograms(
+  verifiedUser?: { id: string },
+): Promise<LearnerServerActionResult<OwnedVideoProgramDTO[]>> {
+  try {
+    let cleanUserId: string
+    if (verifiedUser?.id && isValidUuid(verifiedUser.id)) {
+      cleanUserId = normalizeUuid(verifiedUser.id, 'User ID')
+    } else {
+      const sessionSupabase = await createClient()
+      const authRes = await sessionSupabase.auth.getUser()
+      if (!authRes || typeof authRes !== 'object' || !('error' in authRes) || authRes.error !== null ||
+          !authRes.data?.user?.id || !isValidUuid(authRes.data.user.id)) {
+        return { ok: false, error: 'Unauthorized: Sesi tidak ditemukan atau kedaluwarsa', status: 401 }
+      }
+      cleanUserId = normalizeUuid(authRes.data.user.id, 'User ID')
+    }
+
+    const serviceClient = createAdminClient()
+    const progRes = checkStrictDbEnvelope<ResolvedMarketingProgram[]>(await serviceClient
+      .from('marketing_programs')
+      .select('id, slug, name, short_name, description, is_active, lms_program_id')
+      .order('sort_order', { ascending: true }))
+    if (!progRes.ok || !Array.isArray(progRes.data)) {
+      return { ok: false, error: 'Gagal memuat daftar program', status: 500 }
+    }
+
+    const reader = await createClient()
+    const readerAuth = await reader.auth.getUser()
+    const verifiedReader = readerAuth?.error === null && readerAuth.data?.user?.id === cleanUserId
+      ? { userId: cleanUserId, client: reader } : undefined
+
+    const checked = await Promise.all(progRes.data.map(async program => ({
+      program,
+      access: await verifyUserProgramAccess(serviceClient, cleanUserId, program, verifiedReader, true),
+    })))
+    // A failed check for one program must never reveal or grant anything: it is simply not listed.
+    const rows: OwnedVideoProgramDTO[] = []
+    for (const { program, access } of checked) {
+      if (!access.ok) continue
+      const a = access.data
+      const owned = a.hasAccess
+      const hadModules = Object.keys(a.expiredModules)
+      if (!owned && !a.expiredAt && hadModules.length === 0) continue
+      const dto: OwnedVideoProgramDTO = {
+        programId: program.id, slug: program.slug, name: program.name, shortName: program.short_name,
+        status: owned ? 'active' : 'expired', isAdmin: a.isAdmin, isFullAccess: a.isFullAccess, tier: a.tier,
+        accessUntil: a.isFullAccess && !a.isAdmin ? a.expiresAt : null,
+        expiredAt: a.expiredAt, modules: [],
+      }
+      if (!a.isFullAccess) {
+        const ids = Array.from(new Set([...a.ownedModuleIds, ...hadModules]))
+        if (ids.length) {
+          const modRes = checkStrictDbEnvelope<Array<{ id: string; title: string; sort_order: number }>>(await serviceClient
+            .from('course_modules').select('id, title, sort_order').eq('program_id', program.id).order('sort_order', { ascending: true }))
+          const titles = modRes.ok && Array.isArray(modRes.data) ? modRes.data : []
+          dto.modules = titles.filter(m => ids.includes(m.id.toLowerCase())).map(m => {
+            const key = m.id.toLowerCase()
+            const isOwned = a.ownedModuleIds.includes(key)
+            return { id: m.id, title: m.title, accessUntil: isOwned ? (a.moduleExpiries[key] ?? null) : null,
+              expired: !isOwned, expiredAt: isOwned ? null : (a.expiredModules[key] ?? null) }
+          })
+        }
+      }
+      rows.push(dto)
+    }
+    return { ok: true, data: rows }
+  } catch (err: any) {
+    return { ok: false, error: err.message || 'Kesalahan memuat program Anda', status: 500 }
   }
 }

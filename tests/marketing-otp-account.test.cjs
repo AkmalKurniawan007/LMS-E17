@@ -22,6 +22,7 @@ function loadTs(rel, mocks = {}) {
   const req = (id) => {
     if (Object.hasOwn(mocks, id)) return mocks[id];
     if (id === 'server-only') return {};
+    if (id.startsWith('@/lib/')) return loadTs(`src/${id.slice(2)}.ts`, mocks);
     return require(id);
   };
   new Function('module', 'exports', 'require', out)(m, m.exports, req);
@@ -76,11 +77,12 @@ test('marketing-otp: code format, error mapping and receipts', async (t) => {
 
   await t.test('verifySignupOtp uses type email and requires a session for the returned user', async () => {
     let args = null;
-    const ok = { auth: { verifyOtp: async (a) => { args = a; return { error: null, data: { user: { id: 'u1' }, session: { access_token: 'x', user: { id: 'u1' } } } }; }, resend: async () => ({}) } };
+    const session = { access_token: 'x', refresh_token: 'y', expires_in: 3600, token_type: 'bearer', user: { id: 'u1' } };
+    const ok = { auth: { verifyOtp: async (a) => { args = a; return { error: null, data: { user: { id: 'u1' }, session } }; }, resend: async () => ({}) } };
     assert.deepEqual(await otp.verifySignupOtp(ok, ' a@b.co ', '12 34 56'), { ok: true, userId: 'u1' });
     assert.deepEqual(args, { email: 'a@b.co', token: '123456', type: 'email' });
 
-    const mismatch = { auth: { verifyOtp: async () => ({ error: null, data: { user: { id: 'u1' }, session: { access_token: 'x', user: { id: 'u2' } } } }), resend: async () => ({}) } };
+    const mismatch = { auth: { verifyOtp: async () => ({ error: null, data: { user: { id: 'u1' }, session: { ...session, user: { id: 'u2' } } } }), resend: async () => ({}) } };
     assert.equal((await otp.verifySignupOtp(mismatch, 'a@b.co', '123456')).ok, false);
 
     const noSession = { auth: { verifyOtp: async () => ({ error: null, data: { user: { id: 'u1' }, session: null } }), resend: async () => ({}) } };
@@ -90,6 +92,19 @@ test('marketing-otp: code format, error mapping and receipts', async (t) => {
     const never = { auth: { verifyOtp: async () => { called = true; return {}; }, resend: async () => ({}) } };
     assert.deepEqual(await otp.verifySignupOtp(never, 'a@b.co', '12'), { ok: false, error: 'otp_invalid' });
     assert.equal(called, false, 'Malformed codes never reach Supabase');
+  });
+
+  await t.test('signup rejects incomplete verification and resend receipts', async () => {
+    const user = { id: 'u1' };
+    const session = { access_token: 'x', refresh_token: 'y', expires_in: 3600, token_type: 'bearer', user };
+    for (const receipt of [
+      { data: { user, session } },
+      { error: null, data: { user, session: { access_token: 'x' } } },
+    ]) {
+      const client = { auth: { verifyOtp: async () => receipt, resend: async () => ({}) } };
+      assert.deepEqual(await otp.verifySignupOtp(client, 'a@b.co', '123456'), { ok: false, error: 'generic' });
+      assert.equal(await otp.resendSignupOtp(client, 'a@b.co'), 'generic');
+    }
   });
 
   await t.test('verifyRecoveryOtp uses type recovery; resend uses type signup', async () => {

@@ -25,7 +25,7 @@ import MarketingHeader from "@/components/marketing/MarketingHeader";
 import FooterSection from "@/components/marketing/sections/FooterSection";
 import { cancelCheckoutOrder } from "@/app/(lms)/(dashboard)/admin/marketing/actions";
 import { getOwnedLearnerCardsAction } from './actions';
-import { midtransPaymentMessage } from '@/lib/payments/midtrans-presentation';
+import { isMidtransPaymentClosed, isMidtransPaymentFor, midtransPaymentMessage } from '@/lib/payments/midtrans-presentation';
 import type { MidtransPaymentDTO } from '@/lib/payments/midtrans-checkout';
 import { isEnrollmentTier } from "@/lib/access-tier";
 
@@ -35,7 +35,7 @@ interface OrderItem {
   program_name: string;
   tier_type: string;
   tier_label: string;
-  status: "pending" | "confirmed" | "paid" | "cancelled" | "rejected";
+  status: "pending" | "confirmed" | "paid" | "expired" | "cancelled" | "rejected";
   payment_proof_url?: string | null;
   rejected_reason?: string | null;
   created_at: string;
@@ -44,6 +44,8 @@ interface OrderItem {
   hasLmsBatch?: boolean;
   canonical?: boolean;
   canonicalPayment?: MidtransPaymentDTO;
+  batchName?: string | null;
+  placement?: { state: "placed"; batchId: string } | { state: "waiting"; reason: string } | null;
 }
 
 export default function KelasSayaPage() {
@@ -181,6 +183,11 @@ export default function KelasSayaPage() {
             hasLmsBatch: hasBatch,
             canonical: o.canonical,
             canonicalPayment: o.canonicalPayment,
+            placement: o.placement ?? null,
+            // Name comes from the owner's own active enrollment in exactly the placed batch (verified server-side).
+            batchName: o.placement?.state === 'placed'
+              ? ((): string | null => { const e: any = safeEnData.find((x: any) => x.batch_id === o.placement.batchId); const b = Array.isArray(e?.batches) ? e.batches[0] : e?.batches; return typeof b?.name === 'string' ? b.name : null; })()
+              : null,
           });
           if (!o.canonical && ['paid','confirmed'].includes(o.status)) seenProgramIds.add(o.program_id);
         });
@@ -293,7 +300,14 @@ export default function KelasSayaPage() {
     bootcamp: 3,
   };
 
-  const canonicalOrders = orders.filter(o => o.canonical);
+  const canonicalOrders = orders.filter(o => o.canonical && !(
+    (o.status === 'expired' || o.status === 'cancelled') &&
+    isMidtransPaymentFor(o.canonicalPayment, o.id, o.program_id) &&
+    isMidtransPaymentClosed(o.canonicalPayment)
+  ));
+  // Placed classes come from the same owner-verified placement as the canonical card; waiting orders are excluded.
+  const placedClasses = canonicalOrders.filter(o => o.placement?.state === 'placed');
+  const batchNames = new Map(placedClasses.map(o => [o.id, o.batchName] as const));
   const rawActiveOrders = orders.filter(o => !o.canonical && (o.status === "confirmed" || o.status === "paid"));
   
   // Deduplikasi: 1 Program = 1 Kartu Kelas (Tampilkan Tier Tertinggi yang Aktif)
@@ -333,12 +347,27 @@ export default function KelasSayaPage() {
       <MarketingHeader isLoggedIn={!!user} hasLmsAccess={hasLmsEnrollment} />
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-6 py-12 lg:py-24">
-        {canonicalOrders.map(order => <section key={order.id} className="border rounded-xl p-5 mb-4 space-y-2">
-          <h2>{order.program_name} — {order.tier_label}</h2>
-          <p>{order.canonicalPayment ? midtransPaymentMessage(order.canonicalPayment, locale) : t("canonical_unverified")}</p>
-          {order.canonicalPayment?.materialState === 'available' && <Link href={`/belajar-mandiri/${encodeURIComponent(order.program_id)}`}>{t("open_material")}</Link>}
-          {order.canonicalPayment?.placementState === 'active' && <NativeLink href="/dashboard">{t("open_active_class")}</NativeLink>}
-          <Link href={`/pembeli/payment/${order.id}`}>{t("check_same_order")}</Link>
+        {canonicalOrders.filter(o => o.placement?.state !== 'placed').map(order => <section key={order.id} className="mb-4 space-y-4 rounded-2xl border border-[var(--color-line-subtle)] bg-white p-4 shadow-sm sm:p-5">
+          <div className="space-y-1 break-words">
+            <h2 className="text-lg font-bold leading-snug sm:text-xl">{order.program_name}</h2>
+            <p className="text-sm font-medium text-[var(--color-ink-muted)]">{order.tier_label}</p>
+          </div>
+          <p className="w-fit max-w-full break-words rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium leading-relaxed text-slate-800">
+            {order.canonicalPayment ? midtransPaymentMessage(order.canonicalPayment, locale) : t("canonical_unverified")}
+          </p>
+          <div className="flex flex-col items-start gap-3 border-t border-[var(--color-line-subtle)] pt-4 sm:flex-row sm:flex-wrap sm:items-center">
+            {order.canonicalPayment?.materialState === 'available' && <Link className="font-semibold underline underline-offset-4" href={`/belajar-mandiri/${encodeURIComponent(order.program_id)}`}>{t("open_material")}</Link>}
+            {order.placement?.state === 'placed' && <NativeLink className="font-semibold underline underline-offset-4" href={`/siswa/courses?batch=${encodeURIComponent(order.placement.batchId)}`}>{t("enter_class")}</NativeLink>}
+            {order.placement?.state !== 'placed' && order.canonicalPayment?.placementState === 'active' && <NativeLink className="font-semibold underline underline-offset-4" href="/siswa/courses">{t("open_active_class")}</NativeLink>}
+            {order.placement?.state === 'waiting' && order.canonicalPayment?.materialState === 'available' && <p role="status" className="font-semibold text-amber-800">{t("waiting_for_schedule")}</p>}
+            <Link
+              href={`/pembeli/payment/${order.id}`}
+              className="inline-flex min-h-11 w-full items-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-900 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-e17-navy focus-visible:ring-offset-2 sm:w-auto"
+            >
+              <span className="min-w-0 break-words">{t("view_payment_details")}</span>
+              <ArrowRight aria-hidden="true" className="ml-auto h-4 w-4 shrink-0" />
+            </Link>
+          </div>
         </section>)}
         {/* Header Section */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10 pb-6 border-b border-[var(--color-line-subtle)]">
@@ -417,7 +446,7 @@ export default function KelasSayaPage() {
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--color-primary)] mb-4"></div>
             <p className="text-sm text-[var(--color-ink-muted)]">{t("loading")}</p>
           </div>
-        ) : orders.length === 0 ? (
+        ) : canonicalOrders.length === 0 && orders.every(o => o.canonical) ? (
           /* Empty State */
           <div className="space-y-6 max-w-2xl mx-auto">
             {hasPendingVerificationEnrollment && (
@@ -647,11 +676,11 @@ export default function KelasSayaPage() {
                 <CheckCircle className="w-5 h-5 text-emerald-600" />
                 <h2 className="text-xl font-bold">{t("active_section")}</h2>
                 <span className="px-2 py-0.5 text-xs font-bold bg-emerald-100 text-emerald-800 rounded-full">
-                  {activeOrders.length}
+                  {placedClasses.length + activeOrders.length}
                 </span>
               </div>
 
-              {activeOrders.length === 0 ? (
+              {placedClasses.length === 0 && activeOrders.length === 0 ? (
                 <div className="bg-white rounded-2xl p-8 border border-slate-200 text-center text-slate-500">
                   <p className="text-sm">{t("no_active")}</p>
                   {pendingOrders.length > 0 && (
@@ -662,6 +691,34 @@ export default function KelasSayaPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {placedClasses.map((order) => (
+                    <div key={`placed-${order.id}`} className="bg-white rounded-[20px] p-6 border border-slate-200 shadow-sm flex flex-col justify-between gap-4">
+                      <div className="space-y-1 break-words">
+                        <span className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-full uppercase tracking-wider border border-emerald-300">
+                          <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                          {t("active")}
+                        </span>
+                        <h3 className="text-lg font-bold leading-snug">{order.program_name}</h3>
+                        <p className="text-sm font-medium text-[var(--color-ink-muted)]">{order.tier_label}</p>
+                        {batchNames.get(order.id) && <p className="text-sm text-[var(--color-ink-muted)]">{t("batch_label")}: <strong>{batchNames.get(order.id)}</strong></p>}
+                      </div>
+                      <p className="w-fit max-w-full break-words rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium leading-relaxed text-slate-800">
+                        {order.canonicalPayment ? midtransPaymentMessage(order.canonicalPayment, locale) : t("canonical_unverified")}
+                      </p>
+                      <div className="flex flex-col items-start gap-3 border-t border-slate-100 pt-4">
+                        {order.canonicalPayment?.materialState === 'available' && <Link className="font-semibold underline underline-offset-4" href={`/belajar-mandiri/${encodeURIComponent(order.program_id)}`}>{t("open_material")}</Link>}
+                        <Link
+                          href={`/pembeli/payment/${order.id}`}
+                          className="inline-flex min-h-11 w-full items-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-900 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-e17-navy focus-visible:ring-offset-2 sm:w-auto"
+                        >
+                          <span className="min-w-0 break-words">{t("view_payment_details")}</span>
+                          <ArrowRight aria-hidden="true" className="ml-auto h-4 w-4 shrink-0" />
+                        </Link>
+                        {/* The student dashboard takes no batch parameter, so this links to /siswa. */}
+                        <NativeLink className="font-semibold underline underline-offset-4" href="/siswa">{t("enter_class")}</NativeLink>
+                      </div>
+                    </div>
+                  ))}
                   {activeOrders.map((order) => {
                     const isVideoOnly = order.tier_type === "junior" || order.tier_type === "self_paced";
                     const isMentoringOrBootcamp = order.tier_type === "expert" || order.tier_type === "complete" || order.tier_type === "bootcamp";

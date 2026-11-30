@@ -176,11 +176,12 @@ export default function AccountFormClient({ initialProfile, authEmail, packages,
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="block text-xs font-black uppercase tracking-wider text-[var(--color-ink)]">
+              <label htmlFor="account-full-name" className="block text-xs font-black uppercase tracking-wider text-[var(--color-ink)]">
                 {t("full_name")} <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
                 <input
+                  id="account-full-name"
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -193,12 +194,13 @@ export default function AccountFormClient({ initialProfile, authEmail, packages,
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-black uppercase tracking-wider text-[var(--color-ink)]">
+              <label htmlFor="account-phone" className="block text-xs font-black uppercase tracking-wider text-[var(--color-ink)]">
                 {t("phone")}
               </label>
               <div className="relative flex items-center">
                 <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
                 <input
+                  id="account-phone"
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -210,12 +212,13 @@ export default function AccountFormClient({ initialProfile, authEmail, packages,
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-black uppercase tracking-wider text-[var(--color-ink)]">
+              <label htmlFor="account-domicile" className="block text-xs font-black uppercase tracking-wider text-[var(--color-ink)]">
                 {t("domicile")}
               </label>
               <div className="relative flex items-center">
                 <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
                 <input
+                  id="account-domicile"
                   type="text"
                   value={domicile}
                   onChange={(e) => setDomicile(e.target.value)}
@@ -227,12 +230,13 @@ export default function AccountFormClient({ initialProfile, authEmail, packages,
             </div>
 
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="block text-xs font-black uppercase tracking-wider text-[var(--color-ink)]">
+              <label htmlFor="account-institution" className="block text-xs font-black uppercase tracking-wider text-[var(--color-ink)]">
                 {t("institution")}
               </label>
               <div className="relative flex items-center">
                 <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
                 <input
+                  id="account-institution"
                   type="text"
                   value={institution}
                   onChange={(e) => setInstitution(e.target.value)}

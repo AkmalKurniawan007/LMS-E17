@@ -22,6 +22,9 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const ts = require('typescript');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const { nextIntlMock } = require('./intl-test-messages.cjs');
 
 // Setup TypeScript transpiler for .ts modules
 require.extensions['.ts'] = function(module, filename) {
@@ -76,6 +79,9 @@ const Module = require('node:module');
 const originalRequire = Module.prototype.require;
 
 Module.prototype.require = function(request) {
+  if (request === '@/lib/marketing-account.server') {
+    return require('../src/lib/marketing-account.server.ts');
+  }
   if (request === '@/utils/supabase/server') {
     return {
       createClient: async () => ({
@@ -156,10 +162,49 @@ const {
   buildMarketingAuthLink
 } = require('../src/lib/marketing-return-path.ts');
 
-const {
-  updateBuyerProfile,
-  getBuyerProfile
-} = require('../src/lib/marketing-account.server.ts');
+const buyerAccount = require('../src/lib/marketing-account.server.ts');
+const { updateBuyerProfile, getBuyerProfile } = buyerAccount;
+
+const accountDir = '../src/app/[locale]/(marketing)/pembeli/akun';
+function loadAccountJsx(filename, imports) {
+  const source = fs.readFileSync(path.resolve(__dirname, accountDir, filename), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true },
+  });
+  const m = { exports: {} };
+  new Function('require', 'module', 'exports', outputText)((id) => {
+    assert.ok(Object.hasOwn(imports, id), `Unexpected account import: ${id}`);
+    return imports[id];
+  }, m, m.exports);
+  return m.exports.default;
+}
+
+for (const [locale, labels] of [
+  ['id', ['Nama Lengkap', 'Nomor WhatsApp / Telepon', 'Kota / Domisili', 'Asal Institusi / Kampus / Perusahaan']],
+  ['en', ['Full Name', 'WhatsApp / Phone Number', 'City / Domicile', 'Institution / Campus / Company']],
+]) {
+  test(`account biodata renders associated input labels (${locale})`, () => {
+    resetMockDb();
+    const AccountFormClient = loadAccountJsx('AccountFormClient.tsx', {
+      react: React,
+      'next-intl': nextIntlMock(() => locale),
+      '@/i18n/routing': { Link: 'a' },
+      'lucide-react': new Proxy({}, { get: () => () => null }),
+      './actions': {},
+    });
+    const html = renderToStaticMarkup(React.createElement(AccountFormClient, {
+      initialProfile: mockUsersDatabase['buyer-1'],
+    }));
+    const form = html.match(/<form\b[^>]*>(.*?)<\/form>/s)[1];
+    const ids = [...form.matchAll(/<input\b[^>]*\bid="([^"]+)"/g)].map(([, id]) => id);
+    assert.equal(new Set(ids).size, labels.length);
+    assert.deepEqual(
+      [...form.matchAll(/<label\b[^>]*\bfor="([^"]+)"[^>]*>([^<]+)/g)]
+        .map(([, id, label]) => [id, label.trim()]),
+      ids.map((id, i) => [id, labels[i]]),
+    );
+  });
+}
 
 // ====================================================================
 // SUITE 1: Return Path & Safe Navigation Sanitization
@@ -429,5 +474,57 @@ test('SUITE 2: Buyer Profile Server Action Boundaries & Integrity', async (t) =>
     assert.equal(profile.email, 'pembeli@example.com');
     assert.equal(profile.full_name, 'Budi Santoso');
     assert.equal('updated_at' in profile, false);
+  });
+
+  await t.test('account page redirects anonymous visitors and suppresses packages from a different owner', async () => {
+    const foreignCards = {
+      success: true, ownerId: 'buyer-2',
+      orders: [{ id: 'other-order', program_name: 'Other Buyer Package', status: 'paid', tier_type: 'junior' }],
+    };
+    const BuyerAccountPage = loadAccountJsx('page.tsx', {
+      react: React,
+      'next/navigation': { redirect: (href) => { throw new Error(href); } },
+      '@/utils/marketing-auth': { getMarketingSession: async () => ({ isLoggedIn: !!mockAuthUser, userId: mockAuthUser?.id }) },
+      '@/lib/marketing-account.server': buyerAccount,
+      '@/lib/learner-cards.server': { getOwnedLearnerCards: async () => foreignCards },
+      '@/lib/account-packages': require('../src/lib/account-packages.ts'),
+      '@/lib/seo': { localizedPath: (href, locale) => locale === 'en' ? `/en${href}` : href },
+      '@/components/marketing/MarketingHeader': () => null,
+      '@/components/marketing/sections/FooterSection': () => null,
+      './AccountFormClient': ({ initialProfile, authEmail, packages }) => React.createElement(
+        'div', null, initialProfile.full_name, ' ', authEmail, packages,
+      ),
+      './AccountPackagesCard': ({ items }) => items.map((item) => item.programName).join(', '),
+      './AccountSecurityClient': () => null,
+    });
+    const loadPage = async () => renderToStaticMarkup(await BuyerAccountPage({ params: Promise.resolve({ locale: 'en' }) }));
+    await assert.rejects(loadPage, { message: '/en/pembeli/login?next=%2Fen%2Fpembeli%2Fakun' });
+    mockAuthUser = { id: 'buyer-1', email: 'current@example.test' };
+    const html = await loadPage();
+    assert.match(html, /Budi Santoso current@example\.test/);
+    assert.doesNotMatch(html, /Other Buyer Package/);
+    foreignCards.ownerId = 'buyer-1';
+    foreignCards.orders[0].program_name = 'Own Buyer Package';
+    assert.match(await loadPage(), /Own Buyer Package/);
+  });
+
+  await t.test('buyer biodata persists for the owner only and cannot change the login email', async () => {
+    const { handleUpdateProfile, handleGetProfile, handleSyncEmail } = require(`${accountDir}/actions.ts`);
+    mockUsersDatabase['buyer-2'] = { id: 'buyer-2', full_name: 'Other Buyer', email: 'other@example.test' };
+    mockAuthUser = { id: 'buyer-1', email: 'pembeli@example.com', new_email: 'pending@example.test' };
+    assert.equal((await handleUpdateProfile({
+      full_name: 'Updated Buyer', userId: 'buyer-2', role: 'admin', email: 'pending@example.test',
+    })).success, true);
+    // The sync action can mirror only the current email returned by Auth, not a pending change.
+    assert.deepEqual(await handleSyncEmail(), { success: true, email: 'pembeli@example.com' });
+    const reloaded = await handleGetProfile();
+    assert.equal(reloaded.full_name, 'Updated Buyer');
+    assert.equal(reloaded.email, 'pembeli@example.com');
+    assert.equal(reloaded.role, null);
+
+    mockAuthUser = { id: 'buyer-2', email: 'other@example.test' };
+    assert.equal((await handleGetProfile()).full_name, 'Other Buyer');
+    mockAuthUser = null;
+    assert.equal(await handleGetProfile(), null);
   });
 });

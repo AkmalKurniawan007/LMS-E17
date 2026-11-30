@@ -2,6 +2,7 @@ import 'server-only';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { assertMidtransCheckoutConfig, getMidtransCheckoutConfig, type MidtransCheckoutConfig } from './midtrans-checkout-config.server';
 import { midtransConfiguredBinding, midtransRpcData, reconcileMidtransInvoice, type MidtransReconcileResult } from './midtrans-fulfillment.server';
+import { tryAutoPlaceOrder } from './midtrans-mentoring-placement.server';
 import type { inquireMidtransTransaction } from './midtrans-transport.server';
 
 const LIMIT = 20;
@@ -104,6 +105,8 @@ export async function sweepMidtransReconciliation(options: SweepOptions = {}): P
             const binding = midtransConfiguredBinding(value, config, { invoice_id: invoiceId });
             const result = await reconcileMidtransInvoice(service, config, binding, options.inquire, signal, { closure: true, now });
             outcome = countAs(result);
+            // Separate best-effort step after durable settlement; never alters the sweep outcome.
+            if (result.paymentRecorded && result.outcome === 'recorded') await tryAutoPlaceOrder(service, (binding as { order_id?: unknown }).order_id, signal);
           } catch {
             outcome = 'errors';
           }
@@ -114,6 +117,16 @@ export async function sweepMidtransReconciliation(options: SweepOptions = {}): P
         }
       };
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ids.length) }, () => processBatch()));
+      // Retry already-paid orders still waiting for a class (idempotent, bounded to 5 by the database). Never affects the summary.
+      if (!signal.aborted) {
+        try {
+          const waiting = await rpc('list_mentoring_waiting_orders_v1', {});
+          if (Array.isArray(waiting)) for (const item of waiting.slice(0, 5)) {
+            if (signal.aborted) break;
+            await tryAutoPlaceOrder(service, (item as { order_id?: unknown })?.order_id, signal);
+          }
+        } catch { /* optional retry */ }
+      }
       // Distinguish total unavailability from an empty batch or an isolated item failure.
       return !signal.aborted && (counts.errors === 0 || counts.errors < counts.processed);
     } catch {

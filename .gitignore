@@ -55,3 +55,4 @@ task-*.log
 !.claude/skills/
 !.claude/plugins/
 .superpowers/
+.memory/

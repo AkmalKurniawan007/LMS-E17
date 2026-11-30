@@ -6,6 +6,9 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 
 import { createClient } from "@/utils/supabase/client"
+import { MentoringPackageFilter, type PackageFilter } from '@/components/ui/mentoring-package-filter'
+import { getMentorBatchStudents } from './actions'
+import { deriveBatchStatus, formatSessionTimeRange, BATCH_STATUS_LABELS } from '@/lib/session-schedule-window'
 
 
 
@@ -18,7 +21,12 @@ export default function MentorBatchDetailPage() {
   const [materials, setMaterials] = React.useState<any[]>([])
 
   const [batchInfo, setBatchInfo] = React.useState<any>(null)
-  const [students, setStudents] = React.useState<any[]>([])
+  const [roster, setRoster] = React.useState<{ batchId: string; students: NonNullable<Awaited<ReturnType<typeof getMentorBatchStudents>>> } | null>(null)
+  const [packageFilter, setPackageFilter] = React.useState<PackageFilter>('all')
+  const [studentQuery, setStudentQuery] = React.useState('')
+  const students = roster?.batchId === batchId ? roster.students.filter(student =>
+    (packageFilter === 'all' || student.package === packageFilter) && student.name.toLowerCase().includes(studentQuery.trim().toLowerCase())
+  ) : []
   const [finalProjects, setFinalProjects] = React.useState<any[]>([])
   
   const [isAddingProject, setIsAddingProject] = React.useState(false)
@@ -27,70 +35,58 @@ export default function MentorBatchDetailPage() {
   const [isLoading, setIsLoading] = React.useState(true)
 
   React.useEffect(() => {
+    let current = true
     async function fetchData() {
       setIsLoading(true)
-      
+      setBatchInfo(null)
+      setRoster(null)
+      setMaterials([])
+      setFinalProjects([])
+
+      const students = await getMentorBatchStudents(batchId)
+      if (!current) return
+      if (!students) {
+        setIsLoading(false)
+        return
+      }
+      setRoster({ batchId, students })
+
       // Fetch batch info
       const { data: batchData } = await supabase
         .from('batches')
         .select(`
-          id, name, start_date, end_date, status,
+          id, name, start_date, end_date, status, timezone,
           programs ( name, description )
         `)
         .eq('id', batchId)
         .single()
 
+      if (!current) return
       if (batchData) {
         const program = Array.isArray(batchData.programs) ? batchData.programs[0] : batchData.programs;
         setBatchInfo({
           id: batchData.id,
           name: batchData.name,
           program: program?.name || "Program Tanpa Nama",
-          status: batchData.status || "Active",
+          status: deriveBatchStatus(batchData) ?? "akan_datang",
+          timezone: batchData.timezone ?? null,
           startDate: batchData.start_date,
           endDate: batchData.end_date,
           description: program?.description || "Deskripsi program belum tersedia."
         })
       }
 
-      // Fetch students (enrollments)
-      const { data: studentsData } = await supabase
-        .from('enrollments')
-        .select(`
-          id, status,
-          users ( id, full_name, email, avatar_url, phone )
-        `)
-        .eq('batch_id', batchId)
-
-      if (studentsData) {
-        setStudents(studentsData.map(e => {
-          const user = Array.isArray(e.users) ? e.users[0] : e.users;
-          return {
-            id: user?.id,
-            enrollmentId: e.id,
-            name: user?.full_name,
-            email: user?.email,
-            avatar_url: user?.avatar_url,
-            phone: user?.phone,
-            progress: 0, 
-            tasksDone: 0, 
-            tasksTotal: 0, 
-            attendance: 'hadir', 
-            privateNote: '' 
-          }
-        }))
-      }
-
       // Fetch sessions & materials
       const { data: sessionsData, error: sessionError } = await supabase
         .from('sessions')
         .select(`
-          id, title, order_number,
+          id, title, order_number, scheduled_at, start_time, end_time,
           materials ( id, title, type, order_number, content_url )
         `)
         .eq('batch_id', batchId)
         .order('order_number', { ascending: true })
 
+      if (!current) return
       if (sessionError) {
         console.error("Error fetching sessions:", sessionError)
       }
@@ -104,6 +100,9 @@ export default function MentorBatchDetailPage() {
             id: session.id,
             title: session.title || `Sesi ${session.order_number || index + 1}`,
             order: session.order_number || index + 1,
+            scheduledAt: session.scheduled_at,
+            startTime: session.start_time,
+            endTime: session.end_time,
             isExpanded: index === 0, // expand first session by default
             contents: sortedMaterials.map((mat: any) => ({
               id: mat.id,
@@ -126,6 +125,7 @@ export default function MentorBatchDetailPage() {
           .in('session_id', sessionIds)
           .eq('is_final_project', true)
         
+        if (!current) return
         if (projectsData) {
           setFinalProjects(projectsData)
         }
@@ -135,8 +135,9 @@ export default function MentorBatchDetailPage() {
     }
 
     if (batchId) {
-      fetchData()
+      fetchData().catch(() => { if (current) setIsLoading(false) })
     }
+    return () => { current = false }
   }, [batchId])
 
   const fetchFinalProjects = async () => {
@@ -238,7 +239,7 @@ export default function MentorBatchDetailPage() {
               <p className="text-sm font-medium text-slate-500 mt-1 flex items-center">
                 {batchInfo.program} <span className="mx-2">•</span> 
                 <span className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700`}>
-                  {batchInfo.status}
+                  {BATCH_STATUS_LABELS[batchInfo.status as keyof typeof BATCH_STATUS_LABELS]}
                 </span>
               </p>
             </div>
@@ -248,6 +249,7 @@ export default function MentorBatchDetailPage() {
         )}
       </div>
 
+      {roster?.batchId === batchId && batchInfo?.id === batchId && (<>
       {/* Tabs Navigation */}
       <div className="border-b border-slate-200">
         <nav className="flex space-x-8 overflow-x-auto" aria-label="Tabs">
@@ -281,9 +283,13 @@ export default function MentorBatchDetailPage() {
                 <input
                   type="text"
                   placeholder="Cari nama siswa..."
+                  aria-label="Cari nama siswa"
+                  value={studentQuery}
+                  onChange={event => setStudentQuery(event.target.value)}
                   className="pl-10 pr-4 py-2 w-full border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy/50"
                 />
               </div>
+              <MentoringPackageFilter value={packageFilter} onChange={setPackageFilter} />
               <button className="text-sm font-bold text-e17-navy bg-blue-50 hover:bg-blue-100 px-4 py-2 rounded-lg transition-colors">
                 Unduh Rekap Nilai
               </button>
@@ -306,10 +312,10 @@ export default function MentorBatchDetailPage() {
                      </tr>
                   ) : students.length === 0 ? (
                      <tr>
-                        <td colSpan={5} className="text-center py-10 text-slate-500">Belum ada siswa yang terdaftar di batch ini.</td>
+                        <td colSpan={5} className="text-center py-10 text-slate-500">Tidak ada siswa yang sesuai dengan filter.</td>
                      </tr>
                   ) : students.map(student => (
-                    <tr key={student.id} className="hover:bg-slate-50/50 transition-colors">
+                    <tr key={student.enrollmentId} className="hover:bg-slate-50/50 transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center overflow-hidden shrink-0 text-slate-500 font-bold text-xs">
@@ -319,7 +325,10 @@ export default function MentorBatchDetailPage() {
                               student.name?.charAt(0)
                             )}
                           </div>
-                          <span className="font-bold text-slate-800">{student.name}</span>
+                          <div>
+                            <span className="font-bold text-slate-800">{student.name}</span>
+                            <p className="text-xs text-slate-500">{student.packageLabel || 'Paket belum terverifikasi'}</p>
+                          </div>
                         </div>
                       </td>
                       <td className="px-6 py-4 text-slate-500 text-xs">
@@ -329,13 +338,13 @@ export default function MentorBatchDetailPage() {
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
                           <div className="w-24 bg-slate-200 rounded-full h-1.5">
-                            <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: `${student.progress}%` }}></div>
+                            <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: '0%' }}></div>
                           </div>
-                          <span className="text-xs font-bold text-slate-600">{student.progress}%</span>
+                          <span className="text-xs font-bold text-slate-600">0%</span>
                         </div>
                       </td>
                       <td className="px-6 py-4 text-center">
-                        <span className="font-bold text-slate-700">{student.tasksDone}</span> / {student.tasksTotal}
+                        <span className="font-bold text-slate-700">0</span> / 0
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
@@ -417,6 +426,10 @@ export default function MentorBatchDetailPage() {
                         <h5 className="font-bold text-slate-800 text-base">{session.title}</h5>
                         <p className="text-xs text-slate-500 mt-1">
                           {session.contents.length} Materi/Tugas
+                          {(() => {
+                            const range = formatSessionTimeRange({ scheduled_at: session.scheduledAt, start_time: session.startTime, end_time: session.endTime }, batchInfo?.timezone)
+                            return range ? ` • ${range}` : ' • Jadwal belum lengkap'
+                          })()}
                         </p>
                       </div>
                     </div>
@@ -570,6 +583,7 @@ export default function MentorBatchDetailPage() {
           </div>
         )}
       </div>
+      </>)}
     </div>
   )
 }

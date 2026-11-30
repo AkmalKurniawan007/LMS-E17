@@ -21,7 +21,8 @@ function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const isIdleExpired = searchParams.get('reason') === 'idle'
-  const rawNext = searchParams.get('next')
+  const nextValues = searchParams.getAll('next')
+  const rawNext = nextValues.length === 1 ? nextValues[0] : null
   const safeNext = sanitizeLmsNextPath(rawNext)
   const urlErrorMessage = resolveGoogleAuthErrorMessage(searchParams.get('error'))
 

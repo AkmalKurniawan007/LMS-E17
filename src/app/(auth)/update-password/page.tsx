@@ -12,9 +12,6 @@ export default function UpdatePasswordPage() {
         <h2 className="text-2xl font-extrabold text-slate-900 drop-shadow-sm">
           Perbarui Kata Sandi
         </h2>
-        <p className="text-sm text-slate-700 mt-2 font-medium">
-          Masukkan kata sandi baru untuk akun Anda.
-        </p>
       </div>
       <Suspense fallback={<div className="text-center text-sm mt-8 text-slate-500">Memuat...</div>}>
         <UpdatePasswordForm />

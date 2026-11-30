@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Sparkles, Clock, AlertCircle } from "lucide-react";
+import { Clock, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PasswordInput } from "@/components/ui/password-input";
+import MarketingAuthShell from "@/components/marketing/auth/MarketingAuthShell";
+import { authInputClass } from "@/components/marketing/auth/styles";
 import { useState, useTransition, Suspense, useEffect } from "react";
 import { createBrowserClient } from '@supabase/ssr';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { sanitizeMarketingReturnPath, buildMarketingAuthLink } from "@/lib/marketing-return-path";
+import { resolveLmsPostLoginDestination } from "@/lib/lms-auth-redirect";
 import {
   buildMarketingAuthTarget,
   buildMarketingOAuthCallbackUrl,
@@ -27,7 +31,6 @@ function MarketingLoginForm() {
   const rawLocale = useLocale();
   const activeLocale = (rawLocale === 'en' ? 'en' : 'id') as 'id' | 'en';
   const t = useTranslations('Auth');
-  const homeHref = activeLocale === 'en' ? '/en' : '/';
   const googleError = (code: string) => t(code === 'google_not_configured' ? 'err_google_not_configured' : 'err_google_failed');
 
   const querySelection = parseMarketingQueryParams(searchParams);
@@ -68,7 +71,7 @@ function MarketingLoginForm() {
       modules: querySelection.modules,
       error: querySelection.error,
       locale: activeLocale,
-    });
+    }, true);
   };
 
   const supabase = createBrowserClient(
@@ -102,7 +105,7 @@ function MarketingLoginForm() {
     }
 
     setPendingEmail("");
-    router.push(getRedirectUrl());
+    router.push(resolveLmsPostLoginDestination(profileResult.role, getRedirectUrl(), activeLocale));
     router.refresh();
   };
 
@@ -193,7 +196,7 @@ function MarketingLoginForm() {
         }
 
         setProfileUnavailable(false);
-        router.push(getRedirectUrl());
+        router.push(resolveLmsPostLoginDestination(res.role, getRedirectUrl(), activeLocale));
         router.refresh();
       } catch {
         setError(t("err_profile_check"));
@@ -220,76 +223,14 @@ function MarketingLoginForm() {
     }
   };
 
-  const recoveryTarget = getRedirectUrl();
+  const recoveryTarget = buildMarketingAuthTarget({ ...querySelection, locale: activeLocale });
   const forgotPasswordBase = activeLocale === 'en' ? '/en/pembeli/lupa-password' : '/pembeli/lupa-password';
   const forgotPasswordHref = recoveryTarget && recoveryTarget !== '/' && recoveryTarget !== '/en'
     ? `${forgotPasswordBase}?next=${encodeURIComponent(recoveryTarget)}`
     : forgotPasswordBase;
 
   return (
-    <div className="min-h-screen flex bg-white font-sans">
-      {/* Left: Branding Banner (Hidden on mobile) */}
-      <div 
-        className="hidden lg:flex lg:w-[45%] p-12 flex-col justify-between relative overflow-hidden bg-cover bg-center bg-[var(--color-ink)]"
-        style={{ backgroundImage: "url('/assets/bg-login-2.webp')" }}
-      >
-        <div className="absolute inset-0 bg-gradient-to-br from-[var(--color-ink)]/95 via-[var(--color-ink)]/80 to-[var(--color-ink)]/40 mix-blend-multiply"></div>
-        <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-[var(--color-signal)] opacity-20 rounded-full blur-[120px] -ml-40 -mb-40 pointer-events-none"></div>
-        <div aria-hidden className="absolute inset-0 z-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.2) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.2) 1px, transparent 1px)', backgroundSize: '40px 40px' }} />
-        
-        <div className="relative z-10 flex items-center justify-between">
-          <Link href={homeHref} className="inline-block transition-opacity hover:opacity-80">
-            <img src="/assets/logo-wide.png" alt="E17 Course" className="h-10 lg:h-12 object-contain" />
-          </Link>
-          <Link href={homeHref} className="flex items-center text-white/80 hover:text-[var(--color-ink)] hover:bg-[var(--color-signal)] transition-colors text-[13px] font-bold uppercase tracking-widest gap-2 bg-white/10 px-5 py-2.5 rounded-full backdrop-blur-sm border border-white/20">
-            <ArrowLeft className="w-4 h-4" /> {t("back")}
-          </Link>
-        </div>
-
-        <div className="relative z-10 max-w-[460px] mt-20">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/20 bg-white/5 backdrop-blur-md mb-6">
-             <Sparkles className="w-3.5 h-3.5 text-[var(--color-signal)]" />
-             <span className="text-[10px] font-black tracking-widest text-white uppercase">{t("portal")}</span>
-          </div>
-          
-          <h1 className="font-display italic text-white text-[56px] lg:text-[64px] font-black mb-6 leading-[1] tracking-tight uppercase text-balance">
-            {t("welcome1")} <br/><span className="text-[var(--color-signal)]">{t("welcome2")}</span>
-          </h1>
-          <p className="text-white/80 text-[17px] font-medium leading-relaxed mb-10 max-w-sm">
-            {t("login_intro")}
-          </p>
-          
-          <div className="bg-white/5 border border-white/10 rounded-[24px] p-6 backdrop-blur-xl relative overflow-hidden group">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-[var(--color-signal)]/10 rounded-full blur-[40px] -translate-y-1/2 translate-x-1/2 group-hover:bg-[var(--color-signal)]/20 transition-colors duration-700"></div>
-            
-            <p className="text-white/90 text-[14px] font-medium leading-snug relative z-10">
-              {t("one_account")}
-            </p>
-          </div>
-        </div>
-        
-        <div className="relative z-10 text-white/50 text-[13px] font-medium">
-          © {new Date().getFullYear()} E17 Course. {t("copyright")}
-        </div>
-      </div>
-
-      {/* Right: Auth Form */}
-      <div className="w-full lg:w-[55%] flex items-center justify-center p-6 lg:p-12 relative bg-white">
-        <Link href={homeHref} className="absolute top-6 left-6 lg:hidden flex items-center justify-center w-10 h-10 bg-[var(--color-paper)] border border-[var(--color-cream-line)] rounded-full text-[var(--color-ink)] hover:bg-[var(--color-signal)] shadow-sm transition-all z-10">
-          <ArrowLeft className="w-5 h-5" />
-        </Link>
-        
-        <div className="w-full max-w-[400px] my-auto pt-8 pb-8">
-          <div className="text-center mb-10 flex flex-col items-center">
-            <Link href={homeHref} className="inline-flex items-center gap-2 group transition-opacity hover:opacity-80 mb-8 lg:hidden">
-              <span className="bg-[var(--color-signal)] text-[var(--color-ink)] font-black text-[18px] px-2 py-0.5 rounded italic">E17</span>
-              <span className="text-[var(--color-ink)] font-display italic font-black text-2xl tracking-tight uppercase">Course</span>
-            </Link>
-            <h2 className="font-display italic uppercase text-[36px] lg:text-[40px] font-black text-[var(--color-ink)] mb-2 tracking-tight leading-[1]">
-              {t("login_title")}
-            </h2>
-            <p className="text-[var(--color-muted)] text-[16px] font-medium">{t("login_sub")}</p>
-          </div>
+    <MarketingAuthShell variant="login" title={t("login_title")} subtitle={t("login_sub")}>
 
           {isIdleExpired && (
             <div className="mb-6 p-4 text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-2xl flex items-start gap-3 text-left">
@@ -398,7 +339,7 @@ function MarketingLoginForm() {
 
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">{t("password")}</label>
+                  <label htmlFor="login-password" className="text-[13px] font-black uppercase tracking-wider text-[var(--color-ink)]">{t("password")}</label>
                   <Link
                     href={forgotPasswordHref}
                     className="text-[13px] font-bold text-[var(--color-ink)] hover:text-[var(--color-signal-deep)] hover:underline transition-colors"
@@ -406,14 +347,18 @@ function MarketingLoginForm() {
                     {t("forgot")}
                   </Link>
                 </div>
-                <input 
-                  type="password" 
+                <PasswordInput
+                  native
+                  id="login-password"
+                  name="password"
                   autoComplete="current-password"
+                  showLabel={t("show_password")}
+                  hideLabel={t("hide_password")}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••" 
-                  className="w-full h-[54px] px-4 rounded-xl border-2 border-[var(--color-cream-line)] bg-[var(--color-paper)] focus:bg-white focus:outline-none focus:border-[var(--color-ink)] focus:ring-4 focus:ring-[var(--color-ink)]/5 transition-all text-[var(--color-ink)] font-bold placeholder:text-[var(--color-muted)] placeholder:font-medium" 
-                  required 
+                  placeholder="••••••••"
+                  className={authInputClass}
+                  required
                 />
               </div>
               
@@ -444,9 +389,7 @@ function MarketingLoginForm() {
             </p>
           </div>
           )}
-        </div>
-      </div>
-    </div>
+    </MarketingAuthShell>
   );
 }
 

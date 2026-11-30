@@ -6,6 +6,7 @@ import { createBoundSnapTransaction, createBoundMidtransCoreCharge, inquireBound
 import { parseStoredMidtransCoreInstructions, type MidtransCoreInstructions, type MidtransCoreMethod } from './midtrans-core-instructions.server';
 import { parseMidtransQuote, parseMidtransIntent, parseMidtransPreparation, parseMidtransRead, parseMidtransCancel, parseMidtransReceipt, parseMidtransResult, parseMidtransIdr, toMidtransPaymentDTO, toMidtransQuoteDTO, validateMidtransInstructions } from './midtrans-checkout-validation.server';
 import { midtransRpcData, midtransConfiguredBinding, reconcileMidtransInvoice } from './midtrans-fulfillment.server';
+import { tryAutoPlaceOrder } from './midtrans-mentoring-placement.server';
 
 export interface MidtransSelectors { programId: string; orderKind: 'modular' | 'bundle'; tierType: 'junior' | 'expert' | 'complete'; moduleIds: string[] }
 export interface StartMidtransCheckoutInput extends MidtransSelectors { requestKey: string; expectedQuoteHash: string }
@@ -110,6 +111,8 @@ export type MidtransCoreDependencies = MidtransDependencies & {
   inquireCore?: typeof inquireBoundMidtransCoreCharge;
   /** Called once per webhook when a payment is recorded for the first time (used for e-mail notifications). */
   onPaymentRecorded?: (orderId: string) => void;
+  /** Called for every verified paid result (including replays) so the caller can try mentoring placement after the ACK. */
+  onPlacementCandidate?: (orderId: string) => void;
 };
 const coreMethod = (value: unknown): value is MidtransCoreMethod => value === 'qris' || value === 'bni_va' || value === 'gopay';
 const coreAmount = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
@@ -184,6 +187,8 @@ export async function reconcileOwnedMidtransCorePayment(orderId: unknown, deps: 
     const config = (deps.config ?? getMidtransCheckoutConfig)();
     const service = (deps.serviceFactory ?? createAdminClient)();
     const { b, outcome } = await reconcileBoundCorePayment(service,config,orderId,deps,{ userId:s.userId });
+    // Best effort, never throws: placement is a separate step after the durable payment result.
+    if (outcome === 'paid') await tryAutoPlaceOrder(service,orderId,deps.signal);
     const payment = await readCorePayment(s.client,orderId);
     ensure(payment.programId === b.program_id && payment.amount === b.amount && payment.method === b.channel_code &&
       (outcome !== 'paid' || payment.status === 'paid') && (outcome === 'pending' || payment.status !== 'pending'));
@@ -311,6 +316,9 @@ export async function reconcileMidtransPayment(orderId:unknown,deps:MidtransDepe
     const config=(deps.config??getMidtransCheckoutConfig)(),service=(deps.serviceFactory??createAdminClient)();
     const b=await binding(service,config,row,admin?undefined:s.userId);
     const result=await reconcileMidtransInvoice(service,config,b,deps.inquire,deps.signal,{closure:true,now:deps.now});
+    // Best effort and idempotent: also retries an order that was already paid earlier and is still waiting for placement.
+    const waitingForClass=row.payment_state==='received'&&row.material_state==='available'&&row.class_state==='awaiting_placement'&&row.order_kind==='bundle';
+    if((result.paymentRecorded&&result.outcome==='recorded')||waitingForClass)await tryAutoPlaceOrder(service,orderId,deps.signal);
     const current=await read(s.client,orderId as string);
     return {success:true as const,outcome:result.outcome,payment:await safePayment(s,current,!admin,deps)};
   } catch {return failure();}
@@ -365,6 +373,9 @@ export async function cancelMidtransCheckout(orderId:unknown,deps:MidtransDepend
 function notifyPaid(deps: MidtransCoreDependencies, orderId: string) {
   try { deps.onPaymentRecorded?.(orderId); } catch { /* notification hook never affects payment processing */ }
 }
+function notifyPlacement(deps: MidtransCoreDependencies, orderId: unknown) {
+  try { if (typeof orderId === 'string') deps.onPlacementCandidate?.(orderId); } catch { /* placement hook never affects payment processing */ }
+}
 /** Signature is entry authentication only. Callback state never reaches settlement. */
 export async function processMidtransNotification(payload:unknown,deps:MidtransCoreDependencies={},deferClosure=false) {
   const config=(deps.config??getMidtransCheckoutConfig)();
@@ -378,6 +389,7 @@ export async function processMidtransNotification(payload:unknown,deps:MidtransC
     if (!uuid(orderId) || !coreAmount(amount)) return {status:400};
     const core = await reconcileBoundCorePayment(service,config,orderId,deps,{callbackAmount:amount});
     if (core.outcome === 'paid' && core.replayed === false) notifyPaid(deps,orderId);
+    if (core.outcome === 'paid') notifyPlacement(deps,orderId);
     return {status:200};
   }
   let query=service.from('payment_invoices').select('id').eq('merchant_order_id',p.order_id).eq('payment_method','midtrans').eq('contract_version',2).eq('gateway_account_id',config.gatewayAccountId).eq('merchant_code',config.merchantId).eq('environment','sandbox');
@@ -389,5 +401,6 @@ export async function processMidtransNotification(payload:unknown,deps:MidtransC
   const b=midtransConfiguredBinding(midtransRpcData(await bindingQuery),config,{invoice_id:invoice.id,merchant_order_id:p.order_id,amount});
   const result=await reconcileMidtransInvoice(service,config,b,deps.inquire,deps.signal,{closure:deferClosure?'deferred':false,now:deps.now});
   if(result.newlyRecordedOrderId)notifyPaid(deps,result.newlyRecordedOrderId);
+  if(result.paymentRecorded&&result.outcome==='recorded')notifyPlacement(deps,(b as {order_id?:unknown}).order_id);
   return result.deferredClosure ? {status:200,deferredClosure:result.deferredClosure} : {status:200};
 }

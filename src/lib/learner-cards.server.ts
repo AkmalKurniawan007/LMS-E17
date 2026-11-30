@@ -38,6 +38,16 @@ export async function getOwnedLearnerCards() {
       const p = orders.find(o=>o.id===ref)?.canonicalPayment;
       return p?.orderKind==='bundle' && p.tierType===r.tier_type && p.paymentState==='received' && p.materialState==='available' ? p.tierType : null;
     };
+    // Bounded owner-only placement status (placed batch id or waiting reason). Optional: failure only hides it.
+    const placements = new Map<string, {state:'placed';batchId:string}|{state:'waiting';reason:string}>();
+    try {
+      const r = data(await client.rpc('get_my_mentoring_placements_v1'));
+      if (r?.code === 'ok' && Array.isArray(r.items)) for (const item of r.items.slice(0,50)) {
+        if (!item || !uuid(item.order_id) || !rows.some(o=>o.id===item.order_id)) continue;
+        if (item.state === 'placed' && uuid(item.batch_id)) placements.set(item.order_id,{state:'placed',batchId:item.batch_id});
+        else if (item.state === 'waiting' && ['no_open_batch','batch_full','batch_not_ready'].includes(item.reason)) placements.set(item.order_id,{state:'waiting',reason:item.reason});
+      }
+    } catch { /* optional status */ }
     const programs = await sourceRows(() => client.from('marketing_programs').select('id,name,lms_program_id'), r => typeof r.id==='string' && (r.lms_program_id===null || typeof r.lms_program_id==='string'));
     const videos = await sourceRows(() => client.from('video_access').select('user_id,program_id,tier,granted_at,expires_at,is_active,order_id').eq('user_id',owner).eq('is_active',true), r => r.user_id===owner && typeof r.program_id==='string' && Object.hasOwn(r,'order_id'));
     const enrollments = await sourceRows(() => client.from('enrollments').select('id,user_id,tier,status,batch_id,checkout_order_id,batches(id,name,program_id)').eq('user_id',owner).eq('status','aktif'), r => r.user_id===owner && Object.hasOwn(r,'checkout_order_id'));
@@ -50,6 +60,11 @@ export async function getOwnedLearnerCards() {
       const tier=await effectiveEnrollmentTier(client,e,owner,b.program_id,{userId:owner,client});
       // Pending NULL legacy rows are presentation only, never class authorization.
       if (tier || (e.checkout_order_id===null && e.tier===null)) enrollmentData.push({tier,batch_id:e.batch_id,batches:{id:b.id,name:b.name,program_id:b.program_id}});
+    }
+    // A placed batch is shown only if the owner really holds an active enrollment in exactly that batch.
+    for (const o of orders) {
+      const p = placements.get(o.id);
+      o.placement = p && (p.state === 'waiting' || enrollments.some((e:any)=>e.batch_id===p.batchId && e.user_id===owner)) ? p : null;
     }
     const tierRank = (tier: string) => ({junior:1,self_paced:1,expert:2,mentoring:2,complete:3,bootcamp:3}[tier] || 0);
     videoData.sort((a:any,b:any)=>tierRank(b.tier)-tierRank(a.tier));

@@ -1,0 +1,84 @@
+# Kebutuhan untuk melanjutkan proyek E17 Course menuju rilis
+
+Dibuat 30 Nov 2026 setelah UAT 29 Nov (14/14 OK) dan perbaikan lanjutan. Status fitur: sebagian besar lulus uji di `localhost:3000` (tersambung database bersama). Status siap rilis: belum — yang tersisa terutama versi online, layanan produksi, dan penutupan celah.
+
+Keterangan kolom **Siapa**: **P** = pengguna (keputusan/akses/dashboard), **A** = agen (pengerjaan), **P+A** = bersama.
+
+## A. Keputusan yang dibutuhkan dari pengguna
+
+| No | Keputusan | Pilihan / contoh | Siapa | Status |
+|---|---|---|---|---|
+| A1 | Izin teknis di repo: commit semua perubahan, membuat file migrasi di `supabase/migrations/`, menjalankan `npm install`/`npm ci` dan `next build` | Ya | P | **Diizinkan 30 Nov** |
+| A2 | Hosting dan domain | **Vercel** + domain pengguna (nama domain menyusul) | P | **Diputuskan** |
+| A3 | Asisten AI pada rilis pertama | **Sembunyikan dulu** | P | **Diputuskan** |
+| A4 | Metode bayar saat rilis | **QRIS saja** | P | **Diputuskan** |
+| A5 | Masa akses video bawaan per paket | **2 bulan** (semua paket) | P | **Diputuskan** |
+| A6 | Beli ulang setelah masa akses habis | **Ditunda**; sementara Admin memperpanjang lewat tab Akses Pembeli | P | **Diputuskan** |
+| A7 | Fitur pindah/keluarkan peserta dari batch | Dikerjakan nanti (keputusan saat ini: dikunci) | P | Ditunda |
+
+## B. Pengaturan yang dilakukan pengguna di dashboard (agen memandu, rahasia tidak dikirim ke chat)
+
+| No | Pekerjaan | Catatan | Siapa | Status |
+|---|---|---|---|---|
+| B1 | Ajukan **aktivasi Midtrans produksi** | Butuh dokumen usaha; prosesnya paling lama, mulai lebih awal | P | Belum |
+| B2 | Akun hosting + variabel lingkungan | Supabase, Midtrans, Resend, Google OAuth, `CRON_SECRET` (dan Gemini jika A3 = aktif) | P | Belum |
+| B3 | DNS domain | Arahkan ke hosting; tambah record verifikasi Resend | P | Belum |
+| B4 | Resend | Verifikasi domain pengirim, tetapkan alamat pengirim | P | Belum |
+| B5 | Supabase Dashboard | Site URL + Redirect URL domain asli (termasuk rute reset password), Email OTP Expiration = 600, SMTP Auth | P | Belum |
+| B6 | Google Cloud | Tambah redirect URI login Google untuk domain asli | P | Belum |
+| B7 | Midtrans dashboard (setelah B1) | Kunci produksi di hosting, URL notifikasi permanen di domain asli; hentikan tunnel/URL Sandbox sementara | P+A | Belum |
+| B8 | Akun staf | Admin dan mentor mengganti password bawaan | P | Belum |
+
+## C. Pekerjaan agen (setelah izin A1)
+
+| No | Pekerjaan | Siapa | Status |
+|---|---|---|---|
+| C1 | Commit semua perubahan dengan pesan yang jelas (tanpa push sebelum izin) | A | Belum |
+| C2 | Ubah migrasi yang sudah dipasang langsung ke Produksi menjadi file migrasi di repo, sesuai riwayat `supabase_migrations` (curriculum_module_link_v1, mentoring_batch_registration_v1, mentoring_auto_placement_v1, quiz_task_is_bnsp_flag, lms_rls_batch_scope_v1, video_access_duration_v1, video_access_per_user_override_v1, midtrans_core_v3) | A | Belum |
+| C3 | Pasang dependensi (`@google/genai` belum terpasang) dan buat `next build` lulus | A | Belum |
+| C4 | Jalankan seluruh tes untuk baseline sebelum rilis | A | Belum |
+| C5 | Sembunyikan menu Asisten AI (jika A3 = sembunyikan) | A | Belum |
+| C6 | Kunci proyek akhir BNSP khusus Paket 3 di database (RLS insert `task_submissions`) | A | Belum |
+| C7 | Periksa izin tabel lama `video_access` dan izin penyimpanan file (storage) | A | Belum |
+| C8 | Beli ulang setelah masa akses habis (jika A6 = sebelum rilis) | A | Belum |
+| C9 | Jadwal cron: rekonsiliasi pembayaran dan pengingat kelas dengan `CRON_SECRET` | A | Belum |
+| C10 | Bersihkan 3 profil yatim (setelah izin) | A | Belum |
+| C11 | Rencana rilis + cara pembatalan (rollback) + pemantauan error + backup database | A | Belum |
+
+## D. Uji akhir di domain asli (pengguna + agen)
+
+| No | Uji | Status |
+|---|---|---|
+| D1 | Daftar, OTP, login Google, reset password di domain asli | Belum |
+| D2 | Bayar Paket 2 dengan tab pembeli ditutup → status lunas lewat notifikasi Midtrans → email konfirmasi pembeli/Admin terkirim | Belum |
+| D3 | Paket 3: bayar → masuk batch → kirim proyek akhir → dinilai mentor | Belum |
+| D4 | Paket 1: beli modul → video sesuai modul → masa akses tampil | Belum |
+| D5 | Chat batch dan tautan live (Gabung Meeting, Mulai Sesi sesuai jadwal, absen) | Belum |
+| D6 | Tampilan HP (Kelas Saya, Akses Video, Materi Belajar, checkout) | Belum |
+| D7 | Satu pembayaran produksi nominal kecil sebelum dibuka untuk umum | Belum |
+
+## E. Bisa menyusul setelah rilis
+
+- BNI VA (jika A4 = QRIS saja).
+- Asisten AI (migrasi asisten + pgvector + Gemini) jika disembunyikan di rilis pertama.
+- Pindah/keluarkan peserta dari batch (A7).
+- Halaman daftar pembeli lebih dari 1.000 orang; penyempurnaan UI kecil.
+- Aturan waktu Mulai Sesi di tingkat database; “Selesaikan Sesi” dan halaman sesi Admin mengikuti jadwal.
+
+## F. Yang sudah selesai (referensi, jangan dikerjakan ulang)
+
+- Web Marketing v0.5: daftar/OTP, Google, reset password, kembali ke checkout (diuji pengguna).
+- Midtrans Core v3 Sandbox QRIS: pembayaran lunas tercatat; kartu Kelas Saya.
+- Kurikulum → Modul Paket 1, Simpan Semua, Terbitkan semua video.
+- Penempatan otomatis Paket 2/3 + sakelar OFF/ON; uji nyata `lyntkurni` masuk Batch Bulan Desember.
+- Izin database LMS per batch; penanda `is_bnsp`.
+- Label Paket 2/3 untuk mentor; proyek akhir BNSP khusus Paket 3 (aplikasi).
+- Perbaikan UAT 1–6 dan putaran 2–3 (Kelas Saya satu kartu, Dashboard, Akses Video per modul, jadwal sesi, Proyek Akhir mentor, nama mentor, masa akses per paket dan per pembeli).
+- `AGENTS.md` diperbarui (aturan kerja agen).
+
+## Langkah paling cepat untuk mulai
+
+1. Pengguna menjawab **A1–A5** dan mulai **B1** (aktivasi Midtrans produksi).
+2. Agen mengerjakan **C1–C4**, lalu C5–C7 dan C9.
+3. Setelah hosting dan domain siap (B2–B6), agen memandu deploy dengan Midtrans Sandbox, lalu uji **D1–D6**.
+4. Setelah Midtrans produksi aktif (B1, B7), uji **D7**, lalu rilis.

@@ -10,11 +10,14 @@ import { toast } from "sonner"
 import { Tier, getCapabilityAccess, isEnrollmentTier, TIER_RANK } from "@/lib/access-tier"
 import { BnspLockedBanner, UPGRADE_URL } from "@/components/bnsp/BnspLockedBanner"
 import { getOwnedClassEnrollments, getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
+import { getBatchMentorNames } from './actions'
+import { formatSessionTimeRange } from '@/lib/session-schedule-window'
 
 function CoursesContent() {
   const supabase = createClient()
   const searchParams = useSearchParams()
   const lockedParam = searchParams.get('locked')
+  const requestedBatch = searchParams.get('batch')
 
   const [userTier, setUserTier] = React.useState<Tier | null>(null)
   const [sessions, setSessions] = React.useState<any[]>([])
@@ -29,7 +32,7 @@ function CoursesContent() {
 
   React.useEffect(() => {
     fetchData()
-  }, [])
+  }, [requestedBatch])
 
   const fetchData = async () => {
     setIsLoading(true)
@@ -70,9 +73,23 @@ function CoursesContent() {
       return
     }
 
-    // Pilih secara deterministik enrollment dengan rank tier tertinggi
-    validEnrollments.sort((a: any, b: any) => (TIER_RANK[b.tier as Tier] ?? 0) - (TIER_RANK[a.tier as Tier] ?? 0))
-    const chosenEnrollment = validEnrollments[0]
+    // Batch yang diminta hanya dihormati jika akun terdaftar aktif di batch itu (daftar berasal dari server).
+    // Tanpa hak, tolak: jangan dialihkan diam-diam ke batch lain.
+    let chosenEnrollment: any
+    if (requestedBatch !== null) {
+      chosenEnrollment = validEnrollments.find((en: any) => en.batch_id === requestedBatch)
+      if (!chosenEnrollment) {
+        setCourseData({ name: "Batch tidak tersedia untuk akun Anda", batch: "-", mentor: "-", progress: 0, completed: 0, total: 0, startDate: null })
+        setSessions([])
+        setUserTier(null)
+        setIsLoading(false)
+        return
+      }
+    } else {
+      // Pilih secara deterministik enrollment dengan rank tier tertinggi
+      validEnrollments.sort((a: any, b: any) => (TIER_RANK[b.tier as Tier] ?? 0) - (TIER_RANK[a.tier as Tier] ?? 0))
+      chosenEnrollment = validEnrollments[0]
+    }
     const activeTier = chosenEnrollment.tier as Tier
     setUserTier(activeTier)
     const batchId = chosenEnrollment.batch_id
@@ -83,6 +100,7 @@ function CoursesContent() {
       .select(`
         name,
         start_date,
+        timezone,
         programs ( name )
       `)
       .eq('id', batchId)
@@ -90,11 +108,13 @@ function CoursesContent() {
 
     // 3. Fetch Sessions & Materials, Quizzes, and Tasks with is_bnsp flag
     const { data: rawSessions, error: sessionsError } = await supabase.from('sessions')
-      .select('*, materials(*), quizzes(id, title, is_bnsp), tasks(id, title, is_bnsp)')
+      .select('*, materials(*), quizzes(id, title, is_bnsp), tasks(id, title, is_bnsp, is_final_project)')
       .eq('batch_id', batchId)
       .order('order_number', { ascending: true })
 
     const sessData = sessionsError ? null : rawSessions
+    const mentorResult = await getBatchMentorNames(batchId).catch(() => ({ data: [] as string[], error: 'x' }))
+    const mentorLabel = mentorResult.data.length > 0 ? mentorResult.data.join(', ') : 'Belum ditentukan'
 
     // 4. Fetch Attendances for this user
     const { data: attData } = await supabase.from('attendances')
@@ -116,7 +136,8 @@ function CoursesContent() {
       setCourseData({
         name: (batchData?.programs as any)?.name || "Program",
         batch: batchData?.name || "Batch",
-        mentor: "Mentor Kelas",
+        mentor: mentorLabel,
+        timezone: batchData?.timezone ?? null,
         progress: prog,
         completed: compSess,
         total: totalSess,
@@ -220,7 +241,8 @@ function CoursesContent() {
           const firstMaterialId = session.materials && session.materials.length > 0 ? session.materials[0].id : null;
           const status = session.status; 
           const sessionMode = session.session_type === 'online' ? 'Online' : 'Offline';
-          const sessionDate = session.scheduled_at ? new Date(session.scheduled_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Belum ditentukan';
+          const sessionDate = session.scheduled_at ? new Date(session.scheduled_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : 'Belum ditentukan';
+          const sessionTime = formatSessionTimeRange(session, courseData.timezone);
           const hasAttended = attendances[session.id] || false;
           
           // Determine if materials are accessible (H-1 of Batch Start Date)
@@ -278,7 +300,7 @@ function CoursesContent() {
                       Kelas {sessionMode}
                     </span>
                     <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200 flex items-center">
-                      <Clock className="w-3.5 h-3.5 mr-1.5 text-slate-400" /> {sessionDate}
+                      <Clock className="w-3.5 h-3.5 mr-1.5 text-slate-400" /> {sessionDate}{sessionTime ? `, ${sessionTime}` : ''}
                     </span>
                   </div>
                 </div>
@@ -347,6 +369,8 @@ function CoursesContent() {
                   {/* Kerjakan Tugas */}
                   {session.tasks && session.tasks.map((task: any) => {
                     const isBnsp = Boolean(task.is_bnsp)
+                    const isFinal = task.is_final_project === true
+                    if (isFinal && bnspAccess !== 'granted') return null
                     if (isBnsp && bnspAccess === 'hidden') return null
 
                     if (isBnsp && bnspAccess === 'locked') {
@@ -370,9 +394,9 @@ function CoursesContent() {
                     }
 
                     return canAccessMaterials ? (
-                      <Link key={`task-${task.id}`} href={`/siswa/assignments/${task.id}`} className="w-full sm:w-auto">
+                      <Link key={`task-${task.id}`} href={`/siswa/${isFinal ? 'projects' : 'assignments'}/${task.id}`} className="w-full sm:w-auto">
                         <Button variant="outline" className="w-full border-blue-200 bg-blue-50 text-blue-700 font-bold hover:bg-blue-100 shadow-sm">
-                          <FileText className="h-4 w-4 mr-2" /> Kerjakan Tugas {isBnsp ? "(BNSP)" : ""}
+                          <FileText className="h-4 w-4 mr-2" /> {isFinal ? 'Kerjakan Proyek Akhir' : isBnsp ? 'Kerjakan Tugas (BNSP)' : 'Kerjakan Tugas'}
                         </Button>
                       </Link>
                     ) : (

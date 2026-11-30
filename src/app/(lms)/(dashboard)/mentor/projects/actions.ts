@@ -5,12 +5,22 @@ import { revalidatePath } from 'next/cache'
 import { logAction } from '@/utils/logger-actions'
 import { getManagedBatchIds, requireStaff, requireSubmissionStaff } from '@/lib/mentor-authority.server'
 import { parseSubmissionValue, signTaskSubmissionFiles } from '@/lib/private-storage.server'
+import { getEnrollmentPackages } from '@/lib/mentor-packages.server'
+import type { MentoringPackage } from '@/lib/mentoring-package'
+
+async function getFinalProjectPackage(batchId: string | null, userId: string) {
+  if (!batchId) return null
+  const matches = await getEnrollmentPackages([batchId], [userId])
+  return matches.find(p => p.batchId === batchId && p.userId === userId && p.package === 'complete') ?? null
+}
 
 export type SubmissionItem = {
   id: string
   student: string
   studentEmail: string
   studentAvatar: string | null
+  package: MentoringPackage
+  packageLabel: string | null
   task: string
   taskDescription: string
   batch: string
@@ -28,6 +38,7 @@ export type SubmissionDetail = {
   student: string
   studentEmail: string
   studentAvatar: string | null
+  packageLabel: string | null
   task: {
     id: string
     title: string
@@ -141,11 +152,12 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
         email,
         avatar_url
       ),
-      tasks:task_id (
+      tasks:task_id!inner (
         id,
         title,
         description,
         deadline,
+        is_final_project,
         session_id,
         sessions:session_id (
           id,
@@ -178,28 +190,41 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
     query = query.in('task_id', allowedTaskIds)
   }
 
-  const { data, error } = await query
+  const { data, error } = await query.eq('tasks.is_final_project', true)
 
   if (error || !data) {
     console.error('Error fetching submissions:', error)
     return []
   }
 
-  // Berkas privat dibuka lewat signed URL yang dibuat server setelah cek batch di atas.
+  const scoped = data.flatMap(sub => {
+    const user = [sub.users].flat()[0]
+    const task = [sub.tasks].flat()[0]
+    const batchId = [task?.sessions].flat()[0]?.batch_id
+    return task?.is_final_project && user?.id && batchId && (managedBatchIds === null || managedBatchIds.includes(batchId))
+      ? [{ sub, batchId, userId: user.id }] : []
+  })
+  const packages = await getEnrollmentPackages(scoped.map(s => s.batchId), scoped.map(s => s.userId))
+  const packageByOwner = new Map(packages.filter(p => p.package === 'complete').map(p => [`${p.batchId}/${p.userId}`, p]))
+  const eligible = scoped.flatMap(s => {
+    const pkg = packageByOwner.get(`${s.batchId}/${s.userId}`)
+    return pkg ? [{ ...s, pkg }] : []
+  })
+
+  // Berkas privat hanya di-sign setelah cek batch dan Paket 3.
   const signedLinks = await signTaskSubmissionFiles(
-    data.map((sub) => ({
+    eligible.map(({ sub, userId }) => ({
       file: sub.submission_type === 'file_upload' ? parseSubmissionValue(sub.file_url).file : null,
-      // Relasi users bisa bertipe objek atau array; ambil baris pertamanya.
-      ownerId: [sub.users].flat()[0]?.id,
+      ownerId: userId,
     }))
   )
 
-  return data.map((sub: any, index: number) => {
-    const studentObj = sub.users || {}
-    const taskObj = sub.tasks || {}
-    const sessionObj = taskObj.sessions || {}
-    const batchObj = sessionObj.batches || {}
-    const programObj = batchObj.programs || {}
+  return eligible.map(({ sub, pkg }, index) => {
+    const studentObj = [sub.users].flat()[0]
+    const taskObj = [sub.tasks].flat()[0]
+    const sessionObj = [taskObj?.sessions].flat()[0]
+    const batchObj = [sessionObj?.batches].flat()[0]
+    const programObj = [batchObj?.programs].flat()[0]
 
     const gradeRecord = Array.isArray(sub.manual_grades) && sub.manual_grades.length > 0
       ? sub.manual_grades[0]
@@ -214,13 +239,15 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
 
     return {
       id: sub.id,
-      student: studentObj.full_name || 'Siswa',
-      studentEmail: studentObj.email || '-',
-      studentAvatar: studentObj.avatar_url || null,
-      task: taskObj.title || 'Tugas',
-      taskDescription: taskObj.description || '',
-      batch: batchObj.name || 'Kelas / Batch',
-      program: programObj.name || '',
+      student: studentObj?.full_name || 'Siswa',
+      studentEmail: studentObj?.email || '-',
+      studentAvatar: studentObj?.avatar_url || null,
+      package: 'complete',
+      packageLabel: pkg.packageLabel,
+      task: taskObj?.title || 'Tugas',
+      taskDescription: taskObj?.description || '',
+      batch: batchObj?.name || 'Kelas / Batch',
+      program: programObj?.name || '',
       status: hasGrade ? 'graded' : 'pending',
       score: scoreVal,
       time: formatRelativeTime(sub.submitted_at),
@@ -234,9 +261,9 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
 export async function getSubmissionDetail(id: string): Promise<SubmissionDetail | null> {
   // Admin, atau mentor yang ditugaskan pada batch kiriman ini.
   const access = await requireSubmissionStaff(id)
-  if (!access.ok) {
-    return null
-  }
+  if (!access.ok || !access.submission.isFinalProject) return null
+  const pkg = await getFinalProjectPackage(access.submission.batchId, access.submission.userId)
+  if (!pkg) return null
 
   const supabase = await createClient()
 
@@ -317,6 +344,7 @@ export async function getSubmissionDetail(id: string): Promise<SubmissionDetail 
     student: studentObj.full_name || 'Siswa',
     studentEmail: studentObj.email || '-',
     studentAvatar: studentObj.avatar_url || null,
+    packageLabel: pkg.packageLabel,
     task: {
       id: taskObj.id || '',
       title: taskObj.title || 'Tugas',
@@ -361,20 +389,10 @@ export async function gradeSubmission(
   const mentorId = access.staff.userId
   const studentId = access.submission.userId
 
-  // 2. Find enrollment_id if available
-  const batchId = access.submission.batchId
-  let enrollmentId: string | null = null
-  if (batchId && studentId) {
-    const { data: enrollment } = await supabase
-      .from('enrollments')
-      .select('id')
-      .eq('user_id', studentId)
-      .eq('batch_id', batchId)
-      .maybeSingle()
-    if (enrollment) {
-      enrollmentId = enrollment.id
-    }
-  }
+  if (!access.submission.isFinalProject) return { success: false, error: 'Kiriman ini bukan proyek akhir.' }
+  const pkg = await getFinalProjectPackage(access.submission.batchId, studentId)
+  if (!pkg) return { success: false, error: 'Hak Paket 3 peserta belum terverifikasi.' }
+  const enrollmentId = pkg.enrollmentId
 
   // 3. Upsert or create manual_grades
   const { data: existingGrade } = await supabase

@@ -6,6 +6,8 @@ import Link from "next/link"
 import { ArrowLeft, Users, Calendar, Settings, FileUp, Plus, Edit, Loader2, Save, Award, Trash2, GripVertical, AlertCircle, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import CertificateManager from "./certificate-manager"
+import MentoringRegistration from "./mentoring-registration"
+import { adminMeetingLinkUpdate, formatSessionDate, sessionDateToStorage, sessionDateToken } from "./session-schedule"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/utils/supabase/client"
 import DatePicker from "react-datepicker"
@@ -14,6 +16,15 @@ import { id } from "date-fns/locale"
 import { TIER_LABELS, ENROLLMENT_TIERS, isEnrollmentTier, type EnrollmentTier } from "@/lib/access-tier"
 import { updateStudentTier } from "../tier-actions"
 import { normalizeEnrollmentStatus } from "@/lib/enrollment-status"
+
+// placement-lock-message:start
+// Enrollments created by a package purchase are locked by the database guard (no unlock in this phase).
+function placementLockedMessage(error: { message?: string } | null | undefined, fallback: string): string {
+  const message = error?.message
+  return typeof message === 'string' && /exact canonical placement authorization|placement cannot overwrite|immutable canonical placement|bound to canonical order|canonical checkout orders require explicit/i.test(message)
+    ? 'Peserta ini terdaftar dari pembelian paket; perubahan status belum didukung.' : fallback
+}
+// placement-lock-message:end
 
 export default function AdminBatchDetailPage({
   params,
@@ -39,7 +50,7 @@ export default function AdminBatchDetailPage({
   
   const [editingSessionId, setEditingSessionId] = React.useState<string | null>(null)
   const [sessionForm, setSessionForm] = React.useState({
-    scheduled_at: "",
+    scheduledDate: "",
     start_time: "",
     end_time: "",
     session_type: "offline",
@@ -169,18 +180,16 @@ export default function AdminBatchDetailPage({
     setIsSaving(false)
   }
 
-  const handleUpdateSession = async (sessionId: string) => {
+  const handleUpdateSession = async (sessionId: string, previousMeetingLink: string | null) => {
     setIsSaving(true)
     const { error } = await supabase
       .from('sessions')
       .update({
-        scheduled_at: sessionForm.scheduled_at || null,
+        scheduled_at: sessionDateToStorage(sessionForm.scheduledDate),
         start_time: sessionForm.start_time || null,
         end_time: sessionForm.end_time || null,
         session_type: sessionForm.session_type,
-        meeting_link: sessionForm.meeting_link || null,
-        meeting_link_status: sessionForm.meeting_link ? 'approved' : 'pending',
-        meeting_link_provider: 'admin'
+        ...adminMeetingLinkUpdate(previousMeetingLink, sessionForm.meeting_link)
       })
       .eq('id', sessionId)
       
@@ -388,7 +397,7 @@ export default function AdminBatchDetailPage({
       .update({ status: 'mengundurkan_diri' })
       .eq('id', enrollId)
       
-    if (error) alert("Gagal mengeluarkan siswa: " + error.message)
+    if (error) alert(placementLockedMessage(error, "Gagal mengeluarkan siswa: " + error.message))
     else {
       alert("Siswa berhasil dikeluarkan.")
       fetchData()
@@ -511,6 +520,8 @@ export default function AdminBatchDetailPage({
           <p className="text-sm text-slate-500">Program: {batchData.program} • Mentor: {batchData.mentor}</p>
         </div>
       </div>
+
+      <MentoringRegistration key={batchId} batchId={batchId} />
 
       {/* Tabs */}
       <div className="border-b border-slate-200">
@@ -908,7 +919,7 @@ export default function AdminBatchDetailPage({
                             <Button variant="ghost" size="sm" onClick={() => {
                                setEditingSessionId(session.id);
                                setSessionForm({
-                                 scheduled_at: session.scheduled_at ? new Date(session.scheduled_at).toISOString().slice(0, 16) : "",
+                                 scheduledDate: sessionDateToken(session.scheduled_at),
                                  start_time: session.start_time || "",
                                  end_time: session.end_time || "",
                                  session_type: session.session_type || 'offline',
@@ -928,11 +939,11 @@ export default function AdminBatchDetailPage({
                                <label className="text-xs font-semibold text-slate-600 block mb-1">Tanggal Sesi</label>
                                <div className="custom-datepicker-wrapper">
                                  <DatePicker
-                                   selected={sessionForm.scheduled_at ? new Date(sessionForm.scheduled_at) : null}
+                                   selected={sessionForm.scheduledDate ? new Date(`${sessionForm.scheduledDate}T00:00:00`) : null}
                                    onChange={(date: Date | null) => {
-                                     // Preserve the time if it exists, or just save the date part
-                                     const formattedDate = date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().split('T')[0] : "";
-                                     setSessionForm({...sessionForm, scheduled_at: formattedDate});
+                                     // DatePicker uses the browser's local calendar; keep its day, not its instant.
+                                     const scheduledDate = date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : ""
+                                     setSessionForm({ ...sessionForm, scheduledDate })
                                    }}
                                    dateFormat="dd MMMM yyyy"
                                    locale={id}
@@ -968,7 +979,7 @@ export default function AdminBatchDetailPage({
                            )}
                            <div className="flex gap-2 justify-end mt-2">
                              <Button variant="outline" size="sm" onClick={() => setEditingSessionId(null)}>Batal</Button>
-                             <Button size="sm" onClick={() => handleUpdateSession(session.id)} disabled={isSaving}>{isSaving ? 'Menyimpan...' : 'Simpan'}</Button>
+                             <Button size="sm" onClick={() => handleUpdateSession(session.id, session.meeting_link)} disabled={isSaving}>{isSaving ? 'Menyimpan...' : 'Simpan'}</Button>
                            </div>
                         </div>
                       ) : (
@@ -990,7 +1001,7 @@ export default function AdminBatchDetailPage({
                           )}
 
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600">
-                            {session.scheduled_at ? new Date(session.scheduled_at).toLocaleDateString('id-ID', {dateStyle: 'medium'}) : 'Belum Dijadwalkan'}
+                            {formatSessionDate(session.scheduled_at, { dateStyle: 'medium' }) || 'Belum Dijadwalkan'}
                             {(session.start_time || session.end_time) && ` • ${session.start_time || '??:??'} - ${session.end_time || '??:??'}`}
                           </span>
                           <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${session.session_type === 'online' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}`}>

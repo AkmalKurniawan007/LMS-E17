@@ -2,8 +2,8 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import type { NextRequest } from 'next/server'
-import { sanitizeMarketingReturnPath } from '@/lib/marketing-return-path'
-import { isAuthReceiptValid, isProfileReceiptValid, isSessionValid } from '@/lib/marketing-auth-flow'
+import { resolveLmsPostLoginDestination } from '@/lib/lms-auth-redirect'
+import { buildMarketingAuthTarget, isAuthReceiptValid, isProfileReceiptValid, isSessionValid } from '@/lib/marketing-auth-flow'
 
 /**
  * Resolves trusted redirect origin for server callback.
@@ -53,8 +53,8 @@ export async function GET(request: NextRequest) {
 
   const requestUrl = new URL(request.url)
   const code = requestUrl.searchParams.get('code')
-  const next = requestUrl.searchParams.get('next') ?? '/'
-  const safeNext = sanitizeMarketingReturnPath(next, { defaultPath: '/' })
+  const nextValues = requestUrl.searchParams.getAll('next')
+  const safeNext = buildMarketingAuthTarget({ next: nextValues.length === 1 ? nextValues[0] : null }, true)
   const isEn = safeNext === '/en' || safeNext.startsWith('/en/')
   const loginPath = isEn ? '/en/pembeli/login' : '/pembeli/login'
 
@@ -118,8 +118,8 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // 4. Success: redirect to verified safe next destination
-    return NextResponse.redirect(new URL(safeNext, origin))
+    const destination = resolveLmsPostLoginDestination(profileRes.data.role, safeNext)
+    return NextResponse.redirect(new URL(destination, origin))
   } catch {
     return NextResponse.redirect(new URL(`${loginPath}?error=auth_failed&next=${encodeURIComponent(safeNext)}`, origin))
   }

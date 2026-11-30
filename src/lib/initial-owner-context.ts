@@ -8,7 +8,13 @@ export function initialOwnerContext(invalidate: () => void) {
   const drop = () => { if (!invalid) { invalid = true; invalidate(); } };
   return {
     event(event: string, session: { user?: { id?: string } } | null) {
-      if (event !== 'INITIAL_SESSION') { drop(); return; }
+      if (event !== 'INITIAL_SESSION') {
+        // Supabase can re-emit the current owner on tab resume or token refresh.
+        const resumeEvent = event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED';
+        if (resumeEvent && !invalid && resolved && typeof owner === 'string' && owner !== '' &&
+            session?.user?.id === owner) return;
+        drop(); return;
+      }
       const id = session?.user?.id || null;
       if ((initialSeen && initialOwner !== id) || (resolved && owner !== id)) { drop(); return; }
       initialSeen = true; initialOwner = id;

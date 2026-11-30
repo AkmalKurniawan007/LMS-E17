@@ -1316,10 +1316,9 @@ test('SUITE 7: LmsLayout client component privilege state & fail-closed checks',
 
   const mockReact = {
     useRef(initial) { return { current: initial }; },
+    useLayoutEffect() {},
     useState(initial) {
-      // This older single-effect unit harness ignores the auth revision counter.
       // Full multi-effect/auth-event integration lives in tier-client-consumers.test.cjs.
-      if (typeof initial === 'number') return [initial, () => {}];
       const idx = hookIndex++;
       if (hookStates[idx] === undefined) {
         hookStates[idx] = initial;
@@ -1336,22 +1335,38 @@ test('SUITE 7: LmsLayout client component privilege state & fail-closed checks',
 
   const LmsLayout = load('src/app/(lms)/layout.tsx', name => {
     if (name === 'react') return mockReact;
+    if (name === '@supabase/supabase-js') return require(name);
     if (name === 'react/jsx-runtime') return {
       jsx: (type, props) => (typeof type === 'function' ? type(props) : { type, props }),
       jsxs: (type, props) => (typeof type === 'function' ? type(props) : { type, props }),
     };
     if (name === 'next/navigation') return { usePathname: () => '/siswa' };
     if (name === '@/utils/supabase/client') return { createClient: () => mockSupabase };
-    if (name === '@/components/layout/sidebar') return { Sidebar: () => null };
+    if (name === '@/components/layout/sidebar') return { Sidebar: 'Sidebar' };
     if (name === '@/components/layout/topbar') return { Topbar: () => null };
     if (name === '@/lib/access-tier') return accessTier;
     if (name === '@/app/(lms)/actions') return { checkAndSyncStudentRole: async () => { syncRoleCalled = true; } };
     throw new Error(`Unexpected import ${name}`);
   }).default;
 
-  function runLayoutCycle() {
+  function renderLayout() {
     hookIndex = 0;
-    LmsLayout({ children: null });
+    return LmsLayout({ children: null });
+  }
+
+  function visibleSidebar(node = renderLayout()) {
+    if (!node || typeof node !== 'object' || node.props?.hidden) return undefined;
+    if (node.type === 'Sidebar') return node.props;
+    for (const child of [node.props?.children].flat()) {
+      if (child) {
+        const found = visibleSidebar(child);
+        if (found) return found;
+      }
+    }
+  }
+
+  function runLayoutCycle() {
+    renderLayout();
     if (activeEffect) {
       const cleanup = activeEffect();
       return cleanup;
@@ -1373,10 +1388,8 @@ test('SUITE 7: LmsLayout client component privilege state & fail-closed checks',
     };
 
     runLayoutCycle();
-    // Check initial state values: role is neutral 'Siswa', tier is 'junior', isLoading is true
-    assert.equal(hookStates[3], 'Siswa'); // userRole
-    assert.equal(hookStates[4], 'junior'); // userTier
-    assert.equal(hookStates[5], true); // isLoading
+    assert.equal(visibleSidebar(), undefined, 'no default or privileged sidebar before verification');
+    assert.match(JSON.stringify(renderLayout()), /Memeriksa kredensial/);
   });
 
   await t.test('7.2 Verified staff roles (admin, mentor) granted based on DB profile, even if enrollment query errors', async () => {
@@ -1392,9 +1405,8 @@ test('SUITE 7: LmsLayout client component privilege state & fail-closed checks',
     runLayoutCycle();
     await new Promise(r => setTimeout(r, 10));
 
-    assert.equal(hookStates[3], 'Super Admin');
-    assert.equal(hookStates[4], 'bootcamp');
-    assert.equal(hookStates[5], false); // isLoading
+    assert.equal(visibleSidebar()?.role, 'Super Admin');
+    assert.equal(visibleSidebar()?.tier, 'bootcamp');
     assert.equal(redirectedUrl, null);
   });
 
@@ -1414,9 +1426,8 @@ test('SUITE 7: LmsLayout client component privilege state & fail-closed checks',
     runLayoutCycle();
     await new Promise(r => setTimeout(r, 10));
 
-    assert.equal(hookStates[3], 'Siswa');
-    assert.equal(hookStates[4], 'junior');
-    assert.equal(hookStates[5], false);
+    assert.equal(visibleSidebar()?.role, 'Siswa');
+    assert.equal(visibleSidebar()?.tier, 'junior');
     assert.equal(syncRoleCalled, false); // NO role promotion in DB!
     assert.equal(redirectedUrl, null);
   });

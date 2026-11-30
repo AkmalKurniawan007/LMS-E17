@@ -119,10 +119,18 @@ export default function ProgramCurriculumBuilder({ params: paramsPromise }: { pa
   const handleSaveCurriculum = async () => {
     setIsSaving(true)
     setSyncMessage(null)
+    let savedCount = 0
     try {
-      // 1. Delete removed sessions safely
       if (deletedIds.length > 0) {
-        await supabase.from('program_sessions').delete().in('id', deletedIds)
+        const { data, error } = await supabase.from('program_sessions').delete()
+          .eq('program_id', params.programId).in('id', deletedIds).select('id,program_id')
+        if (error !== null) throw new Error(error?.message || 'Penghapusan sesi tidak dapat dikonfirmasi.')
+        const removed = new Set((data ?? []).filter(row => row.program_id === params.programId && deletedIds.includes(row.id)).map(row => row.id))
+        if (removed.size > 0) {
+          savedCount += removed.size
+          setDeletedIds(pending => pending.filter(id => !removed.has(id)))
+        }
+        if (removed.size !== new Set(deletedIds).size) throw new Error('Sebagian penghapusan sesi tidak dapat dikonfirmasi.')
       }
 
       // 2. Separate existing sessions (UPDATE) and new sessions (INSERT) to preserve Foreign Key integrity
@@ -138,45 +146,34 @@ export default function ProgramCurriculumBuilder({ params: paramsPromise }: { pa
         if (s.preview_video_url !== undefined) payload.preview_video_url = s.preview_video_url || null
         if (s.duration !== undefined) payload.duration = s.duration || null
 
-        if (s.id.startsWith('temp-')) {
-          // Insert new session
-          try {
-            await supabase.from('program_sessions').insert(payload)
-          } catch {
-            delete payload.video_url
-            delete payload.preview_video_url
-            delete payload.duration
-            await supabase.from('program_sessions').insert(payload)
-          }
-        } else {
-          // Update existing session, preserving ID and FK relations!
-          try {
-            await supabase.from('program_sessions').update(payload).eq('id', s.id)
-          } catch {
-            delete payload.video_url
-            delete payload.preview_video_url
-            delete payload.duration
-            await supabase.from('program_sessions').update(payload).eq('id', s.id)
-          }
+        const isNew = s.id.startsWith('temp-')
+        const query = isNew ? supabase.from('program_sessions').insert(payload)
+          : supabase.from('program_sessions').update(payload).eq('program_id', params.programId).eq('id', s.id)
+        const { data: row, error } = await query.select('id,program_id').single()
+        if (error !== null || !row?.id || row.program_id !== params.programId || (!isNew && row.id !== s.id)) {
+          throw new Error(`Sesi "${s.title}": ${error?.message || 'perubahan tidak dapat dikonfirmasi.'}`)
         }
+        savedCount++
+        if (isNew) setSessions(current => current.map(item => item.id === s.id ? { ...item, id: row.id } : item))
       }
 
       // 3. Auto-sync to Web Marketing if mapped
       if (marketingProgram?.id) {
         try {
           const syncRes = await syncCurriculumToMarketing(params.programId)
-          if (syncRes.success) {
-            setSyncMessage(`Kurikulum tersimpan dan berhasil disinkronkan ke Web Marketing (${syncRes.syncedCount} sesi).`)
-          }
+          if (!syncRes.success) throw new Error(syncRes.error || 'Hasil sinkronisasi tidak dapat dikonfirmasi.')
+          setSyncMessage(`Kurikulum tersimpan dan berhasil disinkronkan ke Web Marketing (${syncRes.syncedCount} sesi).`)
         } catch (syncErr) {
-          console.warn("Auto sync to marketing warning:", syncErr)
+          alert(`Kurikulum LMS tersimpan, tetapi sinkronisasi ke Web Marketing gagal: ${syncErr instanceof Error ? syncErr.message : 'hasil tidak dapat dikonfirmasi.'}`)
+          return
         }
       }
       
       alert("Struktur Sesi Kurikulum berhasil disimpan!")
-      fetchData()
+      await fetchData()
     } catch (error: any) {
-      alert("Gagal menyimpan kurikulum: " + error.message)
+      const partial = savedCount > 0 ? "Sebagian perubahan sudah tersimpan. " : ""
+      alert(`${partial}Gagal menyimpan kurikulum: ${error?.message || 'hasil penyimpanan tidak dapat dikonfirmasi.'}`)
     } finally {
       setIsSaving(false)
     }

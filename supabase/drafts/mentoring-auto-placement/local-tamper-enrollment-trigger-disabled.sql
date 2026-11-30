@@ -1,0 +1,1 @@
+ALTER TABLE public.enrollments DISABLE TRIGGER trg_guard_enrollments_canonical_order;

@@ -38,6 +38,26 @@ function createValidSession(userId) {
   };
 }
 
+async function pendingSignup() {
+  return { error: null, data: { user: { id: USER_A, identities: [{ id: 'fixture-identity' }] }, session: null } };
+}
+
+async function verifiedSignupOtp() {
+  return { error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } };
+}
+
+function enterSignupEmail(tree) {
+  const input = findElement(tree, (node) => node.type === 'input' && node.props.type === 'email');
+  assert.ok(input, 'Signup email input is present');
+  input.props.onChange({ target: { value: 'reader@example.test' } });
+}
+
+function verifySignupStep(tree) {
+  const step = findElement(tree, (node) => typeof node.props?.onVerify === 'function');
+  assert.ok(step, 'Signup must pass through the email OTP step');
+  return step.props.onVerify('123456');
+}
+
 // External Next request/response cookie boundary for the executed middleware matrix.
 function memoryCookies() {
   const values = new Map();
@@ -73,6 +93,9 @@ function createComponentHarness({
   const stateStore = new Map();
   let stateCursor = 0;
   const effectsQueue = [];
+  const layoutEffectsQueue = [];
+  const layoutEffects = [];
+  let layoutCursor = 0;
   let currentTransition = Promise.resolve();
 
   const router = {
@@ -108,8 +131,25 @@ function createComponentHarness({
     useEffect: (effect) => {
       effectsQueue.push(effect);
     },
+    useId: () => `test-id-${stateCursor++}`,
+    useRef: (initial) => harnessReact.useState(() => ({ current: initial }))[0],
+    useLayoutEffect: (effect, deps) => {
+      const i = layoutCursor++;
+      const previous = layoutEffects[i];
+      if (!previous || deps.some((dep, index) => !Object.is(dep, previous.deps[index]))) {
+        layoutEffectsQueue.push(() => {
+          previous?.cleanup?.();
+          layoutEffects[i] = { deps, cleanup: effect() };
+        });
+      }
+    },
   };
 
+  const completeProfile = async () => {
+    const result = await actionHandler();
+    // Older scenario fixtures describe the outcome and identity; an omitted role denotes a buyer.
+    return result?.ok === true && !Object.hasOwn(result, 'role') ? { ...result, role: null } : result;
+  };
   const mocks = {
     react: harnessReact,
     'next-intl': require('./intl-test-messages.cjs').nextIntlMock(() => locale),
@@ -132,11 +172,11 @@ function createComponentHarness({
       createClient: () => mockSupabase,
     },
     '../auth-actions': {
-      completeMarketingProfileAction: async () => actionHandler(),
+      completeMarketingProfileAction: completeProfile,
       recordSignupLeadAction: async () => leadHandler(),
     },
     '@/app/[locale]/(marketing)/pembeli/auth-actions': {
-      completeMarketingProfileAction: async () => actionHandler(),
+      completeMarketingProfileAction: completeProfile,
       recordSignupLeadAction: async () => leadHandler(),
     },
   };
@@ -160,6 +200,9 @@ function createComponentHarness({
         return {
           Button: (props) => React.createElement('button', props, props.children),
         };
+      }
+      if (id === '@/components/ui/input') {
+        return { Input: (props) => React.createElement('input', props) };
       }
       if (id === 'lucide-react') {
         const dummyIcon = (props) => React.createElement('svg', props);
@@ -212,6 +255,7 @@ function createComponentHarness({
 
   function resetCursor() {
     stateCursor = 0;
+    layoutCursor = 0;
   }
 
   function flushEffects() {
@@ -228,6 +272,7 @@ function createComponentHarness({
     mockWindow,
     resetCursor,
     flushEffects,
+    flushLayoutEffects: () => layoutEffectsQueue.splice(0).forEach((effect) => effect()),
     waitTransition: () => currentTransition,
     getState: (idx) => stateStore.get(idx),
   };
@@ -235,16 +280,17 @@ function createComponentHarness({
 
 function renderComponentTree(rootElement) {
   if (!rootElement) return null;
-  if (typeof rootElement.type === 'function') {
-    return renderComponentTree(rootElement.type(rootElement.props || {}));
-  }
-  if (rootElement.props && rootElement.props.children) {
-    const children = Array.isArray(rootElement.props.children) ? rootElement.props.children : [rootElement.props.children];
-    for (const child of children) {
-      if (child && typeof child.type === 'function') {
-        return renderComponentTree(child.type(child.props || {}));
-      }
-    }
+  if (rootElement.type === React.Suspense || typeof rootElement.type === 'function') {
+    const rendered = rootElement.type === React.Suspense
+      ? rootElement.props.children
+      : rootElement.type(rootElement.props || {});
+    const walk = (node) => {
+      if (Array.isArray(node)) return node.flatMap(walk);
+      if (!React.isValidElement(node)) return node;
+      if (['MarketingAuthShell', 'PasswordInput'].includes(node.type?.name)) return walk(node.type(node.props));
+      return node.props.children === undefined ? node : React.cloneElement(node, {}, walk(node.props.children));
+    };
+    return rootElement.type === React.Suspense ? renderComponentTree(rendered) : walk(rendered);
   }
   return rootElement;
 }
@@ -289,6 +335,37 @@ function extractText(node) {
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   return extractText(node.props?.children);
 }
+
+test('Marketing login and register toggle password visibility without changing autocomplete or submitting', () => {
+  for (const [entry, locale, autocomplete, show, hide] of [
+    ['login', 'id', 'current-password', 'Tampilkan kata sandi', 'Sembunyikan kata sandi'],
+    ['register', 'en', 'new-password', 'Show password', 'Hide password'],
+  ]) {
+    const harness = createComponentHarness({ locale });
+    const Page = harness.loadTs(`src/app/[locale]/(marketing)/pembeli/${entry}/page.tsx`).default;
+    const render = () => {
+      harness.resetCursor();
+      return renderComponentTree(Page());
+    };
+    const field = (tree) => findElement(tree, (n) => n.type === 'input' && n.props.autoComplete === autocomplete);
+    const toggle = (tree) => findElement(tree, (n) => n.type === 'button' && typeof n.props['aria-pressed'] === 'boolean');
+    let tree = render();
+    assert.equal(field(tree).props.type, 'password');
+    const reveal = toggle(tree);
+    assert.ok(reveal, `${entry} visibility toggle exists`);
+    assert.equal(reveal.props.type, 'button');
+    assert.equal(reveal.props['aria-label'], show);
+    assert.equal(reveal.props['aria-pressed'], false);
+    reveal.props.onClick();
+    tree = render();
+    assert.equal(field(tree).props.type, 'text');
+    assert.equal(toggle(tree).props['aria-pressed'], true);
+    assert.equal(toggle(tree).props['aria-label'], hide);
+    toggle(tree).props.onClick();
+    assert.equal(field(render()).props.type, 'password');
+    assert.deepEqual(harness.navigationCalls, []);
+  }
+});
 
 // ====================================================================
 // SUITE 1: Marketing Login Page Mocked Behavioral Probes
@@ -418,6 +495,23 @@ test('SUITE 1: Marketing Login Page Mocked Behavioral Probes', async (t) => {
     const pushCalls = harness.navigationCalls.filter(([op]) => op === 'push');
     assert.equal(pushCalls.length, 1);
     assert.equal(pushCalls[0][1], '/pembeli/kelas-saya');
+  });
+
+  await t.test('authenticated marketing password login uses canonical staff role rather than the requested checkout', async () => {
+    const harness = createComponentHarness({
+      locale: 'en',
+      searchParams: new URLSearchParams({ next: '/en/checkout?program=web&tier=complete' }),
+      mockSupabase: { auth: { signInWithPassword: async () => ({
+        data: { user: { id: USER_A }, session: createValidSession(USER_A) }, error: null,
+      }) } },
+      actionHandler: async () => ({ ok: true, userId: USER_A, role: 'mentor' }),
+    });
+    const { default: LoginPage } = harness.loadTs('src/app/[locale]/(marketing)/pembeli/login/page.tsx');
+    harness.resetCursor();
+    const tree = renderComponentTree(LoginPage());
+    await findElement(tree, (node) => node.type === 'form').props.onSubmit({ preventDefault() {} });
+    await harness.waitTransition();
+    assert.deepEqual(harness.navigationCalls, [['push', '/mentor'], ['refresh']]);
   });
 
   await t.test('1.5 Google OAuth navigates to /api/auth/google, restores loading on throw, and renders google_not_configured error', async () => {
@@ -600,15 +694,13 @@ test('SUITE 2: Marketing Register Page Mocked Behavioral Probes', async (t) => {
     assert.match(extractText(reRendered), /Gagal mendaftar akun/);
   });
 
-  await t.test('2.3 Signup with immediate session and missing profile enters partial profile retry/signout sequence bound to initial ID', async () => {
+  await t.test('2.3 Verified signup with missing profile enters partial profile retry/signout sequence bound to initial ID', async () => {
     let actions = 0;
     let currentActionId = USER_B; // First retry will return B (mismatch)
     const mockSupabase = {
       auth: {
-        signUp: async () => ({
-          error: null,
-          data: { user: { id: USER_A }, session: createValidSession(USER_A) },
-        }),
+        signUp: pendingSignup,
+        verifyOtp: verifiedSignupOtp,
         signOut: async () => ({ error: null }),
       },
     };
@@ -629,13 +721,18 @@ test('SUITE 2: Marketing Register Page Mocked Behavioral Probes', async (t) => {
     const RegisterPage = mod.default;
 
     harness.resetCursor();
+    enterSignupEmail(renderComponentTree(RegisterPage()));
+    harness.resetCursor();
     let tree = renderComponentTree(RegisterPage());
     const form = findElement(tree, (n) => n.type === 'form');
     assert.ok(form, 'Register form must exist');
 
-    // 1. Initial register submit
+    // 1. Register and verify the emailed code before attempting profile completion.
     await form.props.onSubmit({ preventDefault: () => {} });
     await harness.waitTransition();
+    assert.equal(actions, 0);
+    harness.resetCursor();
+    await verifySignupStep(renderComponentTree(RegisterPage()));
     assert.equal(actions, 1);
     assert.equal(harness.navigationCalls.filter(([op]) => op === 'push').length, 0);
 
@@ -751,17 +848,12 @@ test('SUITE 2: Marketing Register Page Mocked Behavioral Probes', async (t) => {
       const registerHarness = createComponentHarness({
         locale,
         searchParams: registerQuery,
-        mockSupabase: {
-          auth: {
-            signUp: async () => ({
-              error: null,
-              data: { user: { id: USER_A }, session: createValidSession(USER_A) },
-            }),
-          },
-        },
+        mockSupabase: { auth: { signUp: pendingSignup, verifyOtp: verifiedSignupOtp } },
         actionHandler: async () => ({ ok: true, userId: USER_A }),
       });
       const registerMod = registerHarness.loadTs('src/app/[locale]/(marketing)/pembeli/register/page.tsx');
+      registerHarness.resetCursor();
+      enterSignupEmail(renderComponentTree(registerMod.default()));
       registerHarness.resetCursor();
       const registerTree = renderComponentTree(registerMod.default());
       const form = findElement(registerTree, (n) => n.type === 'form');
@@ -769,6 +861,8 @@ test('SUITE 2: Marketing Register Page Mocked Behavioral Probes', async (t) => {
 
       await form.props.onSubmit({ preventDefault: () => {} });
       await registerHarness.waitTransition();
+      registerHarness.resetCursor();
+      await verifySignupStep(renderComponentTree(registerMod.default()));
 
       const pushCalls = registerHarness.navigationCalls.filter(([op]) => op === 'push');
       assert.equal(pushCalls.length, 1);
@@ -801,17 +895,12 @@ test('SUITE 2: Marketing Register Page Mocked Behavioral Probes', async (t) => {
     const registerHarness = createComponentHarness({
       locale: 'en',
       searchParams: registerQuery,
-      mockSupabase: {
-        auth: {
-          signUp: async () => ({
-            error: null,
-            data: { user: { id: USER_A }, session: createValidSession(USER_A) },
-          }),
-        },
-      },
+      mockSupabase: { auth: { signUp: pendingSignup, verifyOtp: verifiedSignupOtp } },
       actionHandler: async () => ({ ok: true, userId: USER_A }),
     });
     const registerMod = registerHarness.loadTs('src/app/[locale]/(marketing)/pembeli/register/page.tsx');
+    registerHarness.resetCursor();
+    enterSignupEmail(renderComponentTree(registerMod.default()));
     registerHarness.resetCursor();
     const registerTree = renderComponentTree(registerMod.default());
     const form = findElement(registerTree, (n) => n.type === 'form');
@@ -819,6 +908,8 @@ test('SUITE 2: Marketing Register Page Mocked Behavioral Probes', async (t) => {
 
     await form.props.onSubmit({ preventDefault: () => {} });
     await registerHarness.waitTransition();
+    registerHarness.resetCursor();
+    await verifySignupStep(renderComponentTree(registerMod.default()));
 
     const pushCalls = registerHarness.navigationCalls.filter(([op]) => op === 'push');
     assert.equal(pushCalls.length, 1);
@@ -1032,16 +1123,14 @@ test('SUITE 3: CheckoutLoginModal Mocked Behavioral Probes', async (t) => {
     assert.match(extractText(tree), /Pendaftaran berhasil.*periksa email/i);
   });
 
-  await t.test('3.4 Modal signup missing profile enters partial profile state, binds identity on retry', async () => {
+  await t.test('3.4 Verified modal signup missing profile enters partial profile state, binds identity on retry', async () => {
     let actions = 0;
     let retryUserId = USER_B;
     let closed = false;
     const mockSupabase = {
       auth: {
-        signUp: async () => ({
-          error: null,
-          data: { user: { id: USER_A }, session: createValidSession(USER_A) },
-        }),
+        signUp: pendingSignup,
+        verifyOtp: verifiedSignupOtp,
         signOut: async () => ({ error: null }),
       },
     };
@@ -1082,9 +1171,15 @@ test('SUITE 3: CheckoutLoginModal Mocked Behavioral Probes', async (t) => {
       },
     });
 
+    enterSignupEmail(tree);
+    harness.resetCursor();
+    tree = Modal({ isOpen: true, onClose: () => { closed = true; } });
     const form = findElement(tree, (n) => n.type === 'form');
     assert.ok(form);
     await form.props.onSubmit({ preventDefault: () => {} });
+    assert.equal(actions, 0);
+    harness.resetCursor();
+    await verifySignupStep(Modal({ isOpen: true, onClose: () => { closed = true; } }));
     assert.equal(actions, 1);
     assert.equal(closed, false);
 
@@ -1124,6 +1219,222 @@ test('SUITE 3: CheckoutLoginModal Mocked Behavioral Probes', async (t) => {
     assert.equal(pushCalls.length, 1);
     assert.match(pushCalls[0][1], /\/checkout\?program=web-dev&tier=complete/);
   });
+});
+
+// ====================================================================
+// Task 2b review: provider misconfiguration must not complete Web Marketing signup
+// ====================================================================
+test('immediate signup sessions are rejected before profile or checkout', async (t) => {
+  for (const [entry, locale] of [['register', 'id'], ['modal', 'en']]) {
+    for (const outcome of ['signed out', 'malformed', 'rejected', 'throws']) {
+      await t.test(`${entry}: local sign-out ${outcome}`, async () => {
+        const signOutCalls = [];
+        let profiles = 0;
+        let leads = 0;
+        let otpCalls = 0;
+        let closed = 0;
+        const harness = createComponentHarness({
+          locale,
+          searchParams: new URLSearchParams('program=web&tier=complete'),
+          mockSupabase: { auth: {
+            signUp: async () => ({ error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } }),
+            signOut: async (args) => {
+              signOutCalls.push(args);
+              if (outcome === 'throws') throw new Error('Synthetic transport failure');
+              if (outcome === 'rejected') return { error: { message: 'Synthetic sign-out rejection' } };
+              if (outcome === 'malformed') return {};
+              return { error: null };
+            },
+            resend: async () => { otpCalls++; },
+            verifyOtp: async () => { otpCalls++; },
+          } },
+          actionHandler: async () => { profiles++; return { ok: true, userId: USER_A }; },
+          leadHandler: async () => { leads++; return { ok: true, recorded: true }; },
+        });
+        const Component = harness.loadTs(entry === 'modal'
+          ? 'src/components/marketing/sections/CheckoutLoginModal.tsx'
+          : 'src/app/[locale]/(marketing)/pembeli/register/page.tsx').default;
+        const render = () => {
+          harness.resetCursor();
+          return entry === 'modal' ? Component({ isOpen: true, onClose: () => { closed++; } }) : renderComponentTree(Component());
+        };
+        let tree = render();
+        if (entry === 'modal') {
+          const tab = findElementsByType(tree, 'button').find((b) => /^Register$/i.test(extractText(b).trim()));
+          assert.ok(tab);
+          tab.props.onClick();
+          tree = render();
+        }
+        enterSignupEmail(tree);
+        tree = render();
+        await findElement(tree, (n) => n.type === 'form').props.onSubmit({ preventDefault() {} });
+        await harness.waitTransition();
+        assert.deepEqual(signOutCalls, [{ scope: 'local' }]);
+        assert.deepEqual({ profiles, leads, otpCalls, closed }, { profiles: 0, leads: 0, otpCalls: 0, closed: 0 });
+        assert.deepEqual(harness.navigationCalls, []);
+        tree = render();
+        assert.equal(findElement(tree, (n) => typeof n.props?.onVerify === 'function'), null);
+        const text = extractText(tree);
+        assert.match(text, locale === 'en' ? /Email verification is unavailable/ : /Verifikasi email belum tersedia/);
+        assert.doesNotMatch(text, /Pendaftaran berhasil|Registration successful|Account created/i);
+        const cleanupError = locale === 'en' ? /[Ff]ailed to sign out|[Cc]ould not sign out/ : /Gagal keluar akun/;
+        if (outcome === 'signed out') assert.doesNotMatch(text, cleanupError);
+        else assert.match(text, cleanupError);
+      });
+    }
+  }
+});
+
+// ====================================================================
+// Task 2a: Checkout dialog and signup label regressions
+// ====================================================================
+const modalPath = 'src/components/marketing/sections/CheckoutLoginModal.tsx';
+
+test('Task 2a: header registration label is localized', () => {
+  for (const [locale, label] of [['id', 'Daftar'], ['en', 'Sign up']]) {
+    const messages = JSON.parse(fs.readFileSync(path.join(ROOT, `src/messages/${locale}.json`), 'utf8'));
+    assert.equal(messages.Navbar.register_bootcamp, label, locale);
+  }
+});
+
+test('Task 2a: checkout dialog names the current view and labels each signup and login field', () => {
+  const harness = createComponentHarness();
+  const Modal = harness.loadTs(modalPath).default;
+  const render = () => {
+    harness.resetCursor();
+    return Modal({ isOpen: true, onClose: () => {} });
+  };
+  let tree = render();
+  for (const [types, title] of [[['email', 'password'], 'Login untuk lanjut'], [['text', 'email', 'password'], 'Buat akun baru']]) {
+    const dialog = findElement(tree, (node) => node.props?.role === 'dialog');
+    assert.ok(dialog.props['aria-labelledby'], 'Dialog has an accessible name');
+    assert.equal(extractText(findElement(dialog, (node) => node.props?.id === dialog.props['aria-labelledby'])), title);
+    assert.equal(findElement(dialog, (node) => node.type === 'button' && node.props['aria-label']).props.type, 'button');
+    const inputs = findElementsByType(dialog, 'input');
+    assert.deepEqual(inputs.map((input) => input.props.type), types);
+    assert.equal(new Set(inputs.map((input) => input.props.id)).size, types.length);
+    for (const input of inputs) {
+      assert.ok(input.props.id && findElement(dialog, (node) => node.type === 'label' && node.props.htmlFor === input.props.id));
+    }
+    if (types.length === 2) {
+      findElement(dialog, (node) => node.type === 'button' && extractText(node) === 'Register').props.onClick();
+      tree = render();
+    }
+  }
+});
+
+test('Task 2a: checkout login errors are announced and registration email hint describes its input', async () => {
+  const harness = createComponentHarness({
+    mockSupabase: { auth: { signInWithPassword: async () => ({ data: null, error: { message: 'invalid' } }) } },
+  });
+  const Modal = harness.loadTs(modalPath).default;
+  const render = () => {
+    harness.resetCursor();
+    return Modal({ isOpen: true, onClose: () => {} });
+  };
+  await findElement(render(), (node) => node.type === 'form').props.onSubmit({ preventDefault() {} });
+  const tree = render();
+  const alert = findElement(tree, (node) => node.props?.role === 'alert');
+  assert.ok(alert, 'Login failure should raise a live alert');
+  assert.ok(alert.props.id);
+  assert.equal(findElement(tree, (node) => node.type === 'form').props['aria-describedby'], alert.props.id);
+  findElement(tree, (node) => node.type === 'button' && extractText(node) === 'Register').props.onClick();
+  const emailInput = (tree) => findElement(tree, (node) => node.type === 'input' && node.props.type === 'email');
+  emailInput(render()).props.onChange({ target: { value: 'reader@example' } });
+  const register = render();
+  const input = emailInput(register);
+  assert.equal(input.props['aria-invalid'], true);
+  const hintId = input.props['aria-describedby'];
+  assert.ok(hintId);
+  assert.match(extractText(findElement(register, (node) => node.props?.id === hintId)), /email belum valid/i);
+});
+
+// Minimal fake focus boundary: no browser tabbing, visibility, or Motion lifecycle is simulated.
+function checkoutFocusFixture() {
+  const keyHandlers = new Set();
+  const document = {
+    addEventListener(type, callback) { if (type === 'keydown') keyHandlers.add(callback); },
+    removeEventListener(type, callback) { if (type === 'keydown') keyHandlers.delete(callback); },
+  };
+  class Element {
+    ownerDocument = document;
+    isConnected = true;
+    tabIndex = 0;
+    disabled = false;
+    focus() { document.activeElement = this; }
+    matches(selector) { return selector === ':disabled' && this.disabled; }
+    getClientRects() { return [1]; }
+  }
+  const first = new Element();
+  const middle = new Element();
+  const last = new Element();
+  const dialog = new Element();
+  dialog.querySelectorAll = () => [first, middle, last];
+  dialog.contains = (element) => [dialog, first, middle, last].includes(element);
+  document.defaultView = { HTMLElement: Element };
+  const press = (key, shiftKey = false) => {
+    const event = { key, shiftKey, target: document.activeElement, defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} };
+    for (const handle of keyHandlers) handle(event);
+    return event.defaultPrevented;
+  };
+  const harness = createComponentHarness({
+    mockWindow: { document, location: { origin: 'https://course.test' } },
+    mockSupabase: { auth: { signInWithPassword: async () => ({ data: null, error: { message: 'invalid' } }) } },
+  });
+  const Modal = harness.loadTs(modalPath).default;
+  const render = (isOpen, onClose, trigger) => {
+    harness.resetCursor();
+    const tree = Modal({ isOpen, onClose, trigger });
+    const dialogRef = findElement(tree, (node) => node.props?.role === 'dialog')?.props.ref;
+    if (dialogRef) dialogRef.current = dialog;
+    harness.flushLayoutEffects();
+    return tree;
+  };
+  return { document, Element, first, middle, last, press, render };
+}
+
+test('Task 2a: checkout close restores the explicit trigger over the previously focused element', () => {
+  const { document, Element, render } = checkoutFocusFixture();
+  const previous = new Element();
+  const trigger = new Element();
+  const close = () => render(false, close, trigger);
+  previous.focus();
+  const tree = render(true, close, trigger);
+  findElement(tree, (node) => node.type === 'button' && node.props['aria-label']).props.onClick();
+  assert.equal(document.activeElement, trigger, 'Restore the clicked button even when pointer activation did not focus it');
+
+  previous.focus();
+  render(true, close);
+  render(false, close);
+  assert.equal(document.activeElement, previous, 'Programmatic opening restores a viable prior focus');
+});
+
+test('Task 2a: checkout moves focus inside, wraps tabbing around enabled controls, and Escape closes while pending', async () => {
+  const { document, Element, first, middle, last, press, render } = checkoutFocusFixture();
+  let closes = 0;
+  const close = () => { closes++; render(false, close); };
+  const trigger = new Element();
+  trigger.focus();
+  const tree = render(true, close);
+  assert.equal(document.activeElement, first, 'Focus must move to the first control on entry');
+  assert.equal(press('Tab'), false, 'Native Tab should handle interior movement');
+  assert.equal(press('Tab', true), true);
+  assert.equal(document.activeElement, last);
+  assert.equal(press('Tab'), true);
+  assert.equal(document.activeElement, first);
+  last.disabled = true;
+  assert.equal(press('Tab', true), true);
+  assert.equal(document.activeElement, middle, 'A disabled last control is skipped');
+
+  const submit = findElement(tree, (node) => node.type === 'form').props.onSubmit({ preventDefault() {} });
+  const pending = render(true, close);
+  assert.equal(findElement(pending, (node) => node.type === 'button' && node.props.type === 'submit').props.disabled, true);
+  assert.equal(press('Escape'), true);
+  assert.equal(closes, 1);
+  assert.equal(document.activeElement, trigger);
+  assert.equal(press('Escape'), false, 'Closed dialog no longer handles keys');
+  await submit;
 });
 
 // ====================================================================
@@ -1216,8 +1527,9 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
       auth: {
         signUp: async () => {
           regSignupCount++;
-          return { error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } };
+          return pendingSignup();
         },
+        verifyOtp: verifiedSignupOtp,
         signOut: async () => {
           regSignoutCalls++;
           if (regSignoutMode === 'malformed') return {};
@@ -1236,7 +1548,9 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
     const regMod = regHarness.loadTs('src/app/[locale]/(marketing)/pembeli/register/page.tsx');
     const RegisterPage = regMod.default;
 
-    // Enter partial state through initial register submit
+    // Enter partial state after verification.
+    regHarness.resetCursor();
+    enterSignupEmail(renderComponentTree(RegisterPage()));
     regHarness.resetCursor();
     let regTree = renderComponentTree(RegisterPage());
     const regForm = findElement(regTree, (n) => n.type === 'form');
@@ -1244,6 +1558,8 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
     await regForm.props.onSubmit({ preventDefault: () => {} });
     await regHarness.waitTransition();
     assert.equal(regSignupCount, 1);
+    regHarness.resetCursor();
+    await verifySignupStep(renderComponentTree(RegisterPage()));
 
     // Register malformed {}
     regHarness.resetCursor();
@@ -1300,8 +1616,9 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
       auth: {
         signUp: async () => {
           modalSignupCount++;
-          return { error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } };
+          return pendingSignup();
         },
+        verifyOtp: verifiedSignupOtp,
         signOut: async () => {
           modalSignoutCalls++;
           if (modalSignoutMode === 'malformed') return {};
@@ -1329,10 +1646,15 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
 
     modalHarness.resetCursor();
     modalTree = ModalComponent({ isOpen: true, onClose: () => { modalClosed = true; } });
+    enterSignupEmail(modalTree);
+    modalHarness.resetCursor();
+    modalTree = ModalComponent({ isOpen: true, onClose: () => { modalClosed = true; } });
     const modalForm = findElement(modalTree, (n) => n.type === 'form');
     assert.ok(modalForm);
     await modalForm.props.onSubmit({ preventDefault: () => {} });
     assert.equal(modalSignupCount, 1);
+    modalHarness.resetCursor();
+    await verifySignupStep(ModalComponent({ isOpen: true, onClose: () => { modalClosed = true; } }));
 
     // Modal malformed {}
     modalHarness.resetCursor();
@@ -1469,13 +1791,16 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
           auth: {
             signUp: async (input) => {
               emailRedirectTo = input.options.emailRedirectTo;
-              return { error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } };
+              return pendingSignup();
             },
+            verifyOtp: verifiedSignupOtp,
           },
         },
         actionHandler: async () => ({ ok: true, userId: USER_A }),
       });
       const regMod = regHarness.loadTs('src/app/[locale]/(marketing)/pembeli/register/page.tsx');
+      regHarness.resetCursor();
+      enterSignupEmail(renderComponentTree(regMod.default()));
       regHarness.resetCursor();
       const regTree = renderComponentTree(regMod.default());
 
@@ -1484,6 +1809,9 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
       assert.ok(form, `Register form must exist for ${sc.name}`);
       await form.props.onSubmit({ preventDefault: () => {} });
       await regHarness.waitTransition();
+      assert.deepEqual(regHarness.navigationCalls, []);
+      regHarness.resetCursor();
+      await verifySignupStep(renderComponentTree(regMod.default()));
 
       // Step E: Assert resulting push target
       const pushes = regHarness.navigationCalls.filter(([op]) => op === 'push');
@@ -1653,10 +1981,10 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
             locale: 'en',
             searchParams: new URLSearchParams({ program: 'web-dev', tier: 'junior', modules: USER_A,
               next: '/en/belajar-mandiri/web-dev?program=web-dev' }),
-            mockSupabase: { auth: { signUp: async () => {
-              signupCount++;
-              return { error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } };
-            } } },
+            mockSupabase: { auth: {
+              signUp: async () => { signupCount++; return pendingSignup(); },
+              verifyOtp: verifiedSignupOtp,
+            } },
             actionHandler: async () => { actionCalls++; if (nextActionRes instanceof Error) throw nextActionRes; return nextActionRes; },
           });
           const Component = harness.loadTs(entry === 'modal'
@@ -1673,10 +2001,15 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
             tab.props.onClick();
             tree = render();
           }
+          enterSignupEmail(tree);
+          tree = render();
           const form = findElement(tree, (n) => n.type === 'form');
           assert.ok(form);
           await form.props.onSubmit({ preventDefault() {} });
           await harness.waitTransition();
+          assert.equal(actionCalls, 0);
+          if (initial === 'thrown') await assert.rejects(verifySignupStep(render()), /Synthetic action transport rejection/);
+          else await verifySignupStep(render());
 
           const assertRecovery = (calls) => {
             tree = render();
@@ -1741,13 +2074,18 @@ test('SUITE 4: Fix Round 4 Boundary Probes', async (t) => {
             const harness = createComponentHarness({
               locale: expectedLocale,
               searchParams: new URLSearchParams({ program, tier: 'junior', modules: ids, next }),
-              mockSupabase: { auth: {
-                signInWithPassword: async () => {
-                  passwordCalls++;
-                  return { error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } };
+              mockSupabase: {
+                auth: {
+                  signInWithPassword: async () => {
+                    passwordCalls++;
+                    return { error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } };
+                  },
+                  getUser: async () => ({ error: null, data: { user: { id: USER_A } } }),
                 },
-                getUser: async () => ({ error: null, data: { user: { id: USER_A } } }),
-              } },
+                from: () => ({ select: () => ({ eq: () => ({
+                  single: async () => ({ data: { id: USER_A, role: null }, error: null }),
+                }) }) }),
+              },
               actionHandler: async () => { profileCalls++; return { ok: true, userId: USER_A }; },
             });
             const Page = harness.loadTs('src/app/[locale]/(marketing)/pembeli/login/page.tsx').default;
@@ -1830,22 +2168,28 @@ test('SUITE 6: Email code (OTP) verification for marketing sign-up and login', a
     input.props.onChange({ target: { value } });
   };
 
-  await t.test('6.1 Register waits for the emailed code, verifies it as type email, then binds profile, records lead and navigates', async () => {
+  await t.test('6.1 Register waits for OTP, handles resend limits and address correction, then completes the corrected account', async () => {
+    const signupAddresses = [];
     let signUpArgs = null;
     let verifyArgs = null;
+    let resendArgs = null;
     let actionCalls = 0;
     let leadCalls = 0;
     const mockSupabase = {
       auth: {
         signUp: async (args) => {
           signUpArgs = args;
+          signupAddresses.push(args.email);
           return { error: null, data: { user: { id: USER_A, identities: [{ id: 'identity-1' }] }, session: null } };
         },
         verifyOtp: async (args) => {
           verifyArgs = args;
           return { error: null, data: { user: { id: USER_A }, session: createValidSession(USER_A) } };
         },
-        resend: async () => ({ error: null, data: {} }),
+        resend: async (args) => {
+          resendArgs = args;
+          return { error: { code: 'over_email_send_rate_limit', status: 429 } };
+        },
       },
     };
     const harness = createComponentHarness({
@@ -1859,14 +2203,14 @@ test('SUITE 6: Email code (OTP) verification for marketing sign-up and login', a
     harness.resetCursor();
     let tree = renderComponentTree(RegisterPage());
     fill(tree, 'register-name', 'Ani Tester');
-    fill(tree, 'register-email', 'ani@example.com');
+    fill(tree, 'register-email', 'typo@example.test');
     fill(tree, 'register-password', 'rahasia123');
     harness.resetCursor();
     tree = renderComponentTree(RegisterPage());
     await findElement(tree, (n) => n.type === 'form').props.onSubmit({ preventDefault: () => {} });
     await harness.waitTransition();
 
-    assert.equal(signUpArgs.email, 'ani@example.com');
+    assert.equal(signUpArgs.email, 'typo@example.test');
     assert.equal(signUpArgs.options.data.full_name, 'Ani Tester');
     assert.equal(Object.hasOwn(signUpArgs.options.data, 'signup_source'), false, 'Lead must not be recorded by the DB trigger before verification');
     assert.equal(actionCalls, 0);
@@ -1876,8 +2220,26 @@ test('SUITE 6: Email code (OTP) verification for marketing sign-up and login', a
     tree = renderComponentTree(RegisterPage());
     assert.match(extractText(tree), /Pendaftaran berhasil.*kode verifikasi/i);
     assert.equal(findElement(tree, (n) => n.type === 'form'), null, 'Sign-up form is replaced by the code step');
-    const otp = findOtpStep(tree);
-    assert.ok(otp, 'Code step must be shown');
+    const initialOtp = findOtpStep(tree);
+    assert.equal(initialOtp.props.email, 'typo@example.test');
+    assert.equal(await initialOtp.props.onResend(), 'otp_rate_limit');
+    assert.equal(resendArgs.type, 'signup');
+    assert.equal(resendArgs.email, 'typo@example.test');
+    assert.equal(actionCalls, 0);
+    assert.equal(harness.navigationCalls.length, 0);
+    initialOtp.props.onBack();
+    harness.resetCursor();
+    tree = renderComponentTree(RegisterPage());
+    fill(tree, 'register-email', 'ani@example.com');
+    fill(tree, 'register-password', 'rahasia123');
+    harness.resetCursor();
+    tree = renderComponentTree(RegisterPage());
+    await findElement(tree, (n) => n.type === 'form').props.onSubmit({ preventDefault() {} });
+    await harness.waitTransition();
+    assert.deepEqual(signupAddresses, ['typo@example.test', 'ani@example.com']);
+    assert.equal(actionCalls, 0);
+    harness.resetCursor();
+    const otp = findOtpStep(renderComponentTree(RegisterPage()));
     assert.equal(otp.props.email, 'ani@example.com');
 
     const failure = await otp.props.onVerify('123456');
@@ -1885,7 +2247,7 @@ test('SUITE 6: Email code (OTP) verification for marketing sign-up and login', a
     assert.deepEqual(verifyArgs, { email: 'ani@example.com', token: '123456', type: 'email' });
     assert.equal(actionCalls, 1);
     assert.equal(leadCalls, 1);
-    assert.deepEqual(harness.navigationCalls.filter(([op]) => op === 'push'), [['push', '/']]);
+    assert.deepEqual(harness.navigationCalls.filter(([op]) => op === 'push'), [['push', '/pembeli/kelas-saya']]);
   });
 
   await t.test('6.2 Wrong or expired code returns otp_invalid and never binds the profile or navigates', async () => {
@@ -1967,7 +2329,7 @@ test('SUITE 6: Email code (OTP) verification for marketing sign-up and login', a
     assert.equal(await otp.props.onVerify('654321'), null);
     assert.deepEqual(verifyArgs, { email: 'ani@example.com', token: '654321', type: 'email' });
     assert.equal(leadCalls, 1);
-    assert.deepEqual(harness.navigationCalls.filter(([op]) => op === 'push'), [['push', '/en']]);
+    assert.deepEqual(harness.navigationCalls.filter(([op]) => op === 'push'), [['push', '/en/pembeli/kelas-saya']]);
   });
 
   await t.test('6.5 Checkout modal sign-up verifies the emailed code before closing and continuing to payment', async () => {

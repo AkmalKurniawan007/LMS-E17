@@ -283,11 +283,15 @@ test('SUITE 2: resolveLmsPostLoginDestination role routing and privilege escalat
     assert.equal(redirectLib.resolveLmsPostLoginDestination('mentor', '/mentor-evil'), '/mentor');
   });
 
-  await t.test('2.3 siswa defaults to /pembeli/kelas-saya and honors /siswa, /pembeli/, /profile without admin/mentor escalation', () => {
-    assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa'), '/pembeli/kelas-saya');
+  await t.test('2.3 siswa without explicit next lands on /siswa and honors /siswa, /pembeli/, /profile without admin/mentor escalation', () => {
+    assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa'), '/siswa');
+    assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa', null, 'en'), '/siswa');
+    assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa', '//evil.com'), '/siswa');
+    assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa', '/checkout?program=p&tier=complete'), '/checkout?program=p&tier=complete');
+    assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa', `/siswa/courses?batch=30000000-0000-4000-8000-000000000002`), '/siswa/courses?batch=30000000-0000-4000-8000-000000000002');
     assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa', '/siswa'), '/siswa');
     assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa', '/siswa/courses'), '/siswa/courses');
-    assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa', '/pembeli/kelas-saya'), '/pembeli/kelas-saya');
+    assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa', '/pembeli/akun'), '/pembeli/akun');
     assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa', '/profile'), '/profile');
     assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa', '/admin'), '/pembeli/kelas-saya');
     assert.equal(redirectLib.resolveLmsPostLoginDestination('siswa', '/mentor'), '/pembeli/kelas-saya');
@@ -305,6 +309,25 @@ test('SUITE 2: resolveLmsPostLoginDestination role routing and privilege escalat
     assert.equal(redirectLib.resolveLmsPostLoginDestination(null, '/mentor'), '/pembeli/kelas-saya');
     assert.equal(redirectLib.resolveLmsPostLoginDestination(null, '/siswa'), '/pembeli/kelas-saya');
     assert.equal(redirectLib.resolveLmsPostLoginDestination(null, '//evil.com'), '/pembeli/kelas-saya');
+  });
+
+  await t.test('students and buyers share the marketing allowlist, basket validation and locale fallback', () => {
+    const resolve = redirectLib.resolveLmsPostLoginDestination;
+    const modules = Array.from({ length: 50 }, (_, i) => `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`).join(',');
+    for (const role of [null, 'siswa']) {
+      const result = new URL(resolve(role, `/en/checkout?program=web&tier=complete&modules=${modules}`), 'https://course.test');
+      assert.equal(result.pathname, '/en/checkout');
+      assert.equal(result.searchParams.get('program'), 'web');
+      assert.equal(result.searchParams.get('tier'), 'complete');
+      assert.equal(result.searchParams.get('modules'), modules);
+      assert.equal(resolve(role, '/pembeli/login'), '/pembeli/kelas-saya');
+      assert.equal(resolve(role, '/en/program-preview'), '/en/pembeli/kelas-saya');
+      assert.equal(resolve(role, '/checkout?program=p&PROGRAM=q&tier=complete'), '/pembeli/kelas-saya');
+      assert.equal(resolve(role, '/checkout?program=p&tier=complete&price=1'), '/checkout?program=p&tier=complete');
+      assert.equal(resolve(role, '/en/program/web'), '/en/program/web');
+    }
+    assert.equal(resolve(null, '/en/siswa/courses'), '/en/pembeli/kelas-saya');
+    assert.equal(resolve('siswa', '/siswa/courses'), '/siswa/courses');
   });
 
   await t.test('2.5 unknown or malformed roles fail closed to /pembeli/kelas-saya ignoring next', () => {
@@ -441,7 +464,7 @@ test('SUITE 3: LMS OAuth Callback Route Handler Behavioral Probes', async (t) =>
       { role: 'mentor', next: '', expected: '/mentor' },
       { role: 'mentor', next: '%2Fmentor%2Fbatches', expected: '/mentor/batches' },
       { role: 'mentor', next: '%2Fadmin', expected: '/mentor' },
-      { role: 'siswa', next: '', expected: '/pembeli/kelas-saya' },
+      { role: 'siswa', next: '', expected: '/siswa' },
       { role: 'siswa', next: '%2Fsiswa', expected: '/siswa' },
       { role: 'siswa', next: '%2Fadmin', expected: '/pembeli/kelas-saya' },
       { role: null, next: '', expected: '/pembeli/kelas-saya' },
@@ -545,6 +568,35 @@ test('SUITE 4: LMS Login Server Action Behavioral Probes', async (t) => {
     assert.equal(missingProfileRes.redirectUrl, null);
   });
 
+  await t.test('exact batch survives the anonymous redirect and password login only for siswa', async () => {
+    const middleware = loadTsModule('src/utils/supabase/middleware.ts', {
+      '@supabase/ssr': { createServerClient: () => ({ auth: {
+        getUser: async () => ({ data: { user: null }, error: null }),
+      } }) },
+      'next/server': { NextResponse: NextResponseMock },
+    });
+    const exact = `/siswa/courses?batch=${generateUuid(42)}`;
+    const response = await middleware.updateSession(createMockRequest(`https://course.test${exact}`));
+    const next = new URL(response.headers.get('location')).searchParams.get('next');
+    for (const [role, expected] of [['siswa', exact], ['mentor', '/mentor'], [null, '/pembeli/kelas-saya']]) {
+      const actions = loadActions({
+        auth: { signInWithPassword: async () => ({
+          data: { user: { id: USER_A }, session: createValidSession(USER_A) }, error: null,
+        }) },
+        from: () => ({ select: () => ({ eq: () => ({
+          single: async () => ({ data: { id: USER_A, role }, error: null }),
+        }) }) }),
+      });
+      const submit = (target) => actions.login(null, makeForm({ email: 'user@test.invalid', password: 'dummy', next: target }));
+      assert.equal((await submit(next)).redirectUrl, expected);
+      if (role !== 'siswa') continue;
+      for (const unsafe of ['//evil.test?batch=id', '/siswa/%5c?batch=id', '%68ttps%3a%2f%2fevil.test', '/admin/batches?batch=id']) {
+        // Unsafe next is discarded (no explicit safe next => /siswa); a safe but foreign LMS area keeps the buyer fallback.
+        assert.equal((await submit(unsafe)).redirectUrl, unsafe.startsWith('/admin') ? '/pembeli/kelas-saya' : '/siswa');
+      }
+    }
+  });
+
   await t.test('4.2 Honors remember-me cookieMaxAge and routes per role + safe next', async () => {
     const cases = [
       { role: 'admin', next: '/admin/batches', remember: 'on', expectedMaxAge: 8 * 60 * 60, expectedUrl: '/admin/batches' },
@@ -552,7 +604,7 @@ test('SUITE 4: LMS Login Server Action Behavioral Probes', async (t) => {
       { role: 'super_admin', next: '/siswa', remember: undefined, expectedMaxAge: undefined, expectedUrl: '/admin' },
       { role: 'mentor', next: '/mentor/projects', remember: undefined, expectedMaxAge: undefined, expectedUrl: '/mentor/projects' },
       { role: 'siswa', next: '/siswa', remember: 'on', expectedMaxAge: 8 * 60 * 60, expectedUrl: '/siswa' },
-      { role: 'siswa', next: '', remember: undefined, expectedMaxAge: undefined, expectedUrl: '/pembeli/kelas-saya' },
+      { role: 'siswa', next: '', remember: undefined, expectedMaxAge: undefined, expectedUrl: '/siswa' },
       { role: 'siswa', next: '/admin', remember: undefined, expectedMaxAge: undefined, expectedUrl: '/pembeli/kelas-saya' },
       { role: null, next: '/', remember: undefined, expectedMaxAge: undefined, expectedUrl: '/' },
       { role: null, next: '/admin', remember: undefined, expectedMaxAge: undefined, expectedUrl: '/pembeli/kelas-saya' },
@@ -571,7 +623,7 @@ test('SUITE 4: LMS Login Server Action Behavioral Probes', async (t) => {
           from: () => ({
             select: () => ({
               eq: () => ({
-                single: async () => ({ data: { role: tc.role }, error: null }),
+                single: async () => ({ data: { id: USER_A, role: tc.role }, error: null }),
               }),
             }),
           }),

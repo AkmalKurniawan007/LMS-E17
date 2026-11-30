@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { isStrictUuid } from '@/lib/sensitive-read-auth.server'
+import { canStaffManageBatch } from '@/lib/mentor-authority.server'
+import { requireFinalProjectEnrollment } from '@/lib/final-project.server'
 import {
   createSignedFileUrl,
   extractTaskSubmissionPath,
@@ -32,31 +34,22 @@ export async function GET(_request: Request, { params }: { params: Promise<{ sub
   const admin = createAdminClient()
   const { data: submission, error } = await admin
     .from('task_submissions')
-    .select('id, user_id, file_url, tasks:task_id ( sessions:session_id ( batch_id ) )')
+    .select('id, user_id, file_url, tasks:task_id ( is_final_project, sessions:session_id ( batch_id ) )')
     .eq('id', submissionId)
     .maybeSingle()
   if (error || !submission) return notFound()
 
+  const task = Array.isArray(submission.tasks) ? submission.tasks[0] : submission.tasks
+  if (!task) return notFound()
+  const session = Array.isArray(task.sessions) ? task.sessions[0] : task.sessions
+  const batchId = session?.batch_id
   let allowed = submission.user_id === viewerId
-  if (!allowed) {
-    const { data: viewer } = await admin.from('users').select('role').eq('id', viewerId).maybeSingle()
-    if (viewer?.role === 'admin') {
-      allowed = true
-    } else if (viewer?.role === 'mentor') {
-      const task = (Array.isArray(submission.tasks) ? submission.tasks[0] : submission.tasks) as
-        | { sessions?: { batch_id?: string | null } | { batch_id?: string | null }[] | null }
-        | null
-      const session = Array.isArray(task?.sessions) ? task?.sessions[0] : task?.sessions
-      const batchId = session?.batch_id
-      if (isStrictUuid(batchId)) {
-        const { data: assignment } = await admin
-          .from('batch_mentors')
-          .select('batch_id')
-          .eq('batch_id', batchId)
-          .eq('mentor_id', viewerId)
-          .maybeSingle()
-        allowed = Boolean(assignment)
-      }
+  if (allowed && task.is_final_project) {
+    allowed = Boolean(await requireFinalProjectEnrollment(viewerId, batchId).catch(() => null))
+  } else if (!allowed) {
+    const { data: viewer, error: viewerError } = await admin.from('users').select('role').eq('id', viewerId).maybeSingle()
+    if (!viewerError && (viewer?.role === 'admin' || viewer?.role === 'mentor')) {
+      allowed = await canStaffManageBatch({ userId: viewerId, role: viewer.role }, batchId)
     }
   }
   // 404 juga untuk yang tidak berhak, agar keberadaan berkas tidak bocor.

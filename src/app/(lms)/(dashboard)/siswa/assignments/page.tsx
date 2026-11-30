@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import { taskSubmissionFileHref, taskSubmissionObjectPath } from "@/lib/private-file-links"
 import { toast } from "sonner"
-import { submitBnspTask } from "./bnsp-actions"
+import { submitBnspTask, submitClassAssignment } from "./bnsp-actions"
 import { Tier, hasCapability, isEnrollmentTier, EnrollmentTier } from "@/lib/access-tier"
 import { getOwnedClassEnrollments, getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 
@@ -87,13 +87,13 @@ export default function SiswaAssignmentsPage() {
       return
     }
 
-    // 3. Fetch task submissions
-    const { data: rawSubmissions, error: submissionsError } = await supabase
+    // Do not fetch final project submissions through the assignments list.
+    const taskIds = sessionsData.flatMap(session => (session.tasks || []).filter(task => !task.is_final_project).map(task => task.id))
+    const { data: submissionsData } = taskIds.length ? await supabase
       .from('task_submissions')
       .select('*, manual_grades(score)')
       .eq('user_id', userId)
-
-    const submissionsData = submissionsError ? [] : rawSubmissions
+      .in('task_id', taskIds) : { data: [] }
 
     // Build unified array
     const combinedAssignments: any[] = []
@@ -158,7 +158,7 @@ export default function SiswaAssignmentsPage() {
   }
 
   const handleSubmit = async (taskId: string) => {
-    const text = submissionTexts[taskId]
+    const text = (submissionTexts[taskId] || '').trim()
     const file = selectedFiles[taskId]
     
     if ((!text || text.trim() === '') && !file) {
@@ -207,20 +207,8 @@ export default function SiswaAssignmentsPage() {
         fileUrlToSave = storedFilePath
       }
 
-      if (targetAssignment.isBnsp) {
-        await submitBnspTask(taskId, fileUrlToSave, storedFilePath ? 'file_upload' : 'text')
-      } else {
-        const { error: dbError } = await supabase
-          .from('task_submissions')
-          .insert({
-            task_id: taskId,
-            user_id: userId,
-            file_url: fileUrlToSave,
-            submission_type: storedFilePath ? 'file_upload' : 'text'
-          })
-
-        if (dbError) throw dbError
-      }
+      const submit = targetAssignment.isBnsp ? submitBnspTask : submitClassAssignment
+      await submit(taskId, fileUrlToSave, storedFilePath ? 'file_upload' : 'text')
 
       toast.success("Tugas berhasil dikumpulkan!")
       setSubmissionTexts(prev => ({...prev, [taskId]: ""}))

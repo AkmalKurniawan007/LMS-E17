@@ -9,6 +9,10 @@ import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
 import QuizBuilderClient from "./quiz-builder-client"
 import { logAction } from "@/utils/logger-actions"
+import { getMentorBatchStudents } from '../../actions'
+import { startSession } from './actions'
+import { sessionStartState, formatSessionTimeRange } from '@/lib/session-schedule-window'
+import { MentoringPackageFilter, type PackageFilter } from '@/components/ui/mentoring-package-filter'
 
 export default function MentorSessionDetailPage({
   params,
@@ -20,7 +24,9 @@ export default function MentorSessionDetailPage({
   
   const [activeTab, setActiveTab] = React.useState<"info" | "materials" | "attendance">("info")
   const [session, setSession] = React.useState<any>(null)
-  const [students, setStudents] = React.useState<any[]>([])
+  const [roster, setRoster] = React.useState<{ batchId: string; students: NonNullable<Awaited<ReturnType<typeof getMentorBatchStudents>>> } | null>(null)
+  const [packageFilter, setPackageFilter] = React.useState<PackageFilter>('all')
+  const students = roster?.batchId === batchId ? roster.students.filter(s => packageFilter === 'all' || s.package === packageFilter) : []
   const [attendances, setAttendances] = React.useState<Record<string, any>>({})
   
   const [isLoading, setIsLoading] = React.useState(true)
@@ -39,47 +45,41 @@ export default function MentorSessionDetailPage({
 
   React.useEffect(() => {
     fetchSessionData()
-  }, [sessionId])
+  }, [batchId, sessionId])
 
   const fetchSessionData = async () => {
     setIsLoading(true)
     
+    const students = await getMentorBatchStudents(batchId).catch(() => null)
+    setRoster(students ? { batchId, students } : null)
+    if (!students) {
+      setSession(null)
+      setIsLoading(false)
+      return
+    }
+
     // Fetch session details + materials
     const { data: sessionData, error: sessionError } = await supabase
       .from('sessions')
       .select(`
         *,
-        batches ( name, start_date, end_date, programs(name) ),
+        batches ( name, start_date, end_date, timezone, programs(name) ),
         materials ( * ),
         tasks ( * ),
         quizzes ( * )
       `)
       .eq('id', sessionId)
+      .eq('batch_id', batchId)
       .single()
 
-    if (sessionError) {
+    if (sessionError || !sessionData) {
+      setSession(null)
+      setIsLoading(false)
       console.error("Error fetching session:", sessionError)
       toast.error("Gagal memuat data sesi")
+      return
     } else {
       setSession(sessionData)
-    }
-
-    // Fetch enrolled students
-    const { data: enrollmentsData } = await supabase
-      .from('enrollments')
-      .select(`
-        id,
-        users ( id, full_name, email, avatar_url )
-      `)
-      .eq('batch_id', batchId)
-      
-    if (enrollmentsData) {
-      setStudents(enrollmentsData.map((e: any) => ({
-        id: e.users?.id,
-        name: e.users?.full_name,
-        email: e.users?.email,
-        avatar_url: e.users?.avatar_url
-      })))
     }
 
     // Fetch attendances for this session
@@ -103,9 +103,25 @@ export default function MentorSessionDetailPage({
     if (!confirm(`Ubah status sesi menjadi ${newStatus === 'ongoing' ? 'Sedang Berjalan' : 'Selesai'}?`)) return
     
     setIsUpdatingStatus(true)
-    
+
+    if (newStatus === 'ongoing') {
+      // Window and authorization are re-checked on the server at click time.
+      const result = await startSession(batchId, sessionId).catch(() => ({ ok: false as const, error: 'Gagal memulai sesi.' }))
+      if (!result.ok) {
+        toast.error(result.error)
+      } else {
+        const { data: authData } = await supabase.auth.getUser()
+        if (authData.user) {
+          await logAction('mentor', 'Ubah Status Sesi', `Mengubah status sesi menjadi ${newStatus}`, { user_id: authData.user.id, target_id: sessionId })
+        }
+        toast.success("Status sesi berhasil diperbarui")
+      }
+      await fetchSessionData()
+      setIsUpdatingStatus(false)
+      return
+    }
+
     const updates: any = { status: newStatus }
-    if (newStatus === 'ongoing') updates.started_at = new Date().toISOString()
     if (newStatus === 'completed') updates.ended_at = new Date().toISOString()
 
     const { error } = await supabase
@@ -334,7 +350,8 @@ export default function MentorSessionDetailPage({
 
   if (!session) return <div>Sesi tidak ditemukan.</div>
 
-  const isBeforeBatchStart = session.batches?.start_date ? new Date() < new Date(session.batches.start_date) : false;
+  const startState = sessionStartState(session, session.batches?.timezone)
+  const timeRange = formatSessionTimeRange(session, session.batches?.timezone)
   
   // Format dates for min/max attributes on inputs
   const minDateTime = session.batches?.start_date ? new Date(session.batches.start_date).toISOString().slice(0, 16) : undefined;
@@ -376,11 +393,11 @@ export default function MentorSessionDetailPage({
             {session.status === 'not_started' && (
               <Button 
                 onClick={() => handleUpdateStatus('ongoing')} 
-                disabled={isUpdatingStatus || isBeforeBatchStart} 
-                className={`font-bold ${isBeforeBatchStart ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-e17-primary text-e17-navy hover:bg-yellow-400'}`}
-                title={isBeforeBatchStart ? 'Batch belum dimulai' : ''}
+                disabled={isUpdatingStatus || !startState.canStart} 
+                className={`font-bold ${!startState.canStart ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-e17-primary text-e17-navy hover:bg-yellow-400'}`}
+                title={startState.message}
               >
-                <Play className="w-4 h-4 mr-2" /> {isBeforeBatchStart ? 'Menunggu Batch Dimulai' : 'Mulai Sesi Sekarang'}
+                <Play className="w-4 h-4 mr-2" /> {startState.canStart ? 'Mulai Sesi Sekarang' : startState.message}
               </Button>
             )}
             {session.status === 'ongoing' && (
@@ -451,8 +468,15 @@ export default function MentorSessionDetailPage({
                       <div>
                         <p className="text-xs text-slate-500">Tanggal</p>
                         <p className="font-semibold text-slate-800">
-                          {session.scheduled_at ? new Date(session.scheduled_at).toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : 'Belum ditentukan'}
+                          {session.scheduled_at ? new Date(session.scheduled_at).toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : 'Belum ditentukan'}
                         </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Clock className="h-5 w-5 text-slate-400" />
+                      <div>
+                        <p className="text-xs text-slate-500">Waktu</p>
+                        <p className="font-semibold text-slate-800">{timeRange || 'Jadwal belum lengkap'}</p>
                       </div>
                     </div>
                   </div>
@@ -785,6 +809,7 @@ export default function MentorSessionDetailPage({
                   Siswa dapat klik absen saat status sesi berjalan. Mentor dapat mengubah kehadiran secara manual.
                 </p>
               </div>
+              <MentoringPackageFilter value={packageFilter} onChange={setPackageFilter} />
             </div>
             
             {session.status === 'not_started' ? (
@@ -806,13 +831,14 @@ export default function MentorSessionDetailPage({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white">
+                    {students.length === 0 && <tr><td colSpan={3} className="px-6 py-4 text-slate-500">Tidak ada siswa yang sesuai dengan filter.</td></tr>}
                     {students.map(student => {
                       const att = attendances[student.id]
                       const isPresent = att?.source === 'roll_call_online' || att?.source === 'manual_override' || att?.source === 'manual'
                       const isAlpha = !att
 
                       return (
-                        <tr key={student.id} className="hover:bg-slate-50/50 transition-colors">
+                        <tr key={student.enrollmentId} className="hover:bg-slate-50/50 transition-colors">
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-3">
                               <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center overflow-hidden shrink-0 text-slate-500 font-bold text-xs">
@@ -825,6 +851,7 @@ export default function MentorSessionDetailPage({
                               <div>
                                 <p className="font-bold text-slate-800">{student.name}</p>
                                 <p className="text-xs text-slate-500">{student.email}</p>
+                                <p className="text-xs text-slate-500">{student.packageLabel || 'Paket belum terverifikasi'}</p>
                               </div>
                             </div>
                           </td>

@@ -16,6 +16,9 @@ const B2 = 'd2d2d2d2-d2d2-4d2d-8d2d-d2d2d2d2d2d2';
 const SUB1 = 'e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1'; // S1 di B1
 const SUB2 = 'e2e2e2e2-e2e2-4e2e-8e2e-e2e2e2e2e2e2'; // S2 di B2
 const SUB3 = 'e3e3e3e3-e3e3-4e3e-8e3e-e3e3e3e3e3e3'; // S1 menyimpan path milik S2
+const EN1 = '51515151-5151-4515-8515-515151515151';
+const EN2 = '52525252-5252-4525-8525-525252525252';
+const EN3 = '53535353-5353-4535-8535-535353535353';
 const PORT = 'f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1';
 const STORAGE = 'https://proj.supabase.co/storage/v1/object/public/task-submissions/';
 
@@ -26,7 +29,7 @@ function seed() {
       { id: M2, role: 'mentor', email: 'm2@x' }, { id: S1, role: 'siswa', email: 's1@x' }, { id: S2, role: 'siswa', email: 's2@x' },
     ],
     batch_mentors: [{ batch_id: B1, mentor_id: M1 }, { batch_id: B2, mentor_id: M2 }],
-    enrollments: [{ id: 'en1', user_id: S1, batch_id: B1 }, { id: 'en2', user_id: S2, batch_id: B2 }],
+    enrollments: [{ id: EN1, user_id: S1, batch_id: B1 }, { id: EN2, user_id: S2, batch_id: B2 }],
     sessions: [{ id: 'se1', batch_id: B1 }, { id: 'se2', batch_id: B2 }],
     tasks: [{ id: 't1', session_id: 'se1', is_final_project: false }, { id: 't2', session_id: 'se2', is_final_project: false }],
     task_submissions: [
@@ -48,18 +51,22 @@ function fakeDb(rows, writes) {
       let payload = null;
       const q = {
         select: () => q, order: () => q, limit: () => q, or: () => q,
-        eq: (k, v) => { filters.push((r) => r[k] === v); return q; },
+        eq: (k, v) => {
+          filters.push((r) => k === 'tasks.is_final_project'
+            ? rows.tasks.find(task => task.id === r.task_id)?.is_final_project === v : r[k] === v);
+          return q;
+        },
         in: (k, vs) => { filters.push((r) => vs.includes(r[k])); return q; },
         is: (k, v) => { filters.push((r) => (r[k] ?? null) === v); return q; },
         insert: (row) => { op = 'insert'; payload = row; return q; },
         update: (vals) => { op = 'update'; payload = vals; return q; },
         maybeSingle: async () => ({ data: match()[0] || null, error: null }),
-        single: async () => ({ data: match()[0] || null, error: null }),
+        single: async () => op === 'insert' ? run() : ({ data: match()[0] || null, error: null }),
         then: (a, b) => Promise.resolve(run()).then(a, b),
       };
       const match = () => (rows[table] || []).filter((r) => filters.every((f) => f(r)));
       const run = () => {
-        if (op === 'insert') { writes.push({ table, op, row: payload }); (rows[table] ||= []).push(payload); return { error: null }; }
+        if (op === 'insert') { writes.push({ table, op, row: payload }); (rows[table] ||= []).push(payload); return { data: { id: 'inserted', ...payload }, error: null }; }
         if (op === 'update') { const hit = match(); hit.forEach((r) => Object.assign(r, payload)); writes.push({ table, op, row: payload, count: hit.length }); return { error: null }; }
         return { data: match(), error: null };
       };
@@ -118,6 +125,56 @@ const STORAGE_LIB = 'src/lib/private-storage.server.ts';
 const ROUTE = 'src/app/api/files/task-submissions/[submissionId]/route.ts';
 const LOGGER = 'src/utils/logger-actions.ts';
 
+const FINAL_ACTION = 'src/app/(lms)/(dashboard)/siswa/assignments/bnsp-actions.ts';
+const ROSTER = 'src/app/(lms)/(dashboard)/mentor/batches/[batchId]/actions.ts';
+const FINAL_TASK = '11111111-1111-4111-8111-111111111111';
+
+function stage4Rows(tier, status = 'aktif') {
+  const rows = seed();
+  rows.tasks.push({ id: FINAL_TASK, is_final_project: true, is_bnsp: false, sessions: { batch_id: B1 } });
+  rows.enrollments = [
+    ...(tier === undefined ? [] : [{ id: EN1, user_id: S1, batch_id: B1, status, tier, checkout_order_id: null, batches: { program_id: B1 }, users: { id: S1, full_name: 'Student 1' } }]),
+    { id: EN2, user_id: S1, batch_id: B2, status: 'aktif', tier: 'complete', checkout_order_id: null, batches: { program_id: B2 } },
+  ];
+  return rows;
+}
+
+for (const [tier, status, allowed] of [
+  ['expert', 'aktif', false], ['complete', 'aktif', true], ['bootcamp', 'aktif', true],
+  ['junior', 'aktif', false], [undefined, 'aktif', false], ['complete', 'pending', false],
+]) {
+  test(`final project submission: ${tier ?? 'no enrollment'} (${status}) ${allowed ? 'allowed' : 'denied'}`, async () => {
+    const h = load(FINAL_ACTION, { user: S1, rows: stage4Rows(tier, status) });
+    assert.equal(typeof h.mod.submitFinalProject, 'function', 'final project needs a guarded server action');
+    const result = await h.mod.submitFinalProject(FINAL_TASK, 'Catatan proyek', 'text');
+    if (allowed) {
+      assert.equal(result.success, true);
+      assert.deepEqual(h.writes.map(w => [w.table, w.row.task_id, w.row.user_id]), [['task_submissions', FINAL_TASK, S1]]);
+    } else {
+      assert.match(result.error, /khusus peserta Paket 3/);
+      assert.deepEqual(h.writes, []);
+    }
+  });
+}
+
+test('mentor roster: only assigned batch gets server-verified package labels', async () => {
+  const rows = stage4Rows('expert');
+  rows.enrollments.push({ id: EN3, user_id: S2, batch_id: B1, status: 'aktif', tier: 'bootcamp', checkout_order_id: null, batches: { program_id: B1 }, users: { id: S2, full_name: 'Student 2' } });
+  assert.ok(fs.existsSync(ROSTER), 'batch roster needs a server authority boundary');
+  const roster = await load(ROSTER, { user: M1, rows }).mod.getMentorBatchStudents(B1);
+  assert.deepEqual(roster.map(s => s.packageLabel), ['Paket 2 · Mentoring Plus', 'Paket 3 · Pro Bootcamp (BNSP)']);
+  assert.equal(await load(ROSTER, { user: M2, rows }).mod.getMentorBatchStudents(B1), null);
+});
+
+test('final project file: expert owner and another student do not receive a signed URL', async () => {
+  const rows = stage4Rows('expert');
+  rows.task_submissions[0].tasks.is_final_project = true;
+  const call = (user) => load(ROUTE, { user, rows }).mod.GET(new Request('http://x'), { params: Promise.resolve({ submissionId: SUB1 }) });
+  assert.equal((await call(S1)).status, 404);
+  assert.equal((await call(S2)).status, 404);
+  assert.equal((await call(M1)).status, 302);
+});
+
 // ---------- path berkas privat ----------
 test('path storage: URL publik lama, path baru, dan penolakan path asing', () => {
   const lib = load(STORAGE_LIB).mod;
@@ -143,42 +200,69 @@ test('signTaskSubmissionFiles: berkas sendiri di-sign, URL storage asing disembu
 });
 
 // ---------- otorisasi mentor ----------
+function reviewRows(file, tier = 'complete') {
+  const rows = seed();
+  if (file === PROJECT) {
+    rows.tasks.forEach(task => { task.is_final_project = true; });
+    rows.task_submissions.forEach(sub => { sub.tasks.is_final_project = true; });
+    rows.enrollments.forEach(enrollment => Object.assign(enrollment, {
+      status: 'aktif', tier, checkout_order_id: null, batches: { program_id: enrollment.batch_id },
+    }));
+  }
+  return rows;
+}
+
 for (const file of [ASSIGN, PROJECT]) {
   const label = file.includes('projects') ? 'proyek' : 'tugas';
+  const as = (user) => load(file, { user, rows: reviewRows(file) });
   test(`gradeSubmission (${label}): mentor batch lain ditolak tanpa menulis apa pun`, async () => {
-    const h = load(file, { user: M1 });
+    const h = as(M1);
     const r = await h.mod.gradeSubmission(SUB2, 90, 'bagus');
     assert.equal(r.success, false);
     assert.match(r.error, /tidak ditugaskan/);
     assert.equal(h.writes.length, 0);
   });
   test(`gradeSubmission (${label}): siswa ditolak`, async () => {
-    const h = load(file, { user: S1 });
+    const h = as(S1);
     const r = await h.mod.gradeSubmission(SUB1, 100, 'x');
     assert.equal(r.success, false);
     assert.equal(h.writes.length, 0);
   });
   test(`gradeSubmission (${label}): mentor batch sendiri & admin berhasil`, async () => {
     for (const actor of [M1, ADMIN]) {
-      const h = load(file, { user: actor });
+      const h = as(actor);
       const r = await h.mod.gradeSubmission(SUB1, 88, 'ok');
       assert.equal(r.success, true, actor);
       const grade = h.writes.find((w) => w.table === 'manual_grades');
       assert.equal(grade.row.score, 88);
       assert.equal(grade.row.graded_by, actor);
-      assert.equal(grade.row.enrollment_id, 'en1');
+      assert.equal(grade.row.enrollment_id, EN1);
     }
   });
   test(`gradeSubmission (${label}): nilai di luar 0-100 ditolak`, async () => {
-    const r = await load(file, { user: M1 }).mod.gradeSubmission(SUB1, 101, '');
+    const r = await as(M1).mod.gradeSubmission(SUB1, 101, '');
     assert.equal(r.success, false);
   });
   test(`getSubmissionDetail (${label}): mentor batch lain mendapat null, mentor batch sendiri dapat signed URL`, async () => {
-    assert.equal(await load(file, { user: M1 }).mod.getSubmissionDetail(SUB2), null);
-    const detail = await load(file, { user: M1 }).mod.getSubmissionDetail(SUB1);
+    assert.equal(await as(M1).mod.getSubmissionDetail(SUB2), null);
+    const detail = await as(M1).mod.getSubmissionDetail(SUB1);
     assert.match(detail.link, /^https:\/\/signed\/task-submissions\//);
   });
 }
+
+test('final project queue: assigned mentor gets only Paket 3 rows and labels', async () => {
+  const rows = reviewRows(PROJECT, 'bootcamp');
+  const h = load(PROJECT, { user: M1, rows });
+  assert.deepEqual((await h.mod.getMentorSubmissions()).map(s => [s.id, s.packageLabel]), [
+    [SUB1, 'Paket 3 · Pro Bootcamp (BNSP)'], [SUB3, 'Paket 3 · Pro Bootcamp (BNSP)'],
+  ]);
+  rows.enrollments[0].tier = 'expert';
+  assert.deepEqual(await h.mod.getMentorSubmissions(), []);
+  assert.equal(await h.mod.getSubmissionDetail(SUB1), null);
+  assert.equal((await h.mod.gradeSubmission(SUB1, 80, 'review')).success, false);
+  assert.deepEqual(h.writes, []);
+  assert.equal(await load(ASSIGN, { user: M1, rows }).mod.getSubmissionDetail(SUB1), null);
+});
 
 test('getMentorSubmissions: siswa kosong; mentor hanya batchnya dengan tautan ter-sign', async () => {
   assert.deepEqual(await load(ASSIGN, { user: S1 }).mod.getMentorSubmissions(), []);
@@ -237,7 +321,7 @@ test('getAuditLogs hanya untuk admin dan memetakan baris tabel', async () => {
   const rows = seed();
   rows.audit_logs.push(
     { id: 'l1', user_id: S1, action_type: 'Pengumpulan Tugas', entity_type: 'activity_log', entity_id: null, old_values: null, new_values: { role: 'siswa', details: 'd', user_email: 's1@x', target_id: 't1' }, created_at: '2026-11-26T00:00:00Z' },
-    { id: 'l2', user_id: ADMIN, action_type: 'tier_change', entity_type: 'enrollment', entity_id: 'en1', old_values: { tier: 'expert' }, new_values: { tier: 'complete' }, created_at: '2026-11-26T01:00:00Z' },
+    { id: 'l2', user_id: ADMIN, action_type: 'tier_change', entity_type: 'enrollment', entity_id: EN1, old_values: { tier: 'expert' }, new_values: { tier: 'complete' }, created_at: '2026-11-26T01:00:00Z' },
   );
   assert.deepEqual(await load(LOGGER, { user: M1, rows }).mod.getAuditLogs(), []);
   const logs = await load(LOGGER, { user: ADMIN, rows }).mod.getAuditLogs();

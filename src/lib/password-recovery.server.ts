@@ -1,10 +1,12 @@
 import 'server-only'
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
-import { isAuthReceiptValid, isSignInReceiptValid } from '@/lib/marketing-auth-flow'
+import { buildMarketingAuthTarget, isAuthReceiptValid, isSignInReceiptValid, isSignOutReceiptValid } from '@/lib/marketing-auth-flow'
 import {
   configuredRecoveryOrigin, getRecoveryContext, recoveryState,
   validRecoveryEmail, validRecoveryPassword, validRecoveryProof,
-  type RecoveryContextInput, type RecoveryState,
+  type RecoveryContext, type RecoveryContextInput, type RecoveryState,
 } from '@/lib/password-recovery'
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -21,7 +23,10 @@ export async function requestPasswordRecovery(email: unknown, input: RecoveryCon
   if (!validRecoveryEmail(address)) return recoveryState('validation_error', context)
   const origin = configuredRecoveryOrigin(process.env.NEXT_PUBLIC_SITE_URL, process.env.NODE_ENV)
   if (!origin) return recoveryState('configuration_error', context)
-  const redirect = new URL('/update-password', origin)
+  const path = context.context === 'marketing'
+    ? `${context.locale === 'en' ? '/en' : ''}/pembeli/atur-ulang-password`
+    : '/update-password'
+  const redirect = new URL(path, origin)
   redirect.searchParams.set('context', context.context)
   redirect.searchParams.set('locale', context.locale)
   if (context.next !== null) redirect.searchParams.set('next', context.next)
@@ -39,23 +44,85 @@ export async function requestPasswordRecovery(email: unknown, input: RecoveryCon
   }
 }
 
-/** Explicit POST only. A cookie session, PKCE code, or client type flag is NOT recovery authority. */
-export async function completePasswordRecovery(proof: unknown, newPassword: unknown, input: RecoveryContextInput = {}): Promise<RecoveryState> {
-  const context = getRecoveryContext(input)
-  if (!validRecoveryProof(proof)) return recoveryState('invalid_proof', context)
-  if (!validRecoveryPassword(newPassword)) return recoveryState('validation_error', context)
-  let updating = false
+// A new name prevents the old path-scoped cookie from shadowing the root-scoped marker.
+const markerName = 'e17-password-recovery-v2'
+const markerLifetime = 600
+const markerOptions = () => ({
+  httpOnly: true, sameSite: 'strict' as const, secure: process.env.NODE_ENV === 'production', path: '/',
+})
+type RecoveryCookies = Awaited<ReturnType<typeof cookies>>
+
+function clearMarker(store: RecoveryCookies) {
+  store.set(markerName, '', { ...markerOptions(), maxAge: 0 })
+}
+
+// The signed marker is defense-in-depth, not the Supabase provider boundary.
+function markerSignature(secret: string, expiry: string, id: string, context: RecoveryContext): Buffer {
+  return createHmac('sha256', secret).update(JSON.stringify([markerName, expiry, id, context.context])).digest()
+}
+
+/** Explicit POST only: neither a normal session nor a PKCE code is proof. */
+export async function beginPasswordRecovery(proof: unknown, context: RecoveryContext): Promise<RecoveryState> {
+  const invalid = recoveryState('invalid_proof', context)
+  if (!validRecoveryProof(proof)) return invalid
   try {
+    const store = await cookies()
+    if (store.get(markerName)) clearMarker(store)
+    const secret = process.env.SUPABASE_SERVICE_ROLE_KEY
+    if (!secret) return invalid
     const supabase = await createClient()
     const verified: unknown = await supabase.auth.verifyOtp({ type: 'recovery', token_hash: proof })
-    if (!isSignInReceiptValid(verified)) return recoveryState('invalid_proof', context)
+    if (!isSignInReceiptValid(verified)) return invalid
     const id = verified.data.user.id
-    const fresh: unknown = await supabase.auth.getUser()
-    if (userId(fresh) !== id) return recoveryState('invalid_proof', context)
+    const account = await supabase.auth.getUser()
+    if (userId(account) !== id) return invalid
 
+    const expiry = String(Date.now() + markerLifetime * 1000)
+    const signature = markerSignature(secret, expiry, id, context)
+    store.set(markerName, `${expiry}.${signature.toString('hex')}`, { ...markerOptions(), maxAge: markerLifetime })
+    const email = account.data.user?.email
+    const state = recoveryState('verified', context)
+    return validRecoveryEmail(email) ? { ...state, email } : state
+  } catch {
+    return invalid
+  }
+}
+
+export async function completePasswordRecovery(newPassword: unknown, context: RecoveryContext): Promise<RecoveryState> {
+  const invalid = recoveryState('invalid_proof', context)
+  const store = await cookies()
+  const marker = store.get(markerName)?.value
+  if (marker === undefined) return invalid
+  const reject = () => {
+    clearMarker(store)
+    return invalid
+  }
+  let updating = false
+  try {
+    const secret = process.env.SUPABASE_SERVICE_ROLE_KEY
+    const match = marker.match(/^(\d{13})\.([a-f0-9]{64})$/)
+    if (!secret || !match || Number(match[1]) <= Date.now()) return reject()
+    const [, expiry, signature] = match
+    const supabase = await createClient()
+    const id = userId(await supabase.auth.getUser())
+    if (!id || Number(expiry) <= Date.now()) return reject()
+    if (!timingSafeEqual(Buffer.from(signature, 'hex'), markerSignature(secret, expiry, id, context))) return reject()
+    if (!validRecoveryPassword(newPassword, context.context)) return recoveryState('validation_error', context)
+
+    clearMarker(store)
     updating = true
     const updated: unknown = await supabase.auth.updateUser({ password: newPassword })
-    if (userId(updated) === id) return recoveryState('updated', context)
+    if (userId(updated) === id) {
+      const success = recoveryState('updated', context)
+      if (context.context !== 'marketing') return success
+      try {
+        if (isSignOutReceiptValid(await supabase.auth.signOut({ scope: 'local' }))) return success
+      } catch {
+        // A sign-out failure cannot undo the confirmed password update.
+      }
+      // A lingering recovery session could send staff from buyer login to the LMS.
+      return { ...success, loginHref: buildMarketingAuthTarget({ locale: context.locale }) }
+    }
     // The SDK also wraps lost responses/JSON failures as { user: null, error }.
     // Only recognized password-policy rejections establish a definite no-update outcome.
     const error = record(updated) && record(updated.error) ? updated.error : null
@@ -67,6 +134,6 @@ export async function completePasswordRecovery(proof: unknown, newPassword: unkn
     return recoveryState('unknown', context)
   } catch {
     // Proof may already be consumed; no fallback to a normal session and no automatic replay.
-    return recoveryState(updating ? 'unknown' : 'invalid_proof', context)
+    return updating ? recoveryState('unknown', context) : reject()
   }
 }

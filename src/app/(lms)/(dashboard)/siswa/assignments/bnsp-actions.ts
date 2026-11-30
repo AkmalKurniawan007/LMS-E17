@@ -4,22 +4,37 @@ import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { requireCapability } from '@/lib/access-tier.server'
 import { ensureBnspProgress } from '@/lib/bnsp.server'
+import { requireFinalProjectEnrollment } from '@/lib/final-project.server'
+import { isStrictUuid } from '@/lib/sensitive-read-auth.server'
+import { extractTaskSubmissionPath, parseSubmissionValue } from '@/lib/private-storage.server'
 
-/**
- * Server action submit tugas / portofolio BNSP:
- * - Guard requireCapability('bnsp_exam')
- * - Insert ke task_submissions
- * - Set bnsp_progress.portfolio_status = 'uploaded' dan portfolio_uploaded_at = now()
- */
-export async function submitBnspTask(
-  taskId: string,
-  fileUrl: string,
-  submissionType: 'file_upload' | 'text' = 'file_upload'
-) {
+type SubmissionType = 'file_upload' | 'text'
+
+export async function submitFinalProject(taskId: string, fileUrl: string, submissionType: SubmissionType) {
+  try {
+    return await submitTask(taskId, fileUrl, submissionType, 'final')
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Gagal mengumpulkan proyek akhir.' }
+  }
+}
+
+export async function submitBnspTask(taskId: string, fileUrl: string, submissionType: SubmissionType = 'file_upload') {
+  return submitTask(taskId, fileUrl, submissionType, 'bnsp')
+}
+
+export async function submitClassAssignment(taskId: string, fileUrl: string, submissionType: SubmissionType) {
+  return submitTask(taskId, fileUrl, submissionType, 'regular')
+}
+
+async function submitTask(taskId: string, fileUrl: string, submissionType: SubmissionType, kind: 'final' | 'bnsp' | 'regular') {
+  if (!isStrictUuid(taskId) || typeof fileUrl !== 'string' || !fileUrl.trim() ||
+      (submissionType !== 'text' && submissionType !== 'file_upload')) {
+    throw new Error('Kiriman tidak valid.')
+  }
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
 
-  if (!user) {
+  if (authError || !user) {
     throw new Error('Anda harus login terlebih dahulu.')
   }
 
@@ -28,7 +43,7 @@ export async function submitBnspTask(
   // Ambil task untuk memperoleh batch_id
   const { data: task, error: taskError } = await supabaseAdmin
     .from('tasks')
-    .select('id, is_bnsp, session_id, sessions(batch_id)')
+    .select('id, is_final_project, is_bnsp, deadline, sessions(batch_id)')
     .eq('id', taskId)
     .single()
 
@@ -36,16 +51,26 @@ export async function submitBnspTask(
     throw new Error('Tugas tidak ditemukan.')
   }
 
-  const batchId = (task.sessions as any)?.batch_id ?? null
+  const session = Array.isArray(task.sessions) ? task.sessions[0] : task.sessions
+  const batchId = session?.batch_id
+  const isFinal = task.is_final_project === true
+  const isBnsp = task.is_bnsp === true
+  if ((kind === 'final') !== isFinal || (!isFinal && (kind === 'bnsp') !== isBnsp)) {
+    throw new Error('Jenis tugas tidak cocok.')
+  }
   if (!batchId) throw new Error('Batch tugas tidak valid.')
-  const { enrollmentId } = await requireCapability(user.id, batchId, 'bnsp_exam')
-
-  if (!enrollmentId) {
-    throw new Error('Enrollment aktif tidak ditemukan untuk tugas ini.')
+  const enrollmentId = isFinal ? await requireFinalProjectEnrollment(user.id, batchId)
+    : (await requireCapability(user.id, batchId, isBnsp ? 'bnsp_exam' : 'live_session').catch(() => null))?.enrollmentId
+  if (!enrollmentId) throw new Error('Hak tugas pada batch ini tidak tersedia.')
+  if (task.deadline && new Date(task.deadline) < new Date()) throw new Error('Batas pengumpulan telah lewat.')
+  if (submissionType === 'file_upload') {
+    const { file } = parseSubmissionValue(fileUrl)
+    const path = extractTaskSubmissionPath(file, user.id)
+    if (!path?.startsWith(`${user.id}/${taskId}_`)) throw new Error('Berkas kiriman tidak valid.')
   }
 
-  // 1. Insert ke task_submissions
-  const { data: submission, error: subError } = await supabaseAdmin
+  // Kiriman biasa tidak memerlukan perubahan progres BNSP.
+  const { data: submission, error: subError } = await (isBnsp ? supabaseAdmin : supabase)
     .from('task_submissions')
     .insert({
       task_id: taskId,
@@ -56,9 +81,8 @@ export async function submitBnspTask(
     .select('id')
     .single()
 
-  if (subError) {
-    throw new Error(`Gagal menyimpan pengumpulan tugas: ${subError.message}`)
-  }
+  if (subError || !submission?.id) throw new Error('Gagal menyimpan pengumpulan tugas.')
+  if (!isBnsp) return { success: true, submissionId: submission.id } as const
 
   // 2. Pastikan bnsp_progress ada dan update status portofolio
   await ensureBnspProgress(enrollmentId)
@@ -86,6 +110,6 @@ export async function submitBnspTask(
 
   return {
     success: true,
-    submissionId: submission?.id,
-  }
+    submissionId: submission.id,
+  } as const
 }

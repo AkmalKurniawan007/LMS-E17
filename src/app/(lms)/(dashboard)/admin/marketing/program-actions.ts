@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
 import { getCachedActiveMarketingPrograms, revalidateMarketingCatalog } from '@/lib/marketing-catalog.server'
+import { mapBuyerRows, validateOverrideInput, type GrantKind, type OverrideMode, type VideoAccessBuyer } from '@/lib/video-access-buyers'
 
 // ================================================================
 // TYPES
@@ -418,12 +419,18 @@ export async function deleteCurriculumItem(itemId: string) {
     const auth = await verifyMarketingAdmin(supabase)
     if (!auth.ok) return { success: false, error: auth.error }
 
-    const { error } = await supabase
+    const { data: deleted, error } = await supabase
       .from('marketing_program_curriculum')
       .delete()
       .eq('id', itemId)
+      .select('id')
+      .maybeSingle()
 
+    if (error?.code === '23503' && error.message.includes('fk_module_lesson_curriculum_source')) {
+      return { success: false, error: 'Lepaskan video dari Modul Paket 1 sebelum menghapus sesi ini.' }
+    }
     if (error) return { success: false, error: error.message }
+    if (deleted?.id !== itemId) return { success: false, error: 'Sesi tidak ditemukan atau tidak dapat dihapus.' }
 
     revalidateMarketingCatalog()
     revalidatePath('/admin/marketing/programs')
@@ -442,7 +449,11 @@ export async function syncMarketingCurriculumWithLms(
   marketingProgramId: string,
   direction: 'pull_from_lms' | 'push_to_lms' = 'pull_from_lms'
 ) {
+  let fallbackWriteAttempted = false
   try {
+    if (direction !== 'pull_from_lms' && direction !== 'push_to_lms') {
+      return { success: false, error: 'Arah sinkronisasi tidak valid.' }
+    }
     const supabase = await createClient()
     const auth = await verifyMarketingAdmin(supabase)
     if (!auth.ok) return { success: false, error: auth.error }
@@ -457,7 +468,7 @@ export async function syncMarketingCurriculumWithLms(
       .eq('id', marketingProgramId)
       .single()
 
-    if (mpErr || !mp) {
+    if (mpErr !== null || !mp || mp.id !== marketingProgramId) {
       return { success: false, error: 'Program marketing tidak ditemukan.' }
     }
 
@@ -468,62 +479,85 @@ export async function syncMarketingCurriculumWithLms(
       }
     }
 
-    // 2. Try calling RPC function if already applied in database
-    try {
-      const { data: rpcData, error: rpcErr } = await supabase.rpc('sync_curriculum_lms_and_marketing', {
-        p_marketing_program_id: marketingProgramId,
-        p_direction: direction,
-      })
-      if (!rpcErr && rpcData?.success) {
-        revalidateMarketingCatalog()
-        revalidatePath('/admin/marketing/programs')
-        revalidatePath(`/admin/programs/${mp.lms_program_id}`)
-        return { success: true, syncedCount: rpcData.synced_count, direction }
-      }
-    } catch {
-      // Fallback to JS implementation
+    const revalidate = () => {
+      revalidateMarketingCatalog()
+      revalidatePath('/admin/marketing/programs')
+      revalidatePath(`/admin/programs/${mp.lms_program_id}`)
+    }
+    const rpc = await supabase.rpc('sync_curriculum_lms_and_marketing', {
+      p_marketing_program_id: marketingProgramId,
+      p_direction: direction,
+    })
+    if (rpc?.error === null && rpc.data?.success === true && rpc.data.direction === direction &&
+      Number.isSafeInteger(rpc.data.synced_count) && rpc.data.synced_count >= 0) {
+      revalidate()
+      return { success: true, syncedCount: rpc.data.synced_count, direction }
+    }
+    const missingRpc = rpc?.error?.code === 'PGRST202' || (rpc?.error?.code === '42883' &&
+      /function\s+(?:public\.)?sync_curriculum_lms_and_marketing\(/i.test(rpc.error.message))
+    if (rpc?.data !== null || !missingRpc) {
+      return { success: false, error: rpc?.error?.message || rpc?.data?.error || 'Hasil sinkronisasi tidak dapat diverifikasi.' }
     }
 
-    // 3. JS Fallback implementation
+    // A missing RPC is the only safe reason to use the non-transactional fallback.
+    const rows = <T>(receipt: { data: T[] | null; error: { message: string } | null }, label: string): T[] => {
+      if (receipt.error !== null || !Array.isArray(receipt.data)) throw new Error(receipt.error?.message || label)
+      return receipt.data
+    }
+    type SyncWriteRow = { id: string; program_id?: string; program_session_id?: string | null }
+    const saved = (receipt: { data: unknown; error: { message: string } | null }, matches: (row: SyncWriteRow) => boolean) => {
+      const row = receipt.data as SyncWriteRow | null
+      if (receipt.error !== null || !row || typeof row.id !== 'string' || !row.id || !matches(row)) {
+        throw new Error(receipt.error?.message || 'Hasil simpan sinkronisasi tidak cocok dengan sesi/program.')
+      }
+      return row
+    }
     if (direction === 'pull_from_lms') {
-      const { data: lmsSessions, error: sessErr } = await supabase
-        .from('program_sessions')
-        .select('*')
-        .eq('program_id', mp.lms_program_id)
-        .order('order_number', { ascending: true })
+      const refRows = rows(await serviceClient.from('course_module_lessons')
+        .select('program_id,curriculum_source_id').eq('program_id', marketingProgramId), 'Gagal membaca kaitan modul.')
+      if (refRows.some(row => row.program_id !== marketingProgramId || (row.curriculum_source_id !== null && typeof row.curriculum_source_id !== 'string'))) {
+        throw new Error('Daftar kaitan modul tidak valid.')
+      }
+      const linked = new Set(refRows.map(row => row.curriculum_source_id))
+      const sessionProof = 'id,program_id,program_session_id'
 
-      if (sessErr) throw sessErr
-
-      if (!lmsSessions || lmsSessions.length === 0) {
+      const lmsSessions = rows(await supabase.from('program_sessions').select('*')
+        .eq('program_id', mp.lms_program_id).order('order_number', { ascending: true }), 'Gagal membaca sesi LMS.')
+      if (lmsSessions.some(sess => sess.program_id !== mp.lms_program_id || !sess.id)) throw new Error('Daftar sesi LMS tidak cocok dengan program.')
+      if (lmsSessions.length === 0) {
         return { success: false, error: 'Program LMS ini belum memiliki sesi kurikulum.' }
       }
 
-      const { data: currentCurriculum } = await serviceClient
-        .from('marketing_program_curriculum')
-        .select('*')
-        .eq('program_id', marketingProgramId)
-
-      const currList = currentCurriculum || []
+      const currList = rows(await serviceClient.from('marketing_program_curriculum').select('*')
+        .eq('program_id', marketingProgramId).order('id'), 'Gagal membaca Kurikulum.')
+      if (currList.some(c => c.program_id !== marketingProgramId || !c.id ||
+        (c.program_session_id !== null && typeof c.program_session_id !== 'string'))) throw new Error('Daftar Kurikulum tidak valid.')
       let count = 0
 
       for (const sess of lmsSessions) {
-        const existing = currList.find(
-          c => (c.program_session_id && c.program_session_id === sess.id) || c.sort_order === sess.order_number
-        )
+        const existing = currList.find(c => c.program_session_id === sess.id) ?? currList.find(c =>
+          c.program_session_id === null && c.sort_order === sess.order_number && !linked.has(c.id))
+        const matches = (row: SyncWriteRow) =>
+          Boolean(row.id) && row.program_id === marketingProgramId && row.program_session_id === sess.id && (!existing || row.id === existing.id)
+        fallbackWriteAttempted = true
 
         if (existing) {
           const updatePayload: Record<string, any> = {
             title: sess.title,
             sort_order: sess.order_number,
             updated_at: new Date().toISOString(),
+            program_session_id: sess.id,
           }
-          try { updatePayload.program_session_id = sess.id } catch {}
           if (sess.description) updatePayload.description = sess.description
           if (sess.duration) updatePayload.duration = sess.duration
           if (sess.video_url) updatePayload.video_url = sess.video_url
           if (sess.preview_video_url) updatePayload.preview_video_url = sess.preview_video_url
 
-          await serviceClient.from('marketing_program_curriculum').update(updatePayload).eq('id', existing.id)
+          const update = serviceClient.from('marketing_program_curriculum').update(updatePayload)
+            .eq('id', existing.id).eq('program_id', marketingProgramId)
+          const scoped = existing.program_session_id === null ? update.is('program_session_id', null) : update.eq('program_session_id', existing.program_session_id)
+          saved(await scoped.select(sessionProof).single(), matches)
+          existing.program_session_id = sess.id
         } else {
           const newRow: Record<string, any> = {
             program_id: marketingProgramId,
@@ -534,126 +568,25 @@ export async function syncMarketingCurriculumWithLms(
             preview_video_url: sess.preview_video_url || null,
             sort_order: sess.order_number,
             access_tiers: ['junior', 'expert', 'bootcamp'],
+            program_session_id: sess.id,
           }
-          try { newRow.program_session_id = sess.id } catch {}
-
-          await serviceClient.from('marketing_program_curriculum').insert(newRow)
+          saved(await serviceClient.from('marketing_program_curriculum').insert(newRow).select(sessionProof).single(), matches)
         }
         count++
       }
 
       // Update sessions_count
-      await supabase
-        .from('marketing_programs')
-        .update({ sessions_count: lmsSessions.length, updated_at: new Date().toISOString() })
-        .eq('id', marketingProgramId)
+      saved(await supabase.from('marketing_programs').update({ sessions_count: lmsSessions.length, updated_at: new Date().toISOString() })
+        .eq('id', marketingProgramId).select('id').single(), row => row.id === marketingProgramId)
 
-      revalidateMarketingCatalog()
-      revalidatePath('/admin/marketing/programs')
-      revalidatePath(`/admin/programs/${mp.lms_program_id}`)
-      return { success: true, syncedCount: count, direction }
-    } else {
-      // push_to_lms
-      const { data: currList, error: currErr } = await serviceClient
-        .from('marketing_program_curriculum')
-        .select('*')
-        .eq('program_id', marketingProgramId)
-        .order('sort_order', { ascending: true })
-
-      if (currErr) throw currErr
-
-      if (!currList || currList.length === 0) {
-        return { success: false, error: 'Kurikulum web marketing masih kosong.' }
-      }
-
-      const { data: existingSessions } = await supabase
-        .from('program_sessions')
-        .select('*')
-        .eq('program_id', mp.lms_program_id)
-
-      const sessList = existingSessions || []
-      let count = 0
-
-      for (const item of currList) {
-        const matched = sessList.find(
-          s => (item.program_session_id && s.id === item.program_session_id) || s.order_number === item.sort_order
-        )
-
-        const sessPayload: Record<string, any> = {
-          title: item.title,
-          description: item.description || '',
-          order_number: item.sort_order,
-          format: 'online',
-        }
-        if (item.video_url) sessPayload.video_url = item.video_url
-        if (item.preview_video_url) sessPayload.preview_video_url = item.preview_video_url
-        if (item.duration) sessPayload.duration = item.duration
-
-        if (matched) {
-          try {
-            await supabase.from('program_sessions').update(sessPayload).eq('id', matched.id)
-          } catch {
-            delete sessPayload.video_url
-            delete sessPayload.preview_video_url
-            delete sessPayload.duration
-            await supabase.from('program_sessions').update(sessPayload).eq('id', matched.id)
-          }
-
-          if (!item.program_session_id || item.program_session_id !== matched.id) {
-            try {
-              await supabase
-                .from('marketing_program_curriculum')
-                .update({ program_session_id: matched.id })
-                .eq('id', item.id)
-            } catch {}
-          }
-        } else {
-          try {
-            const { data: insertedSess } = await supabase
-              .from('program_sessions')
-              .insert({ ...sessPayload, program_id: mp.lms_program_id })
-              .select('id')
-              .single()
-
-            if (insertedSess) {
-              try {
-                await supabase
-                  .from('marketing_program_curriculum')
-                  .update({ program_session_id: insertedSess.id })
-                  .eq('id', item.id)
-              } catch {}
-            }
-          } catch {
-            delete sessPayload.video_url
-            delete sessPayload.preview_video_url
-            delete sessPayload.duration
-            const { data: insertedSess } = await supabase
-              .from('program_sessions')
-              .insert({ ...sessPayload, program_id: mp.lms_program_id })
-              .select('id')
-              .single()
-
-            if (insertedSess) {
-              try {
-                await supabase
-                  .from('marketing_program_curriculum')
-                  .update({ program_session_id: insertedSess.id })
-                  .eq('id', item.id)
-              } catch {}
-            }
-          }
-        }
-        count++
-      }
-
-      revalidateMarketingCatalog()
-      revalidatePath('/admin/marketing/programs')
-      revalidatePath(`/admin/programs/${mp.lms_program_id}`)
+      revalidate()
       return { success: true, syncedCount: count, direction }
     }
+    // Push cannot guarantee an empty slot and atomic binding across multiple HTTP writes.
+    return { success: false, error: 'Dorong ke LMS memerlukan RPC sinkronisasi yang aktif. Tidak ada perubahan.' }
   } catch (err: any) {
-    console.error('syncMarketingCurriculumWithLms error:', err)
-    return { success: false, error: err?.message || 'Terjadi kesalahan sinkronisasi.' }
+    const message = err?.message || 'Terjadi kesalahan sinkronisasi.'
+    return { success: false, error: fallbackWriteAttempted ? `Sinkronisasi terhenti; sebagian perubahan mungkin sudah tersimpan. ${message}` : message }
   }
 }
 
@@ -677,3 +610,134 @@ export async function syncCurriculumToMarketing(lmsProgramId: string) {
   }
 }
 
+
+// ================================================================
+// VIDEO ACCESS DURATION (per program + package; NULL = forever)
+// Applies to NEW purchases only; the database records the end date when a grant is created.
+// ================================================================
+
+export type VideoAccessPackage = 'module' | 'expert' | 'complete'
+export type VideoAccessDurations = Record<VideoAccessPackage, number | null>
+
+const VIDEO_ACCESS_PACKAGES: readonly VideoAccessPackage[] = ['module', 'expert', 'complete']
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export async function getVideoAccessDurations(programId: string): Promise<
+  { success: true; durations: VideoAccessDurations } | { success: false; error: string }
+> {
+  try {
+    if (typeof programId !== 'string' || !UUID_RE.test(programId)) return { success: false, error: 'Program tidak valid.' }
+    const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
+
+    const { data, error } = await supabase
+      .from('video_access_duration_config')
+      .select('package, months')
+      .eq('program_id', programId)
+    if (error || !Array.isArray(data)) return { success: false, error: 'Gagal memuat masa akses video.' }
+
+    const durations: VideoAccessDurations = { module: null, expert: null, complete: null }
+    for (const row of data) {
+      if (VIDEO_ACCESS_PACKAGES.includes(row?.package) && Number.isInteger(row.months)) durations[row.package as VideoAccessPackage] = row.months
+    }
+    return { success: true, durations }
+  } catch (err) {
+    console.error('getVideoAccessDurations error:', err)
+    return { success: false, error: 'Terjadi kesalahan server.' }
+  }
+}
+
+export async function setVideoAccessDuration(data: {
+  programId: string
+  package: VideoAccessPackage
+  /** Whole months (1-120). null = "Selamanya". */
+  months: number | null
+}) {
+  try {
+    if (typeof data?.programId !== 'string' || !UUID_RE.test(data.programId)) return { success: false, error: 'Program tidak valid.' }
+    if (!VIDEO_ACCESS_PACKAGES.includes(data.package)) return { success: false, error: 'Paket tidak valid.' }
+    if (data.months !== null && (typeof data.months !== 'number' || !Number.isInteger(data.months) || data.months < 1 || data.months > 120)) {
+      return { success: false, error: 'Masa akses harus bilangan bulat 1-120 bulan, atau kosong untuk selamanya.' }
+    }
+
+    const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
+
+    // Session client on purpose: the table is admin-only under RLS, so the database enforces this as well.
+    const { error } = await supabase
+      .from('video_access_duration_config')
+      .upsert({ program_id: data.programId, package: data.package, months: data.months }, { onConflict: 'program_id,package' })
+    if (error) return { success: false, error: 'Gagal menyimpan masa akses video.' }
+
+    revalidatePath('/admin/marketing/programs')
+    return { success: true }
+  } catch (err) {
+    console.error('setVideoAccessDuration error:', err)
+    return { success: false, error: 'Terjadi kesalahan server.' }
+  }
+}
+
+// ================================================================
+// PER-BUYER VIDEO ACCESS (admin override; the database RPCs are the authority)
+// ================================================================
+// The RPCs verify the persisted admin role again, check the grant belongs to the program, upsert ONE expiry row and write an audit row.
+// Payment and grant rows are never touched. Readers read the expiry table, so an override applies on the buyer's next request.
+
+export async function getVideoAccessBuyers(programId: string): Promise<
+  { success: true; buyers: VideoAccessBuyer[] } | { success: false; error: string }
+> {
+  try {
+    if (typeof programId !== 'string' || !UUID_RE.test(programId)) return { success: false, error: 'Program tidak valid.' }
+    const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
+
+    const { data, error } = await supabase.rpc('admin_list_video_access_buyers_v1', { p_program_id: programId })
+    if (error || !Array.isArray(data)) return { success: false, error: 'Gagal memuat daftar akses pembeli.' }
+    return { success: true, buyers: mapBuyerRows(data, new Date()) }
+  } catch (err) {
+    console.error('getVideoAccessBuyers error:', err)
+    return { success: false, error: 'Terjadi kesalahan server.' }
+  }
+}
+
+export async function setBuyerVideoAccess(input: {
+  programId: string
+  grantKind: GrantKind
+  grantId: string
+  mode: OverrideMode
+  /** Whole months (1-120) for the month modes; null for "Selamanya". */
+  months: number | null
+}): Promise<{ success: true; expiresAt: string | null } | { success: false; error: string }> {
+  try {
+    const parsed = validateOverrideInput(input)
+    if (!parsed.ok) return { success: false, error: parsed.error }
+    const v = parsed.value
+
+    const supabase = await createClient()
+    const auth = await verifyMarketingAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
+
+    const { data, error } = await supabase.rpc('admin_set_video_access_expiry_v1', {
+      p_program_id: v.programId,
+      p_grant_kind: v.grantKind,
+      p_grant_id: v.grantId,
+      p_mode: v.mode,
+      p_months: v.months,
+    })
+    if (error) {
+      if (error.code === 'P0002') return { success: false, error: 'Akses pembeli tidak ditemukan untuk program ini.' }
+      if (error.code === '42501') return { success: false, error: 'Tindakan ini hanya dapat dilakukan oleh admin.' }
+      return { success: false, error: 'Gagal menyimpan masa akses pembeli.' }
+    }
+
+    revalidatePath('/admin/marketing/programs')
+    const expiresAt = data && typeof data === 'object' && typeof (data as { expires_at?: unknown }).expires_at === 'string' ? (data as { expires_at: string }).expires_at : null
+    return { success: true, expiresAt }
+  } catch (err) {
+    console.error('setBuyerVideoAccess error:', err)
+    return { success: false, error: 'Terjadi kesalahan server.' }
+  }
+}

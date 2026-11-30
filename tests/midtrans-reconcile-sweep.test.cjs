@@ -68,7 +68,7 @@ test('exact selector args use one trusted Sandbox binding and daily rotating UTC
   const time=Date.UTC(2026,10,20,23,59,59,999);
   for(const ms of [time,time+1,time+tomorrow+1]){
     const h=fake({now:ms});assert.deepEqual(await h.run(),summary);
-    assert.deepEqual(h.contacts,[['service'],[selector,{p_gateway_account_id:h.f.config.gatewayAccountId,p_config_identity:h.f.config.configIdentity,p_merchant_code:h.f.config.merchantId,p_slot:slotOf(ms)}]]);
+    assert.deepEqual(h.contacts,[['service'],[selector,{p_gateway_account_id:h.f.config.gatewayAccountId,p_config_identity:h.f.config.configIdentity,p_merchant_code:h.f.config.merchantId,p_slot:slotOf(ms)}],['list_mentoring_waiting_orders_v1',{}]]);
     assert.equal(h.signals[0][0],selector);
   }
   assert.equal(slotOf(time+tomorrow+1)-slotOf(time+1),1);
@@ -95,11 +95,11 @@ test('selection RPC error/ambiguous acknowledgement never uses data',async()=>{
 
 test('rebinds exact ID, inquires Core, then records and closes using durable ACK only',async()=>{
   const h=fake({rows:[row()]});const r=await h.run();assert.deepEqual(r,{...summary,selected:1,processed:1,closed:1});
-  assert.deepEqual(h.contacts.map(x=>x[0]),['service',selector,bindingRpc,'CORE_GET',obsRpc,closeRpc]);
+  assert.deepEqual(h.contacts.map(x=>x[0]),['service',selector,bindingRpc,'CORE_GET',obsRpc,closeRpc,'list_mentoring_waiting_orders_v1']);
   assert.deepEqual(h.contacts[2][1],{p_invoice_id:id(7)});
-  assert.deepEqual(h.contacts.at(-1)[1],{p_invoice_id:id(7),p_observation_id:id(81),p_kind:'provider_cancelled'});
+  assert.deepEqual(h.contacts.at(-2)[1],{p_invoice_id:id(7),p_observation_id:id(81),p_kind:'provider_cancelled'});
   assert.ok(h.signals.every(([,s])=>s===h.signals[0][1]));
-  assert.deepEqual(h.signals.map(([n])=>n),[selector,bindingRpc,obsRpc,closeRpc]);
+  assert.deepEqual(h.signals.map(([n])=>n),[selector,bindingRpc,obsRpc,closeRpc,'list_mentoring_waiting_orders_v1']);
 });
 
 for(const [name,patch] of [['invoice',{invoice_id:id(999)}],['merchant',{merchant_code:'wrong'}],['gateway',{gateway_account_id:id(999)}],['config',{config_identity:'WRONG'}],['environment',{environment:'production'}]])

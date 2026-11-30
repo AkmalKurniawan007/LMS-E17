@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
-import { requireCapability } from '@/lib/access-tier.server'
+import { requireFinalProjectEnrollment } from '@/lib/final-project.server'
+import { FINAL_PROJECT_PACKAGE_ONLY } from '@/lib/mentoring-package'
 
 export default async function SiswaProjectLayout({
   children,
@@ -12,27 +13,25 @@ export default async function SiswaProjectLayout({
 }) {
   const { projectId } = await params
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
 
-  if (!user) {
+  if (authError || !user) {
     redirect('/login')
   }
 
   const supabaseAdmin = createAdminClient()
-  const { data: task } = await supabaseAdmin
+  const { data: task, error } = await supabaseAdmin
     .from('tasks')
-    .select('id, is_bnsp, session_id, sessions(batch_id)')
+    .select('id, is_final_project, sessions(batch_id)')
     .eq('id', projectId)
     .maybeSingle()
 
-  if (task?.is_bnsp) {
-    const batchId = (task.sessions as any)?.batch_id ?? null
-    try {
-      if (!batchId) throw new Error('Batch proyek tidak valid.')
-      await requireCapability(user.id, batchId, 'bnsp_exam')
-    } catch {
-      redirect('/siswa/courses?locked=bnsp')
-    }
+  if (error || task?.is_final_project !== true) redirect('/siswa/projects')
+  const session = Array.isArray(task.sessions) ? task.sessions[0] : task.sessions
+  try {
+    await requireFinalProjectEnrollment(user.id, session?.batch_id)
+  } catch {
+    return <p className="py-16 text-center text-slate-600">{FINAL_PROJECT_PACKAGE_ONLY}</p>
   }
 
   return <>{children}</>

@@ -5,6 +5,8 @@ import { Search, CheckCircle2, AlertCircle, FileText, Check, Download, FileSprea
 import Link from "next/link"
 import { toast } from "sonner"
 import type { SubmissionItem } from "./actions"
+import { MentoringPackageFilter, type PackageFilter } from '@/components/ui/mentoring-package-filter'
+import { filterMentorSubmissions } from '@/lib/mentor-project-filters'
 
 interface ProjectsClientProps {
   initialSubmissions: SubmissionItem[]
@@ -12,29 +14,13 @@ interface ProjectsClientProps {
 
 export default function ProjectsClient({ initialSubmissions }: ProjectsClientProps) {
   const [searchQuery, setSearchQuery] = React.useState("")
+  const [packageFilter, setPackageFilter] = React.useState<PackageFilter>('all')
   const [statusFilter, setStatusFilter] = React.useState<"all" | "pending" | "graded">("pending")
 
-  const pendingCount = React.useMemo(() => {
-    return initialSubmissions.filter(s => s.status === 'pending').length
-  }, [initialSubmissions])
-
-  const gradedCount = React.useMemo(() => {
-    return initialSubmissions.filter(s => s.status === 'graded').length
-  }, [initialSubmissions])
-
-  const filteredSubmissions = React.useMemo(() => {
-    return initialSubmissions.filter(sub => {
-      const query = searchQuery.toLowerCase()
-      const matchesSearch = 
-        sub.student.toLowerCase().includes(query) ||
-        sub.studentEmail.toLowerCase().includes(query) ||
-        sub.task.toLowerCase().includes(query) ||
-        sub.batch.toLowerCase().includes(query)
-
-      const matchesStatus = statusFilter === "all" || sub.status === statusFilter
-      return matchesSearch && matchesStatus
-    })
-  }, [initialSubmissions, searchQuery, statusFilter])
+  const { items: filteredSubmissions, counts } = React.useMemo(
+    () => filterMentorSubmissions(initialSubmissions, { query: searchQuery, packageFilter, status: statusFilter }),
+    [initialSubmissions, searchQuery, packageFilter, statusFilter],
+  )
 
   const handleExportCSV = () => {
     if (filteredSubmissions.length === 0) {
@@ -90,14 +76,14 @@ export default function ProjectsClient({ initialSubmissions }: ProjectsClientPro
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-e17-dark">Penilaian Proyek Akhir</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Tinjau dan berikan nilai untuk proyek kelulusan akhir menggunakan Rubrik.
+            Tinjau proyek persiapan BNSP peserta Paket 3. Review ini bukan hasil asesmen atau penerbitan sertifikat.
           </p>
         </div>
       </div>
 
       {/* Toolbar */}
-      <div className="card-clean p-4 flex flex-col sm:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full sm:max-w-md">
+      <div className="card-clean p-4 flex flex-col lg:flex-row gap-4 lg:items-center justify-between">
+        <div className="relative w-full lg:max-w-md lg:shrink-0">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
             <Search className="h-4 w-4 text-slate-400" />
           </div>
@@ -110,15 +96,16 @@ export default function ProjectsClient({ initialSubmissions }: ProjectsClientPro
           />
         </div>
         
-        <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto mt-4 sm:mt-0">
-          <div className="flex bg-slate-100 p-1 rounded-lg w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto lg:justify-end">
+          <MentoringPackageFilter value={packageFilter} onChange={setPackageFilter} />
+          <div className="flex flex-wrap bg-slate-100 p-1 rounded-lg w-full sm:w-auto">
             <button
               onClick={() => setStatusFilter('pending')}
               className={`px-4 py-1.5 text-xs font-bold rounded-md transition-colors flex-1 sm:flex-none ${
                 statusFilter === 'pending' ? 'bg-white text-e17-navy shadow-sm' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              Menunggu ({pendingCount})
+              Menunggu ({counts.pending})
             </button>
             <button
               onClick={() => setStatusFilter('graded')}
@@ -126,7 +113,7 @@ export default function ProjectsClient({ initialSubmissions }: ProjectsClientPro
                 statusFilter === 'graded' ? 'bg-white text-e17-navy shadow-sm' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              Selesai ({gradedCount})
+              Selesai ({counts.graded})
             </button>
             <button
               onClick={() => setStatusFilter('all')}
@@ -134,11 +121,11 @@ export default function ProjectsClient({ initialSubmissions }: ProjectsClientPro
                 statusFilter === 'all' ? 'bg-white text-e17-navy shadow-sm' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              Semua ({initialSubmissions.length})
+              Semua ({counts.all})
             </button>
           </div>
           
-          <div className="flex gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
             <button 
               onClick={handleDownloadAll}
               className="flex-1 sm:flex-none flex items-center justify-center bg-blue-50 text-blue-700 hover:bg-blue-100 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer"
@@ -193,6 +180,7 @@ export default function ProjectsClient({ initialSubmissions }: ProjectsClientPro
                             <p className="text-xs font-medium text-slate-600">{sub.student}</p>
                             <span className="text-[10px] text-slate-400">({sub.studentEmail})</span>
                           </div>
+                          <p className="text-xs text-slate-500">{sub.packageLabel}</p>
                         </div>
                       </div>
                     </td>

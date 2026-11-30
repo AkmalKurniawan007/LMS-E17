@@ -9,8 +9,9 @@ import { createClient } from "@/utils/supabase/client"
 import { taskSubmissionFileHref, taskSubmissionObjectPath } from "@/lib/private-file-links"
 import { toast } from "sonner"
 import { logAction } from "@/utils/logger-actions"
-import { submitBnspTask } from "@/app/(lms)/(dashboard)/siswa/assignments/bnsp-actions"
-import { Tier, hasCapability, isEnrollmentTier } from "@/lib/access-tier"
+import { submitFinalProject } from "@/app/(lms)/(dashboard)/siswa/assignments/bnsp-actions"
+import type { Tier } from "@/lib/access-tier"
+import { canSubmitFinalProject, FINAL_PROJECT_PACKAGE_ONLY } from '@/lib/mentoring-package'
 import { getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 
 export default function ProjectSubmissionPage() {
@@ -27,6 +28,7 @@ export default function ProjectSubmissionPage() {
   const [taskData, setTaskData] = React.useState<any>(null)
   const [submissionData, setSubmissionData] = React.useState<any>(null)
   const [sessionTitle, setSessionTitle] = React.useState("")
+  const [packageLocked, setPackageLocked] = React.useState(false)
 
   const fetchGenRef = React.useRef(0)
   const verifiedAccess = React.useRef<{ userId: string; projectId: string; batchId: string } | null>(null)
@@ -48,6 +50,7 @@ export default function ProjectSubmissionPage() {
     setTaskData(null)
     setSubmissionData(null)
     setSessionTitle("")
+    setPackageLocked(false)
     setNotesInput("")
     setSelectedFile(null)
     verifiedAccess.current = null
@@ -66,13 +69,13 @@ export default function ProjectSubmissionPage() {
     // 1. Fetch metadata minimal task/session untuk mengetahui batch_id target
     const { data: taskMeta, error: taskMetaError } = await supabase
       .from('tasks')
-      .select('id, is_bnsp, session_id, sessions(batch_id, title)')
+      .select('id, is_final_project, sessions(batch_id, title)')
       .eq('id', projectId)
       .single()
 
     if (currentGen !== fetchGenRef.current) return
 
-    if (taskMetaError || !taskMeta) {
+    if (taskMetaError || taskMeta?.is_final_project !== true) {
       toast.error("Gagal memuat proyek akhir.")
       setUserTier(null)
       setTaskData(null)
@@ -80,7 +83,8 @@ export default function ProjectSubmissionPage() {
       return
     }
 
-    const batchId = (taskMeta.sessions as any)?.batch_id
+    const session = Array.isArray(taskMeta.sessions) ? taskMeta.sessions[0] : taskMeta.sessions
+    const batchId = session?.batch_id
     if (!batchId) {
       toast.error("Proyek ini tidak terhubung ke batch kelas yang valid.")
       setUserTier(null)
@@ -95,7 +99,8 @@ export default function ProjectSubmissionPage() {
 
     if (currentGen !== fetchGenRef.current) return
 
-    if (enrollError || !enrollment || enrollment.user_id !== userId || !isEnrollmentTier(enrollment.tier)) {
+    if (enrollError || !enrollment || enrollment.user_id !== userId || !canSubmitFinalProject(enrollment.tier)) {
+      setPackageLocked(Boolean(enrollment?.user_id === userId && enrollment.tier === 'expert'))
       setUserTier(null)
       setTaskData(null)
       setSubmissionData(null)
@@ -114,7 +119,7 @@ export default function ProjectSubmissionPage() {
 
     if (currentGen !== fetchGenRef.current) return
 
-    if (taskError || !task) {
+    if (taskError || task?.is_final_project !== true) {
       toast.error("Gagal memuat rincian tugas.")
       setUserTier(null)
       setTaskData(null)
@@ -168,9 +173,8 @@ export default function ProjectSubmissionPage() {
 
     const { data: currentEnrollment, error: currentEnrollmentError } = await getOwnedClassEnrollment(context.batchId)
     if (verifiedAccess.current !== context || currentEnrollmentError || currentEnrollment?.user_id !== userId ||
-        !isEnrollmentTier(currentEnrollment?.tier) ||
-        (taskData.is_bnsp && !hasCapability(currentEnrollment.tier, 'bnsp_exam'))) {
-      return toast.error("Hak akses proyek pada batch ini tidak tersedia.")
+        !canSubmitFinalProject(currentEnrollment?.tier)) {
+      return toast.error(FINAL_PROJECT_PACKAGE_ONLY)
     }
 
     setIsSubmitting(true)
@@ -198,20 +202,8 @@ export default function ProjectSubmissionPage() {
         fileUrlToSave = storedFilePath
       }
 
-      if (taskData.is_bnsp) {
-        await submitBnspTask(projectId, fileUrlToSave, storedFilePath ? 'file_upload' : 'text')
-      } else {
-        const { error: dbError } = await supabase
-          .from('task_submissions')
-          .insert({
-            task_id: projectId,
-            user_id: userId,
-            file_url: fileUrlToSave,
-            submission_type: storedFilePath ? 'file_upload' : 'text'
-          })
-
-        if (dbError) throw dbError
-      }
+      const result = await submitFinalProject(projectId, fileUrlToSave, storedFilePath ? 'file_upload' : 'text')
+      if (!result.success) throw new Error(result.error)
 
       await logAction('siswa', 'Pengumpulan Proyek Akhir', `Mengumpulkan proyek akhir (Task ID: ${projectId})`, { user_id: userId, target_id: projectId })
       toast.success("Proyek Akhir berhasil dikumpulkan!")
@@ -232,7 +224,7 @@ export default function ProjectSubmissionPage() {
       <div className="max-w-3xl mx-auto py-24 text-center">
         <h2 className="text-xl font-bold text-slate-800 mb-2">Akses Proyek Belum Tersedia</h2>
         <p className="text-slate-500 mb-6">
-          Anda tidak terdaftar dalam batch proyek ini atau pendaftaran Anda sedang menunggu verifikasi oleh tim admin.
+          {packageLocked ? FINAL_PROJECT_PACKAGE_ONLY : 'Anda tidak terdaftar dalam batch proyek ini atau pendaftaran Anda sedang menunggu verifikasi oleh tim admin.'}
         </p>
         <Link href="/siswa/projects">
           <Button variant="outline">Kembali ke Daftar Proyek</Button>
@@ -374,28 +366,14 @@ export default function ProjectSubmissionPage() {
                   </div>
                 </div>
 
-                {taskData.is_bnsp && (!userTier || !hasCapability(userTier, 'bnsp_exam')) ? (
-                  <Button 
-                    disabled={true} 
-                    className="w-full bg-amber-100 text-amber-800 border border-amber-300 font-bold h-12 cursor-not-allowed mt-2"
-                  >
-                    Terkunci (Khusus Paket BNSP)
-                  </Button>
-                ) : (
-                  <Button 
-                    variant="orange" 
-                    disabled={isSubmitting || (!notesInput.trim() && !selectedFile)} 
-                    onClick={handleSubmit} 
-                    className="w-full text-[#1A1A1A] font-bold h-12 hover:bg-yellow-500 mt-2"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                        Menyimpan...
-                      </>
-                    ) : 'Kirim Jawaban'}
-                  </Button>
-                )}
+                <Button
+                  variant="orange"
+                  disabled={isSubmitting || (!notesInput.trim() && !selectedFile)}
+                  onClick={handleSubmit}
+                  className="w-full text-[#1A1A1A] font-bold h-12 hover:bg-yellow-500 mt-2"
+                >
+                  {isSubmitting ? <><Loader2 className="mr-2 h-5 w-5 animate-spin" />Menyimpan...</> : 'Kirim Jawaban'}
+                </Button>
               </div>
             </div>
             )

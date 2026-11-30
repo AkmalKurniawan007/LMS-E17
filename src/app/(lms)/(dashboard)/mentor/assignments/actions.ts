@@ -140,7 +140,7 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
         email,
         avatar_url
       ),
-      tasks:task_id (
+      tasks:task_id!inner (
         id,
         title,
         description,
@@ -177,7 +177,7 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
     query = query.in('task_id', allowedTaskIds)
   }
 
-  const { data, error } = await query
+  const { data, error } = await query.eq('tasks.is_final_project', false)
 
   if (error || !data) {
     console.error('Error fetching submissions:', error)
@@ -233,7 +233,7 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
 export async function getSubmissionDetail(id: string): Promise<SubmissionDetail | null> {
   // Admin, atau mentor yang ditugaskan pada batch kiriman ini.
   const access = await requireSubmissionStaff(id)
-  if (!access.ok) {
+  if (!access.ok || access.submission.isFinalProject) {
     return null
   }
 
@@ -355,6 +355,7 @@ export async function gradeSubmission(
   if (!access.ok) {
     return { success: false, error: access.error }
   }
+  if (access.submission.isFinalProject) return { success: false, error: 'Tinjau proyek akhir melalui halaman Proyek Akhir.' }
 
   const supabase = await createClient()
   const mentorId = access.staff.userId

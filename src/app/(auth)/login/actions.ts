@@ -1,7 +1,9 @@
 'use server'
 
 import { createClient } from '@/utils/supabase/server'
-import { resolveLmsPostLoginDestination } from '@/lib/lms-auth-redirect'
+import { isLmsProfileReceiptValid, resolveLmsPostLoginDestination } from '@/lib/lms-auth-redirect'
+import { isSignInReceiptValid } from '@/lib/marketing-auth-flow'
+import { isEmailNotConfirmedError } from '@/lib/marketing-otp'
 
 export async function login(prevState: any, formData: FormData) {
   const rawEmail = formData.get('email')
@@ -26,21 +28,19 @@ export async function login(prevState: any, formData: FormData) {
     password,
   })
 
-  if (!signInRes || signInRes.error !== null || !signInRes.data?.user?.id) {
-    return { error: 'Email atau password salah.', success: false, redirectUrl: null }
+  if (!isSignInReceiptValid(signInRes)) {
+    const error = isEmailNotConfirmedError(signInRes?.error)
+      ? 'Email belum diverifikasi. Selesaikan verifikasi di halaman login pembeli.'
+      : 'Email atau password salah.'
+    return { error, success: false, redirectUrl: null }
   }
 
-  const { data: userData, error: userError } = await supabase
-    .from('users')
-    .select('role')
-    .eq('id', signInRes.data.user.id)
-    .single()
-
-  if (userError !== null || !userData || !('role' in userData)) {
-    console.error('Supabase User Error:', userError?.message || 'Data not found')
+  const userId = signInRes.data.user.id
+  const profile = await supabase.from('users').select('id, role').eq('id', userId).single()
+  if (!isLmsProfileReceiptValid(profile, userId)) {
     return { error: 'Tidak dapat menemukan profil pengguna.', success: false, redirectUrl: null }
   }
 
-  const redirectUrl = resolveLmsPostLoginDestination(userData.role, rawNext)
+  const redirectUrl = resolveLmsPostLoginDestination(profile.data.role, rawNext)
   return { success: true, redirectUrl, error: null }
 }

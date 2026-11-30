@@ -1,12 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
-import {
-  isAuthReceiptValid,
-  isProfileReceiptValid,
-  isSessionValid,
-} from '@/lib/marketing-auth-flow'
-import { sanitizeMarketingReturnPath } from '@/lib/marketing-return-path'
+import { buildMarketingAuthTarget, isAuthReceiptValid, isSessionValid } from '@/lib/marketing-auth-flow'
 import { recordVerifiedSignupLead } from '@/lib/marketing-signup-lead.server'
 import {
   isLmsProfileReceiptValid,
@@ -17,6 +12,7 @@ import {
 import {
   GOOGLE_OAUTH_TX_COOKIE,
   exchangeGoogleAuthorizationCode,
+  hasVerifiedGoogleEmail,
   readGoogleOAuthEnv,
   verifyGoogleAuthTransaction,
   type VerifiedGoogleAuthTransaction,
@@ -67,12 +63,7 @@ export async function GET(request: NextRequest) {
       return clearTxCookie(NextResponse.redirect(loginUrl))
     }
 
-    const safeNext = tx
-      ? sanitizeMarketingReturnPath(tx.next, {
-          defaultPath: tx.locale === 'en' ? '/en' : '/',
-          currentLocale: tx.locale,
-        })
-      : null
+    const safeNext = tx ? buildMarketingAuthTarget({ next: tx.next, locale: tx.locale }, true) : null
     const isEn =
       tx?.locale === 'en' ||
       safeNext === '/en' ||
@@ -127,7 +118,7 @@ export async function GET(request: NextRequest) {
       clientSecret: envRes.clientSecret,
     })
 
-    if (!exchanged.ok) {
+    if (!exchanged.ok || !hasVerifiedGoogleEmail(exchanged.idToken)) {
       return buildErrorRedirect('auth_failed', verifiedTx)
     }
 
@@ -187,29 +178,16 @@ export async function GET(request: NextRequest) {
       return buildErrorRedirect('profile_unavailable', verifiedTx)
     }
 
-    if (verifiedTx.flow === 'marketing') {
-      if (!isProfileReceiptValid(profileRes, userId)) {
-        return buildErrorRedirect('profile_unavailable', verifiedTx)
-      }
-
-      // New Google registrants become web_register leads (best effort, never blocks; old accounts skipped).
-      await recordVerifiedSignupLead(supabase)
-
-      const destination = sanitizeMarketingReturnPath(verifiedTx.next, {
-        defaultPath: verifiedTx.locale === 'en' ? '/en' : '/',
-        currentLocale: verifiedTx.locale,
-      })
-      return clearTxCookie(NextResponse.redirect(new URL(destination, origin)))
-    }
-
     if (!isLmsProfileReceiptValid(profileRes, userId)) {
       return buildErrorRedirect('profile_unavailable', verifiedTx)
     }
 
-    const destination = resolveLmsPostLoginDestination(
-      profileRes.data.role,
-      verifiedTx.next
-    )
+    if (verifiedTx.flow === 'marketing') {
+      // New Google registrants become web_register leads (best effort, never blocks; old accounts skipped).
+      await recordVerifiedSignupLead(supabase)
+    }
+
+    const destination = resolveLmsPostLoginDestination(profileRes.data.role, verifiedTx.next, verifiedTx.locale)
     return clearTxCookie(NextResponse.redirect(new URL(destination, origin)))
   } catch {
     return buildErrorRedirect('auth_failed', verifiedTx)

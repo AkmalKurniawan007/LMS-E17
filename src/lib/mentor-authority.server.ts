@@ -47,6 +47,7 @@ export type SubmissionScope = {
   userId: string
   taskId: string
   taskTitle: string
+  isFinalProject: boolean
   batchId: string | null
 }
 
@@ -55,12 +56,12 @@ export async function getSubmissionScope(submissionId: string): Promise<Submissi
   if (!isStrictUuid(submissionId)) return null
   const { data, error } = await createAdminClient()
     .from('task_submissions')
-    .select('id, user_id, task_id, tasks:task_id ( id, title, sessions:session_id ( batch_id ) )')
+    .select('id, user_id, task_id, tasks:task_id ( id, title, is_final_project, sessions:session_id ( batch_id ) )')
     .eq('id', submissionId)
     .maybeSingle()
   if (error || !data) return null
   const task = (Array.isArray(data.tasks) ? data.tasks[0] : data.tasks) as
-    | { title?: string | null; sessions?: { batch_id?: string | null } | { batch_id?: string | null }[] | null }
+    | { title?: string | null; is_final_project?: boolean; sessions?: { batch_id?: string | null } | { batch_id?: string | null }[] | null }
     | null
   const session = Array.isArray(task?.sessions) ? task?.sessions[0] : task?.sessions
   return {
@@ -68,6 +69,7 @@ export async function getSubmissionScope(submissionId: string): Promise<Submissi
     userId: data.user_id,
     taskId: data.task_id,
     taskTitle: task?.title || 'Tugas',
+    isFinalProject: task?.is_final_project === true,
     batchId: session?.batch_id ?? null,
   }
 }

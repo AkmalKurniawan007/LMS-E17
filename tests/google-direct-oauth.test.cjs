@@ -158,14 +158,15 @@ test('SUITE 1: Pure browser-safe Google OAuth helpers (src/lib/google-oauth.ts)'
     assert.equal(parsedEnUnsafe.pathname, '/api/auth/google');
     assert.equal(parsedEnUnsafe.searchParams.get('flow'), 'marketing');
     assert.equal(parsedEnUnsafe.searchParams.get('locale'), 'en');
-    assert.equal(parsedEnUnsafe.searchParams.get('next'), '/en');
+    assert.equal(parsedEnUnsafe.searchParams.get('next'), '/en/pembeli/kelas-saya');
 
-    const urlEscalation = lib.buildGoogleOAuthStartUrl({
+    // Transport keeps the staff path; callback authorization decides whether it can be used.
+    const staffIntent = lib.buildGoogleOAuthStartUrl({
       flow: 'marketing',
       locale: 'id',
       next: '/admin/users',
     });
-    assert.equal(new URL(urlEscalation, 'https://course.test').searchParams.get('next'), '/');
+    assert.equal(new URL(staffIntent, 'https://course.test').searchParams.get('next'), '/admin/users');
   });
 
   await t.test('1.3 buildGoogleOAuthStartUrl handles lms flow safely and omits unsafe/null next', () => {
@@ -722,6 +723,11 @@ test('SUITE 4: /api/auth/google/callback Route Handler Probes', async (t) => {
     }
   });
 
+  const googleEmail = 'account@example.test';
+  const providerToken = (emailVerified) => `fixture.${Buffer.from(JSON.stringify({
+    email: googleEmail, email_verified: emailVerified,
+  })).toString('base64url')}.signature-fixture`;
+
   await t.test('4.3 Rejects failed Google token exchange, bad signInWithIdToken, incomplete session, or getUser mismatch', async () => {
     const tx = makeSignedTxCookie({ flow: 'marketing', locale: 'en', next: '/en/checkout?program=web' });
 
@@ -749,7 +755,7 @@ test('SUITE 4: /api/auth/google/callback Route Handler Probes', async (t) => {
     // 2. signInWithIdToken returns incomplete session
     {
       const { route, restore } = loadCallbackRoute({
-        fetchFn: async () => ({ ok: true, json: async () => ({ id_token: 'id-tok', access_token: 'acc-tok' }) }),
+        fetchFn: async () => ({ ok: true, json: async () => ({ id_token: providerToken(true), access_token: 'acc-tok' }) }),
         mockSupabase: {
           auth: {
             signInWithIdToken: async () => ({ data: { user: { id: USER_A }, session: {} }, error: null }),
@@ -776,7 +782,7 @@ test('SUITE 4: /api/auth/google/callback Route Handler Probes', async (t) => {
     // 3. getUser identity mismatch
     {
       const { route, restore } = loadCallbackRoute({
-        fetchFn: async () => ({ ok: true, json: async () => ({ id_token: 'id-tok', access_token: 'acc-tok' }) }),
+        fetchFn: async () => ({ ok: true, json: async () => ({ id_token: providerToken(true), access_token: 'acc-tok' }) }),
         mockSupabase: {
           auth: {
             signInWithIdToken: async () => ({
@@ -804,6 +810,51 @@ test('SUITE 4: /api/auth/google/callback Route Handler Probes', async (t) => {
     }
   });
 
+  await t.test('Google email proof is required before creating an Auth session or linking', async () => {
+    const tx = makeSignedTxCookie({ next: '/en/checkout', locale: 'en' });
+    for (const verified of [false, undefined, 'true']) {
+      let authCalls = 0;
+      const { route, restore } = loadCallbackRoute({
+        fetchFn: async () => ({ ok: true, json: async () => ({ id_token: providerToken(verified) }) }),
+        mockSupabase: { auth: {
+          signInWithIdToken: async () => { authCalls++; return { error: new Error('fixture') }; },
+        } },
+      });
+      try {
+        const response = await route.GET(createMockRequest(
+          `https://course.test/api/auth/google/callback?code=fixture&state=${tx.state}`,
+          { e17_google_oauth_tx: tx.cookieValue }
+        ));
+        assert.equal(authCalls, 0);
+        assert.equal(new URL(response.headers.get('location')).searchParams.get('error'), 'auth_failed');
+        assertTxCookieCleared(response);
+      } finally { restore(); }
+    }
+  });
+
+  await t.test('marketing Google callback uses canonical staff role and does not prompt for OTP', async () => {
+    const tx = makeSignedTxCookie({ next: '/mentor/batches/1', locale: 'en' });
+    const { route, restore } = loadCallbackRoute({
+      fetchFn: async () => ({ ok: true, json: async () => ({ id_token: providerToken(true) }) }),
+      mockSupabase: {
+        auth: {
+          signInWithIdToken: async () => ({ data: { user: { id: USER_A }, session: createValidSession(USER_A) }, error: null }),
+          getUser: async () => ({ data: { user: { id: USER_A, email: googleEmail } }, error: null }),
+        },
+        from: () => ({ select: () => ({ eq: () => ({
+          maybeSingle: async () => ({ data: { id: USER_A, role: 'mentor' }, error: null }),
+        }) }) }),
+      },
+    });
+    try {
+      const response = await route.GET(createMockRequest(
+        `https://course.test/api/auth/google/callback?code=fixture&state=${tx.state}`, { e17_google_oauth_tx: tx.cookieValue }
+      ));
+      assert.equal(response.headers.get('location'), 'https://course.test/mentor/batches/1');
+      assertTxCookieCleared(response);
+    } finally { restore(); }
+  });
+
   await t.test('4.4 Marketing flow: passes rawNonce to signInWithIdToken, verifies profile, and redirects to safe next (incl. 50 UUIDs)', async () => {
     const fiftyUuids = Array.from({ length: 50 }, (_, i) => generateUuid(i + 1)).join(',');
     const targetNext = `/en/checkout?program=web&tier=junior&modules=${fiftyUuids}`;
@@ -813,7 +864,7 @@ test('SUITE 4: /api/auth/google/callback Route Handler Probes', async (t) => {
     const { route, restore } = loadCallbackRoute({
       fetchFn: async () => ({
         ok: true,
-        json: async () => ({ id_token: 'google-id-token-jwt', access_token: 'google-access-tok' }),
+        json: async () => ({ id_token: providerToken(true), access_token: 'google-access-tok' }),
       }),
       mockSupabase: {
         auth: {
@@ -843,7 +894,7 @@ test('SUITE 4: /api/auth/google/callback Route Handler Probes', async (t) => {
         )
       );
       assert.equal(capturedSignInArgs.provider, 'google');
-      assert.equal(capturedSignInArgs.token, 'google-id-token-jwt');
+      assert.equal(capturedSignInArgs.token, providerToken(true));
       assert.equal(capturedSignInArgs.access_token, 'google-access-tok');
       assert.equal(
         crypto.createHash('sha256').update(capturedSignInArgs.nonce).digest('hex'),
@@ -864,7 +915,7 @@ test('SUITE 4: /api/auth/google/callback Route Handler Probes', async (t) => {
     const { route: missingProfRoute, restore: restore2 } = loadCallbackRoute({
       fetchFn: async () => ({
         ok: true,
-        json: async () => ({ id_token: 'google-id-token-jwt', access_token: 'google-access-tok' }),
+        json: async () => ({ id_token: providerToken(true), access_token: 'google-access-tok' }),
       }),
       mockSupabase: {
         auth: {
@@ -911,7 +962,7 @@ test('SUITE 4: /api/auth/google/callback Route Handler Probes', async (t) => {
       { role: 'super_admin', next: null, expected: '/admin' },
       { role: 'mentor', next: '/mentor/batches/1', expected: '/mentor/batches/1' },
       { role: 'mentor', next: '/admin', expected: '/mentor' },
-      { role: 'siswa', next: null, expected: '/pembeli/kelas-saya' },
+      { role: 'siswa', next: null, expected: '/siswa' },
       { role: 'siswa', next: '/siswa/courses', expected: '/siswa/courses' },
       { role: null, next: '/admin', expected: '/pembeli/kelas-saya' },
       { role: null, next: '/checkout?program=web', expected: '/checkout?program=web' },
@@ -922,7 +973,7 @@ test('SUITE 4: /api/auth/google/callback Route Handler Probes', async (t) => {
       const { route, restore } = loadCallbackRoute({
         fetchFn: async () => ({
           ok: true,
-          json: async () => ({ id_token: 'id-tok', access_token: 'acc-tok' }),
+          json: async () => ({ id_token: providerToken(true), access_token: 'acc-tok' }),
         }),
         mockSupabase: {
           auth: {
@@ -961,7 +1012,7 @@ test('SUITE 4: /api/auth/google/callback Route Handler Probes', async (t) => {
     const { route, restore } = loadCallbackRoute({
       fetchFn: async () => ({
         ok: true,
-        json: async () => ({ id_token: 'id-tok', access_token: 'acc-tok' }),
+        json: async () => ({ id_token: providerToken(true), access_token: 'acc-tok' }),
       }),
       mockSupabase: {
         auth: {

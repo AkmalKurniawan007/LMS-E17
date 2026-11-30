@@ -3,10 +3,13 @@
 import * as React from "react"
 import { CheckCircle2, XCircle, ExternalLink, MessageSquare, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { MentoringPackageFilter, type PackageFilter } from '@/components/ui/mentoring-package-filter'
 import { getPendingPortfolios, reviewPortfolio, type PendingPortfolio } from "./actions"
 
 export default function MentorPortfolioReviewPage() {
   const [portfolios, setPortfolios] = React.useState<PendingPortfolio[]>([])
+  const [packageFilter, setPackageFilter] = React.useState<PackageFilter>('all')
+  const filteredPortfolios = portfolios.filter(item => packageFilter === 'all' || item.package === packageFilter)
   const [isLoading, setIsLoading] = React.useState(true)
   
   const [reviewingItem, setReviewingItem] = React.useState<PendingPortfolio | null>(null)
@@ -56,6 +59,7 @@ export default function MentorPortfolioReviewPage() {
         <p className="text-sm text-slate-500 mt-1">Review hasil karya siswa dari kelas yang Anda ajar sebelum dipublikasikan.</p>
       </div>
 
+      <MentoringPackageFilter value={packageFilter} onChange={setPackageFilter} />
       {isLoading ? (
         <div className="py-20 text-center text-slate-500">Memuat antrean validasi...</div>
       ) : portfolios.length === 0 ? (
@@ -64,9 +68,11 @@ export default function MentorPortfolioReviewPage() {
           <p className="font-bold text-lg">Semua portofolio telah di-review!</p>
           <p className="text-sm mt-1">Saat ini tidak ada karya siswa yang menunggu validasi Anda.</p>
         </div>
+      ) : filteredPortfolios.length === 0 ? (
+        <p className="py-12 text-center text-slate-500">Tidak ada portofolio yang sesuai dengan filter.</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {portfolios.map((item) => (
+          {filteredPortfolios.map((item) => (
             <div key={item.id} className="card-clean p-5 flex flex-col border-l-4 border-l-amber-400 hover:shadow-md transition-shadow">
               <div className="flex justify-between items-start mb-3">
                 <div className="flex items-center gap-2">
@@ -80,6 +86,7 @@ export default function MentorPortfolioReviewPage() {
                   <div>
                     <h3 className="font-bold text-e17-dark text-sm">{item.user?.full_name}</h3>
                     <p className="text-xs text-slate-500">{item.batch?.program?.name || "Karya Mandiri"}</p>
+                    {item.packageLabel && <p className="text-xs text-slate-500">{item.packageLabel}</p>}
                   </div>
                 </div>
                 <span className="text-[10px] bg-amber-100 text-amber-700 font-bold px-2 py-1 rounded">Menunggu</span>

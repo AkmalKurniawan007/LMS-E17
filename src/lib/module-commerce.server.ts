@@ -12,6 +12,8 @@ import {
   type ModuleQuote,
   type AuthorizedLessonVideoDTO,
 } from './module-commerce'
+import { getAuthorizedLearnerLessonVideo } from './marketing-learning.server'
+import { earliestLimit, isExpired, loadGrantExpiries, videoAccessExpiredMessage } from './video-access-expiry'
 
 // ============================================================================
 // RESULT ENVELOPES & INTERNAL HELPERS
@@ -538,11 +540,37 @@ export async function getAuthorizedLessonVideo({
       return { ok: false, error: 'Profil pengguna tidak ditemukan dalam basis data', status: 403 }
     }
 
-    let isAuthorized = false
     const isAdmin = userData.role === 'admin'
+    const privateDenied = {
+      ok: false, status: 403, error: 'Unauthorized: Modul ini belum dibeli atau hak akses Anda telah kedaluwarsa',
+    } as const
+    type LessonScope = { id: string; module_id: string; program_id: string; is_published: boolean; curriculum_source_id: string | null }
+    const metadata = await serviceClient.from('course_module_lessons')
+      .select('id, module_id, program_id, is_published, curriculum_source_id')
+      .eq('id', cleanLessonId).eq('module_id', cleanModuleId).eq('program_id', cleanProgramId).maybeSingle()
+    const meta = checkStrictDbEnvelope<LessonScope | null>(metadata)
+    const matchesScope = (row: LessonScope) => row.id === cleanLessonId && row.module_id === cleanModuleId && row.program_id === cleanProgramId
+    if (!meta.ok || (meta.data !== null && (!meta.data || !matchesScope(meta.data)))) return privateDenied
+    if (meta.data && meta.data.curriculum_source_id !== null) {
+      const sourceId = meta.data.curriculum_source_id
+      if (!isValidUuid(sourceId) || typeof meta.data.is_published !== 'boolean' || (!meta.data.is_published && !isAdmin)) return privateDenied
+      // Do not use the manual reader's pre-gate or expose which linked check failed.
+      const linked = await getAuthorizedLearnerLessonVideo({ programIdentifier: cleanProgramId, moduleId: cleanModuleId,
+        lessonId: cleanLessonId, type: 'modular', verifiedUser: { id: cleanUserId }, expectedCurriculumSourceId: sourceId })
+      if (!linked.ok || linked.data.lessonId !== cleanLessonId || linked.data.moduleId !== cleanModuleId || linked.data.programId !== cleanProgramId) return privateDenied
+      return { ok: true, data: { lessonId: cleanLessonId, moduleId: cleanModuleId, programId: cleanProgramId,
+        title: linked.data.title, videoUrl: linked.data.videoUrl } }
+    }
 
+    let isAuthorized = false
     if (isAdmin) {
       isAuthorized = true
+    }
+
+    // Ended rights are remembered (never granted) so the denial can say when access ended.
+    let expiredAt: string | null = null
+    const noteExpired = (iso: unknown) => {
+      if (typeof iso === 'string' && !isNaN(new Date(iso).getTime()) && (expiredAt === null || iso > expiredAt)) expiredAt = iso
     }
 
     // Check legacy full-program video_access
@@ -561,7 +589,9 @@ export async function getAuthorizedLessonVideo({
           if (va.is_active !== true) return false
           if (va.user_id !== cleanUserId) return false
           if (typeof va.program_id !== 'string' || va.program_id.trim().toLowerCase() !== cleanProgramId) return false
-          return isLifetimeOrUnexpired(va.expires_at, now)
+          if (isLifetimeOrUnexpired(va.expires_at, now)) return true
+          noteExpired(va.expires_at)
+          return false
         })
         if (hasValidVa) {
           isAuthorized = true
@@ -582,15 +612,19 @@ export async function getAuthorizedLessonVideo({
 
       const grantsEnvelope = checkStrictDbEnvelope<Array<any>>(grantsRes)
       if (grantsEnvelope.ok && grantsEnvelope.data && grantsEnvelope.data.length > 0) {
-        for (const grant of grantsEnvelope.data) {
+        // Duration recorded at purchase. Lookup failure fails closed (no module grant is trusted).
+        const recorded = await loadGrantExpiries(serviceClient, cleanUserId, cleanProgramId)
+        const recordedRows = recorded.ok ? recorded.rows : []
+        for (const grant of recorded.ok ? grantsEnvelope.data : []) {
           if (grant.is_active !== true) continue
           if (grant.user_id !== cleanUserId) continue
           if (grant.program_id !== cleanProgramId) continue
           if (grant.module_id !== cleanModuleId) continue
 
-          if (!isLifetimeOrUnexpired(grant.expires_at, now)) {
-            continue
-          }
+          if (grant.expires_at !== null && typeof grant.expires_at !== 'string') continue
+          const limit = earliestLimit(grant.expires_at,
+            ...recordedRows.filter(r => r.grant_kind === 'module' && r.grant_id === grant.id).map(r => r.expires_at))
+          const ended = isExpired(limit, now)
 
           // Verify parent checkout order
           const orderRes = await serviceClient
@@ -605,13 +639,14 @@ export async function getAuthorizedLessonVideo({
           }
 
           const order = orderEnvelope.data
-          if (order.user_id !== cleanUserId) continue
+          if (!grant.checkout_order_id || order.id !== grant.checkout_order_id || order.user_id !== cleanUserId) continue
 
           // Parent order program must match requested program! (Probe 2)
           const orderProg = typeof order.program_id === 'string' ? order.program_id.trim().toLowerCase() : ''
           if (orderProg !== cleanProgramId) continue
 
           if (order.status === 'confirmed' || order.status === 'paid') {
+            if (ended) { noteExpired(limit); continue }
             isAuthorized = true
             break
           }
@@ -620,31 +655,19 @@ export async function getAuthorizedLessonVideo({
     }
 
     // If not authorized, deny BEFORE fetching private video record
-    if (!isAuthorized) {
-      return {
-        ok: false,
-        error: 'Unauthorized: Modul ini belum dibeli atau hak akses Anda telah kedaluwarsa',
-        status: 403,
-      }
-    }
+    if (!isAuthorized && expiredAt) return { ok: false, status: 403, error: videoAccessExpiredMessage(expiredAt) } as const
+    if (!isAuthorized) return privateDenied
 
-    // 3. Query private lesson with strict composite binding
+    // 3. Query the private manual lesson with strict composite binding.
     const lessonRes = await serviceClient
       .from('course_module_lessons')
-      .select('id, module_id, program_id, title, video_url, is_published')
+      .select('id, module_id, program_id, title, video_url, is_published, curriculum_source_id')
       .eq('id', cleanLessonId)
       .eq('module_id', cleanModuleId)
       .eq('program_id', cleanProgramId)
       .maybeSingle()
 
-    const lessonEnvelope = checkStrictDbEnvelope<{
-      id: string
-      module_id: string
-      program_id: string
-      title: string
-      video_url: string | null
-      is_published: boolean
-    } | null>(lessonRes)
+    const lessonEnvelope = checkStrictDbEnvelope<(LessonScope & { title: string; video_url: string | null }) | null>(lessonRes)
 
     if (!lessonEnvelope.ok) {
       return { ok: false, error: 'Gagal memuat materi video', status: 500 }
@@ -655,8 +678,8 @@ export async function getAuthorizedLessonVideo({
       return { ok: false, error: 'Materi pelajaran tidak ditemukan dalam modul ini', status: 404 }
     }
 
-    // Receipt verification: composite binding check (Probe 4)
-    if (lesson.id !== cleanLessonId || lesson.module_id !== cleanModuleId || lesson.program_id !== cleanProgramId) {
+    // Recheck the scope and prevent a changed row from taking the manual path.
+    if (!matchesScope(lesson) || lesson.curriculum_source_id !== null) {
       return { ok: false, error: 'Integritas binding materi pelajaran tidak cocok', status: 403 }
     }
 

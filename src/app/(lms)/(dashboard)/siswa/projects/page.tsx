@@ -7,13 +7,14 @@ import { createClient } from "@/utils/supabase/client"
 import { taskSubmissionFileHref, taskSubmissionObjectPath } from "@/lib/private-file-links"
 import { toast } from "sonner"
 import { getOwnedClassEnrollments, getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
-import { isEnrollmentTier, hasCapability } from '@/lib/access-tier'
-import { submitBnspTask } from '../assignments/bnsp-actions'
+import { canSubmitFinalProject, FINAL_PROJECT_PACKAGE_ONLY } from '@/lib/mentoring-package'
+import { submitFinalProject } from '../assignments/bnsp-actions'
 
 export default function SiswaProjectsPage() {
   const supabase = createClient()
   const [assignments, setAssignments] = React.useState<any[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
+  const [hasProjectAccess, setHasProjectAccess] = React.useState(false)
   const [uploadingTaskId, setUploadingTaskId] = React.useState<string | null>(null)
   const [submissionTexts, setSubmissionTexts] = React.useState<Record<string, string>>({})
   const [selectedFiles, setSelectedFiles] = React.useState<Record<string, File | null>>({})
@@ -24,8 +25,10 @@ export default function SiswaProjectsPage() {
 
   const fetchData = async () => {
     setIsLoading(true)
-    const { data: userData } = await supabase.auth.getUser()
-    if (!userData.user) {
+    setAssignments([])
+    setHasProjectAccess(false)
+    const { data: userData, error: authError } = await supabase.auth.getUser()
+    if (authError || !userData.user) {
       setIsLoading(false)
       return
     }
@@ -33,20 +36,15 @@ export default function SiswaProjectsPage() {
     const userId = userData.user.id
 
     // 1. Fetch Enrollments to get batch_ids
-    const { data: projectedEnrollments } = await getOwnedClassEnrollments()
-    const enrollmentsData = projectedEnrollments.filter(e=>e.user_id===userId && isEnrollmentTier(e.tier))
-
-    if (!enrollmentsData || enrollmentsData.length === 0) {
-      setIsLoading(false)
-      return
-    }
-
-    const batchIds = enrollmentsData.map((e: any) => e.batch_id).filter(Boolean)
+    const { data: projectedEnrollments, error: enrollmentError } = await getOwnedClassEnrollments()
+    const batchIds = enrollmentError ? [] : projectedEnrollments.filter(e => e.user_id === userId && canSubmitFinalProject(e.tier)).map(e => e.batch_id)
 
     if (batchIds.length === 0) {
       setIsLoading(false)
       return
     }
+
+    setHasProjectAccess(true)
 
     // 2. Fetch Tasks linked to sessions in these batches
     const { data: sessionsData } = await supabase
@@ -60,11 +58,17 @@ export default function SiswaProjectsPage() {
       return
     }
 
-    // 3. Fetch task submissions
+    const finalTaskIds = sessionsData.flatMap(session => (session.tasks || []).filter(task => task.is_final_project).map(task => task.id))
+    if (!finalTaskIds.length) {
+      setIsLoading(false)
+      return
+    }
+    // 3. Fetch only the viewer's eligible project submissions.
     const { data: submissionsData } = await supabase
       .from('task_submissions')
       .select('*, manual_grades(score)')
       .eq('user_id', userId)
+      .in('task_id', finalTaskIds)
 
     // Build unified array
     const combinedAssignments: any[] = []
@@ -100,7 +104,6 @@ export default function SiswaProjectsPage() {
           combinedAssignments.push({
              id: task.id,
              batchId: session.batch_id,
-             isBnsp: Boolean(task.is_bnsp),
              title: task.title,
              session: session.title,
              batchName: session.batches?.name || 'Kelas Tidak Diketahui',
@@ -125,7 +128,7 @@ export default function SiswaProjectsPage() {
   }
 
   const handleSubmit = async (taskId: string) => {
-    const text = submissionTexts[taskId]
+    const text = (submissionTexts[taskId] || '').trim()
     const file = selectedFiles[taskId]
     
     if ((!text || text.trim() === '') && !file) {
@@ -133,14 +136,17 @@ export default function SiswaProjectsPage() {
     }
     
     setUploadingTaskId(taskId)
-    const { data: userData } = await supabase.auth.getUser()
-    if (!userData.user) return
+    const { data: userData, error: authError } = await supabase.auth.getUser()
+    if (authError || !userData.user) {
+      setUploadingTaskId(null)
+      return toast.error('Sesi telah berakhir. Silakan masuk kembali.')
+    }
 
     const userId = userData.user.id
     const target = assignments.find(a=>a.id===taskId)
     const authority = await getOwnedClassEnrollment(target?.batchId)
-    if (authority.error || authority.data?.user_id!==userId || !isEnrollmentTier(authority.data?.tier) || (target?.isBnsp && !hasCapability(authority.data.tier,'bnsp_exam'))) {
-      setUploadingTaskId(null);return toast.error('Hak proyek pada batch ini tidak tersedia.')
+    if (authority.error || authority.data?.user_id!==userId || !canSubmitFinalProject(authority.data?.tier)) {
+      setUploadingTaskId(null);return toast.error(FINAL_PROJECT_PACKAGE_ONLY)
     }
     let storedFilePath = null
 
@@ -168,14 +174,8 @@ export default function SiswaProjectsPage() {
         fileUrlToSave = storedFilePath
       }
 
-      if (target.isBnsp) {
-        await submitBnspTask(taskId,fileUrlToSave,storedFilePath ? 'file_upload' : 'text')
-      } else {
-        const { error: dbError } = await supabase.from('task_submissions').insert({
-          task_id:taskId,user_id:userId,file_url:fileUrlToSave,submission_type:storedFilePath ? 'file_upload' : 'text'
-        })
-        if (dbError) throw dbError
-      }
+      const result = await submitFinalProject(taskId, fileUrlToSave, storedFilePath ? 'file_upload' : 'text')
+      if (!result.success) throw new Error(result.error)
 
       toast.success("Jawaban berhasil dikirim!")
       setSubmissionTexts(prev => ({...prev, [taskId]: ""}))
@@ -209,13 +209,13 @@ export default function SiswaProjectsPage() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between border-b border-slate-200 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-e17-dark">Proyek Akhir</h1>
-          <p className="text-sm text-slate-500 mt-1">Selesaikan proyek akhir untuk membuktikan keahlian Anda dan lulus dari program ini.</p>
+          <p className="text-sm text-slate-500 mt-1">Kumpulkan proyek persiapan BNSP secara privat untuk ditinjau mentor. Review bukan hasil asesmen atau sertifikat.</p>
         </div>
       </div>
 
       <div className="space-y-6 mt-6">
         {assignments.length === 0 && (
-           <div className="text-center py-12 text-slate-500 bg-white rounded-xl border border-slate-200">Belum ada proyek akhir yang diberikan.</div>
+           <div className="text-center py-12 text-slate-500 bg-white rounded-xl border border-slate-200">{hasProjectAccess ? 'Belum ada proyek akhir yang diberikan.' : FINAL_PROJECT_PACKAGE_ONLY}</div>
         )}
         
         {assignments.map((assignment) => (

@@ -1,0 +1,770 @@
+{
+ "tables": {
+  "users": {
+   "acl": "{postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}",
+   "rls": true,
+   "cols": [
+    "id:uuid NOT NULL",
+    "email:character varying NOT NULL",
+    "full_name:character varying NOT NULL",
+    "role:user_role",
+    "avatar_url:text",
+    "created_at:timestamp with time zone DEFAULT now()",
+    "username:text",
+    "tagline:text",
+    "bio:text",
+    "portfolio_status:boolean DEFAULT true",
+    "phone:text",
+    "domicile:text",
+    "birth_date:date",
+    "institution:text"
+   ],
+   "cons": {
+    "users_pkey": "PRIMARY KEY (id)",
+    "users_email_key": "UNIQUE (email)",
+    "users_username_key": "UNIQUE (username)"
+   },
+   "force": false,
+   "owner": "postgres",
+   "policies": [
+    {
+     "cmd": "r",
+     "name": "users_select_own",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "(id = auth.uid())"
+    },
+    {
+     "cmd": "r",
+     "name": "users_select_staff",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "(app_my_role() = ANY (ARRAY['admin'::user_role, 'mentor'::user_role]))"
+    },
+    {
+     "cmd": "w",
+     "name": "users_update_own",
+     "check": "((id = auth.uid()) AND (NOT (role IS DISTINCT FROM app_my_role())))",
+     "roles": "{authenticated}",
+     "using": "(id = auth.uid())"
+    },
+    {
+     "cmd": "w",
+     "name": "users_update_admin",
+     "check": "app_is_admin()",
+     "roles": "{authenticated}",
+     "using": "app_is_admin()"
+    },
+    {
+     "cmd": "d",
+     "name": "users_delete_admin",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "app_is_admin()"
+    },
+    {
+     "cmd": "a",
+     "name": "users_insert_own_or_admin",
+     "check": "(app_is_admin() OR ((id = auth.uid()) AND (role IS NULL)))",
+     "roles": "{authenticated}",
+     "using": null
+    }
+   ],
+   "triggers": [
+    {
+     "def": "CREATE TRIGGER guard_users_role_trg BEFORE INSERT OR UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION guard_users_role()",
+     "name": "guard_users_role_trg",
+     "enabled": "O"
+    }
+   ]
+  },
+  "batches": {
+   "acl": "{postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}",
+   "rls": true,
+   "cols": [
+    "id:uuid NOT NULL DEFAULT extensions.uuid_generate_v4()",
+    "program_id:uuid",
+    "name:character varying NOT NULL",
+    "start_date:date",
+    "end_date:date",
+    "timezone:character varying DEFAULT 'WIB'::character varying",
+    "quiz_weight:numeric DEFAULT 50.00",
+    "task_weight:numeric DEFAULT 50.00",
+    "created_at:timestamp with time zone DEFAULT now()",
+    "status:character varying NOT NULL DEFAULT 'akan_datang'::character varying",
+    "certificate_template_url:text"
+   ],
+   "cons": {
+    "batches_pkey": "PRIMARY KEY (id)",
+    "batches_program_id_fkey": "FOREIGN KEY (program_id) REFERENCES programs(id)"
+   },
+   "force": false,
+   "owner": "postgres",
+   "policies": [
+    {
+     "cmd": "d",
+     "name": "Allow delete for authenticated users",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    },
+    {
+     "cmd": "a",
+     "name": "Allow insert for authenticated users",
+     "check": "app_is_lms_member()",
+     "roles": "{authenticated}",
+     "using": null
+    },
+    {
+     "cmd": "r",
+     "name": "Allow select for authenticated users",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    },
+    {
+     "cmd": "w",
+     "name": "Allow update for authenticated users",
+     "check": "app_is_lms_member()",
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    }
+   ],
+   "triggers": null
+  },
+  "programs": {
+   "acl": "{postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}",
+   "rls": true,
+   "cols": [
+    "id:uuid NOT NULL DEFAULT extensions.uuid_generate_v4()",
+    "name:character varying NOT NULL",
+    "description:text",
+    "is_active:boolean DEFAULT true",
+    "created_at:timestamp with time zone DEFAULT now()"
+   ],
+   "cons": {
+    "programs_pkey": "PRIMARY KEY (id)"
+   },
+   "force": false,
+   "owner": "postgres",
+   "policies": [
+    {
+     "cmd": "d",
+     "name": "Allow delete for authenticated users",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    },
+    {
+     "cmd": "a",
+     "name": "Allow insert for authenticated users",
+     "check": "app_is_lms_member()",
+     "roles": "{authenticated}",
+     "using": null
+    },
+    {
+     "cmd": "r",
+     "name": "Allow select for authenticated users",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    },
+    {
+     "cmd": "w",
+     "name": "Allow update for authenticated users",
+     "check": "app_is_lms_member()",
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    }
+   ],
+   "triggers": null
+  },
+  "sessions": {
+   "acl": "{postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}",
+   "rls": true,
+   "cols": [
+    "id:uuid NOT NULL DEFAULT extensions.uuid_generate_v4()",
+    "batch_id:uuid",
+    "order_number:integer NOT NULL",
+    "title:character varying NOT NULL",
+    "description:text",
+    "format:session_format NOT NULL",
+    "scheduled_at:timestamp with time zone",
+    "created_at:timestamp with time zone DEFAULT now()",
+    "session_type:character varying(50) DEFAULT 'offline'::character varying",
+    "meeting_link:text",
+    "meeting_link_status:character varying(50) DEFAULT 'pending'::character varying",
+    "meeting_link_provider:character varying(50) DEFAULT 'admin'::character varying",
+    "status:text DEFAULT 'not_started'::text",
+    "start_time:time without time zone",
+    "end_time:time without time zone",
+    "started_at:timestamp with time zone",
+    "ended_at:timestamp with time zone"
+   ],
+   "cons": {
+    "sessions_pkey": "PRIMARY KEY (id)",
+    "sessions_batch_id_fkey": "FOREIGN KEY (batch_id) REFERENCES batches(id)",
+    "sessions_order_number_check": "CHECK (((order_number >= 1) AND (order_number <= 10)))"
+   },
+   "force": false,
+   "owner": "postgres",
+   "policies": [
+    {
+     "cmd": "r",
+     "name": "Allow select for authenticated users",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    },
+    {
+     "cmd": "a",
+     "name": "Allow insert for authenticated users",
+     "check": "app_is_lms_member()",
+     "roles": "{authenticated}",
+     "using": null
+    },
+    {
+     "cmd": "d",
+     "name": "Allow delete for authenticated users",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    },
+    {
+     "cmd": "w",
+     "name": "Allow update for authenticated users",
+     "check": "app_is_lms_member()",
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    }
+   ],
+   "triggers": null
+  },
+  "enrollments": {
+   "acl": "{postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}",
+   "rls": true,
+   "cols": [
+    "id:uuid NOT NULL DEFAULT extensions.uuid_generate_v4()",
+    "user_id:uuid",
+    "batch_id:uuid",
+    "status:enrollment_status DEFAULT 'aktif'::enrollment_status",
+    "status_reason:text",
+    "final_grade:numeric",
+    "attendance_percentage:numeric",
+    "created_at:timestamp with time zone DEFAULT now()",
+    "enrollment_source:text NOT NULL DEFAULT 'manual_admin'::text",
+    "checkout_order_id:uuid",
+    "tier:text NOT NULL DEFAULT 'bootcamp'::text"
+   ],
+   "cons": {
+    "enrollments_pkey": "PRIMARY KEY (id)",
+    "enrollments_tier_check": "CHECK ((tier = ANY (ARRAY['expert'::text, 'complete'::text, 'bootcamp'::text])))",
+    "enrollments_user_id_fkey": "FOREIGN KEY (user_id) REFERENCES users(id)",
+    "enrollments_batch_id_fkey": "FOREIGN KEY (batch_id) REFERENCES batches(id)",
+    "enrollments_user_batch_unique": "UNIQUE (user_id, batch_id)",
+    "enrollments_checkout_order_id_fkey": "FOREIGN KEY (checkout_order_id) REFERENCES checkout_orders(id) ON DELETE SET NULL",
+    "enrollments_enrollment_source_check": "CHECK ((enrollment_source = ANY (ARRAY['manual_admin'::text, 'web_checkout'::text, 'bulk_import'::text, 'marketing'::text])))"
+   },
+   "force": false,
+   "owner": "postgres",
+   "policies": [
+    {
+     "cmd": "d",
+     "name": "Allow delete for authenticated users",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    },
+    {
+     "cmd": "a",
+     "name": "Allow insert for authenticated users",
+     "check": "app_is_lms_member()",
+     "roles": "{authenticated}",
+     "using": null
+    },
+    {
+     "cmd": "r",
+     "name": "Allow select for authenticated users",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    },
+    {
+     "cmd": "w",
+     "name": "Allow update for authenticated users",
+     "check": "app_is_lms_member()",
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    }
+   ],
+   "triggers": [
+    {
+     "def": "CREATE TRIGGER trg_guard_enrollments_canonical_order BEFORE INSERT OR DELETE OR UPDATE ON public.enrollments FOR EACH ROW EXECUTE FUNCTION guard_enrollments_canonical_order()",
+     "name": "trg_guard_enrollments_canonical_order",
+     "enabled": "O"
+    }
+   ]
+  },
+  "batch_mentors": {
+   "acl": "{postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}",
+   "rls": true,
+   "cols": [
+    "batch_id:uuid NOT NULL",
+    "mentor_id:uuid NOT NULL"
+   ],
+   "cons": {
+    "batch_mentors_pkey": "PRIMARY KEY (batch_id, mentor_id)",
+    "batch_mentors_batch_id_fkey": "FOREIGN KEY (batch_id) REFERENCES batches(id)",
+    "batch_mentors_mentor_id_fkey": "FOREIGN KEY (mentor_id) REFERENCES users(id)"
+   },
+   "force": false,
+   "owner": "postgres",
+   "policies": [
+    {
+     "cmd": "r",
+     "name": "Allow select for authenticated users",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    },
+    {
+     "cmd": "a",
+     "name": "Allow insert for authenticated users",
+     "check": "app_is_lms_member()",
+     "roles": "{authenticated}",
+     "using": null
+    },
+    {
+     "cmd": "w",
+     "name": "Allow update for authenticated users",
+     "check": "app_is_lms_member()",
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    },
+    {
+     "cmd": "d",
+     "name": "Allow delete for authenticated users",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "app_is_lms_member()"
+    }
+   ],
+   "triggers": null
+  },
+  "checkout_orders": {
+   "acl": "{postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}",
+   "rls": true,
+   "cols": [
+    "id:uuid NOT NULL DEFAULT extensions.uuid_generate_v4()",
+    "user_id:uuid",
+    "program_id:text NOT NULL",
+    "program_name:text NOT NULL",
+    "tier_type:text NOT NULL",
+    "tier_label:text NOT NULL",
+    "amount:numeric NOT NULL",
+    "payment_method:text NOT NULL DEFAULT 'transfer'::text",
+    "status:text NOT NULL DEFAULT 'pending'::text",
+    "notes:text",
+    "admin_notes:text",
+    "confirmed_by:uuid",
+    "confirmed_at:timestamp with time zone",
+    "created_at:timestamp with time zone DEFAULT now()",
+    "updated_at:timestamp with time zone DEFAULT now()",
+    "lead_id:uuid",
+    "payment_proof_url:text",
+    "rejected_reason:text",
+    "access_granted:boolean DEFAULT false",
+    "access_granted_at:timestamp with time zone",
+    "order_kind:text",
+    "scope_hash:text",
+    "intent_id:uuid"
+   ],
+   "cons": {
+    "checkout_orders_pkey": "PRIMARY KEY (id)",
+    "checkout_orders_lead_id_fkey": "FOREIGN KEY (lead_id) REFERENCES marketing_leads(id) ON DELETE SET NULL",
+    "checkout_orders_user_id_fkey": "FOREIGN KEY (user_id) REFERENCES users(id)",
+    "checkout_orders_intent_id_key": "UNIQUE (intent_id)",
+    "checkout_orders_intent_id_fkey": "FOREIGN KEY (intent_id) REFERENCES checkout_intents(id) ON DELETE RESTRICT",
+    "checkout_orders_order_kind_check": "CHECK (((order_kind IS NULL) OR (order_kind = ANY (ARRAY['modular'::text, 'bundle'::text]))))",
+    "checkout_orders_scope_hash_check": "CHECK (((scope_hash IS NULL) OR (scope_hash ~ '^[0-9a-f]{64}$'::text)))",
+    "checkout_orders_confirmed_by_fkey": "FOREIGN KEY (confirmed_by) REFERENCES users(id)"
+   },
+   "force": false,
+   "owner": "postgres",
+   "policies": [
+    {
+     "cmd": "r",
+     "name": "orders_user_read_own",
+     "check": null,
+     "roles": "{-}",
+     "using": "(user_id = auth.uid())"
+    },
+    {
+     "cmd": "*",
+     "name": "orders_admin_all",
+     "check": null,
+     "roles": "{-}",
+     "using": "(EXISTS ( SELECT 1\n   FROM users\n  WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))"
+    },
+    {
+     "cmd": "a",
+     "name": "orders_user_insert",
+     "check": "((user_id = auth.uid()) AND (status = 'pending'::text) AND (confirmed_by IS NULL))",
+     "roles": "{-}",
+     "using": null
+    },
+    {
+     "cmd": "w",
+     "name": "orders_user_update_pending",
+     "check": "((user_id = auth.uid()) AND (status = 'pending'::text) AND (confirmed_by IS NULL))",
+     "roles": "{-}",
+     "using": "((user_id = auth.uid()) AND (status = 'pending'::text))"
+    }
+   ],
+   "triggers": [
+    {
+     "def": "CREATE TRIGGER core_pending_order_v3 BEFORE INSERT OR UPDATE OF user_id, program_id, intent_id, status ON public.checkout_orders FOR EACH ROW EXECUTE FUNCTION guard_midtrans_core_pending_order_v3()",
+     "name": "core_pending_order_v3",
+     "enabled": "O"
+    },
+    {
+     "def": "CREATE TRIGGER trg_guard_canonical_checkout_order_delete BEFORE DELETE ON public.checkout_orders FOR EACH ROW EXECUTE FUNCTION guard_canonical_checkout_order_delete()",
+     "name": "trg_guard_canonical_checkout_order_delete",
+     "enabled": "O"
+    },
+    {
+     "def": "CREATE TRIGGER trg_guard_canonical_checkout_order_insert BEFORE INSERT ON public.checkout_orders FOR EACH ROW EXECUTE FUNCTION guard_canonical_checkout_order_insert()",
+     "name": "trg_guard_canonical_checkout_order_insert",
+     "enabled": "O"
+    },
+    {
+     "def": "CREATE TRIGGER trg_guard_canonical_checkout_order_update BEFORE UPDATE ON public.checkout_orders FOR EACH ROW EXECUTE FUNCTION guard_canonical_checkout_order_update()",
+     "name": "trg_guard_canonical_checkout_order_update",
+     "enabled": "O"
+    },
+    {
+     "def": "CREATE TRIGGER update_checkout_orders_updated_at BEFORE UPDATE ON public.checkout_orders FOR EACH ROW EXECUTE FUNCTION update_updated_at_column()",
+     "name": "update_checkout_orders_updated_at",
+     "enabled": "O"
+    }
+   ]
+  },
+  "checkout_intents": {
+   "acl": "{postgres=arwdDxtm/postgres,service_role=r/postgres,authenticated=r/postgres}",
+   "rls": true,
+   "cols": [
+    "id:uuid NOT NULL DEFAULT extensions.uuid_generate_v4()",
+    "user_id:uuid NOT NULL",
+    "program_id:uuid NOT NULL",
+    "order_kind:text NOT NULL",
+    "tier_type:text NOT NULL",
+    "item_module_ids:uuid[]",
+    "idempotency_key:text NOT NULL",
+    "expected_order_id:uuid NOT NULL",
+    "gateway_account_id:uuid NOT NULL",
+    "merchant_code:text NOT NULL",
+    "environment:text NOT NULL",
+    "payment_method:text NOT NULL",
+    "channel_code:text NOT NULL",
+    "allowed_channels_snapshot:text[] NOT NULL DEFAULT ARRAY[]::text[]",
+    "scope_hash:text NOT NULL",
+    "amount:bigint NOT NULL",
+    "currency:text NOT NULL DEFAULT 'IDR'::text",
+    "status:text NOT NULL DEFAULT 'created'::text",
+    "active_basket_key:text NOT NULL",
+    "created_at:timestamp with time zone NOT NULL DEFAULT clock_timestamp()",
+    "updated_at:timestamp with time zone NOT NULL DEFAULT clock_timestamp()"
+   ],
+   "cons": {
+    "checkout_intents_pkey": "PRIMARY KEY (id)",
+    "checkout_intents_amount_check": "CHECK (((amount > 0) AND (amount <= '9007199254740991'::bigint)))",
+    "checkout_intents_status_check": "CHECK ((status = ANY (ARRAY['created'::text, 'invoice_prepared'::text, 'completed'::text, 'cancelled'::text, 'expired'::text])))",
+    "checkout_intents_user_id_fkey": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT",
+    "checkout_intents_currency_check": "CHECK ((currency = 'IDR'::text))",
+    "checkout_intents_kind_tier_check": "CHECK ((((order_kind = 'modular'::text) AND (tier_type = 'junior'::text)) OR ((order_kind = 'bundle'::text) AND (tier_type = ANY (ARRAY['expert'::text, 'complete'::text])))))",
+    "checkout_intents_program_id_fkey": "FOREIGN KEY (program_id) REFERENCES marketing_programs(id) ON DELETE RESTRICT",
+    "checkout_intents_tier_type_check": "CHECK ((tier_type = ANY (ARRAY['junior'::text, 'expert'::text, 'complete'::text])))",
+    "checkout_intents_order_kind_check": "CHECK ((order_kind = ANY (ARRAY['modular'::text, 'bundle'::text])))",
+    "checkout_intents_scope_hash_check": "CHECK ((scope_hash ~ '^[0-9a-f]{64}$'::text))",
+    "checkout_intents_environment_check": "CHECK ((environment = ANY (ARRAY['sandbox'::text, 'production'::text])))",
+    "fk_checkout_intents_expected_order": "FOREIGN KEY (expected_order_id) REFERENCES checkout_orders(id) DEFERRABLE INITIALLY DEFERRED",
+    "checkout_intents_channel_code_check": "CHECK ((length(TRIM(BOTH FROM channel_code)) > 0))",
+    "checkout_intents_merchant_code_check": "CHECK ((length(TRIM(BOTH FROM merchant_code)) > 0))",
+    "checkout_intents_payment_method_check": "CHECK ((payment_method = ANY (ARRAY['duitku'::text, 'manual_transfer'::text, 'midtrans'::text])))",
+    "checkout_intents_expected_order_id_key": "UNIQUE (expected_order_id)",
+    "checkout_intents_idempotency_key_check": "CHECK (((length(TRIM(BOTH FROM idempotency_key)) >= 16) AND (length(idempotency_key) <= 128)))",
+    "checkout_intents_gateway_account_id_fkey": "FOREIGN KEY (gateway_account_id) REFERENCES checkout_gateway_accounts(id) ON DELETE RESTRICT",
+    "checkout_intents_user_idempotency_unique": "UNIQUE (user_id, idempotency_key)"
+   },
+   "force": true,
+   "owner": "postgres",
+   "policies": [
+    {
+     "cmd": "r",
+     "name": "checkout_intents_read_own",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "(user_id = auth.uid())"
+    },
+    {
+     "cmd": "*",
+     "name": "checkout_intents_admin_all",
+     "check": "app_is_admin()",
+     "roles": "{authenticated}",
+     "using": "app_is_admin()"
+    }
+   ],
+   "triggers": [
+    {
+     "def": "CREATE TRIGGER trg_guard_checkout_intents_immutability BEFORE DELETE OR UPDATE ON public.checkout_intents FOR EACH ROW EXECUTE FUNCTION guard_checkout_intents_immutability()",
+     "name": "trg_guard_checkout_intents_immutability",
+     "enabled": "O"
+    }
+   ]
+  },
+  "payment_invoices": {
+   "acl": "{postgres=arwdDxtm/postgres,service_role=r/postgres,authenticated=r/postgres}",
+   "rls": true,
+   "cols": [
+    "contract_version:integer NOT NULL DEFAULT 1",
+    "id:uuid NOT NULL DEFAULT extensions.uuid_generate_v4()",
+    "order_id:uuid NOT NULL",
+    "user_id:uuid NOT NULL",
+    "program_id:uuid NOT NULL",
+    "merchant_order_id:text NOT NULL",
+    "merchant_code:text NOT NULL",
+    "environment:text NOT NULL",
+    "currency:text NOT NULL DEFAULT 'IDR'::text",
+    "amount:bigint NOT NULL",
+    "provider_reference:text",
+    "channel_code:text NOT NULL",
+    "scope_hash:text NOT NULL",
+    "order_kind:text NOT NULL",
+    "tier_type:text NOT NULL",
+    "payment_method:text NOT NULL DEFAULT 'duitku'::text",
+    "status:text NOT NULL DEFAULT 'prepared'::text",
+    "payment_url:text",
+    "va_number:text",
+    "qr_string:text",
+    "attempt_count:integer NOT NULL DEFAULT 1",
+    "gateway_account_id:uuid NOT NULL",
+    "settlement_event_id:uuid NOT NULL DEFAULT extensions.uuid_generate_v4()",
+    "outbox_event_id:uuid NOT NULL DEFAULT extensions.uuid_generate_v4()",
+    "fulfillment_status:text NOT NULL DEFAULT 'pending'::text",
+    "review_reason:text",
+    "payment_recorded:boolean NOT NULL DEFAULT false",
+    "payment_recorded_at:timestamp with time zone",
+    "created_at:timestamp with time zone NOT NULL DEFAULT clock_timestamp()",
+    "updated_at:timestamp with time zone NOT NULL DEFAULT clock_timestamp()",
+    "paid_at:timestamp with time zone",
+    "expires_at:timestamp with time zone"
+   ],
+   "cons": {
+    "payment_invoices_pkey": "PRIMARY KEY (id)",
+    "midtrans_invoice_identity_v3": "CHECK ((((contract_version = 1) AND (payment_method <> 'midtrans'::text)) OR ((payment_method = 'midtrans'::text) AND (environment = 'sandbox'::text) AND (((contract_version = 2) AND (channel_code = 'SNAP'::text)) OR ((contract_version = 3) AND (channel_code = ANY (ARRAY['qris'::text, 'bni_va'::text, 'gopay'::text])))))))",
+    "payment_invoices_amount_check": "CHECK (((amount > 0) AND (amount <= '9007199254740991'::bigint)))",
+    "payment_invoices_order_unique": "UNIQUE (order_id)",
+    "payment_invoices_status_check": "CHECK ((status = ANY (ARRAY['prepared'::text, 'pending'::text, 'unknown'::text, 'paid'::text, 'failed'::text, 'expired'::text, 'cancelled'::text, 'needs_review'::text])))",
+    "payment_invoices_user_id_fkey": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT",
+    "payment_invoices_order_id_fkey": "FOREIGN KEY (order_id) REFERENCES checkout_orders(id) ON DELETE RESTRICT",
+    "payment_invoices_currency_check": "CHECK ((currency = 'IDR'::text))",
+    "payment_invoices_kind_tier_check": "CHECK ((((order_kind = 'modular'::text) AND (tier_type = 'junior'::text)) OR ((order_kind = 'bundle'::text) AND (tier_type = ANY (ARRAY['expert'::text, 'complete'::text])))))",
+    "payment_invoices_program_id_fkey": "FOREIGN KEY (program_id) REFERENCES marketing_programs(id) ON DELETE RESTRICT",
+    "payment_invoices_tier_type_check": "CHECK ((tier_type = ANY (ARRAY['junior'::text, 'expert'::text, 'complete'::text])))",
+    "payment_invoices_order_kind_check": "CHECK ((order_kind = ANY (ARRAY['modular'::text, 'bundle'::text])))",
+    "payment_invoices_scope_hash_check": "CHECK ((scope_hash ~ '^[0-9a-f]{64}$'::text))",
+    "payment_invoices_environment_check": "CHECK ((environment = ANY (ARRAY['sandbox'::text, 'production'::text])))",
+    "payment_invoices_channel_code_check": "CHECK ((length(TRIM(BOTH FROM channel_code)) > 0))",
+    "payment_invoices_attempt_count_check": "CHECK ((attempt_count = 1))",
+    "payment_invoices_merchant_code_check": "CHECK ((length(TRIM(BOTH FROM merchant_code)) > 0))",
+    "payment_invoices_outbox_event_id_key": "UNIQUE (outbox_event_id)",
+    "payment_invoices_recorded_consistency": "CHECK (((payment_recorded AND (status = 'paid'::text) AND (payment_recorded_at IS NOT NULL) AND (fulfillment_status = ANY (ARRAY['fulfilled'::text, 'needs_review'::text])) AND ((fulfillment_status = 'needs_review'::text) = (review_reason IS NOT NULL))) OR ((NOT payment_recorded) AND (status <> 'paid'::text) AND (payment_recorded_at IS NULL) AND (fulfillment_status = 'pending'::text))))",
+    "payment_invoices_merchant_order_id_key": "UNIQUE (merchant_order_id)",
+    "payment_invoices_gateway_account_id_fkey": "FOREIGN KEY (gateway_account_id) REFERENCES checkout_gateway_accounts(id) ON DELETE RESTRICT",
+    "payment_invoices_merchant_order_id_check": "CHECK (((length(TRIM(BOTH FROM merchant_order_id)) > 0) AND (length(merchant_order_id) <= 50) AND (merchant_order_id = TRIM(BOTH FROM merchant_order_id))))",
+    "payment_invoices_settlement_event_id_key": "UNIQUE (settlement_event_id)",
+    "payment_invoices_fulfillment_status_check": "CHECK ((fulfillment_status = ANY (ARRAY['pending'::text, 'fulfilled'::text, 'needs_review'::text])))",
+    "payment_invoices_provider_reference_check": "CHECK (((provider_reference IS NULL) OR ((length(TRIM(BOTH FROM provider_reference)) > 0) AND (provider_reference = TRIM(BOTH FROM provider_reference)))))"
+   },
+   "force": true,
+   "owner": "postgres",
+   "policies": [
+    {
+     "cmd": "r",
+     "name": "payment_invoices_read_own",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "(user_id = auth.uid())"
+    },
+    {
+     "cmd": "*",
+     "name": "payment_invoices_admin_all",
+     "check": "app_is_admin()",
+     "roles": "{authenticated}",
+     "using": "app_is_admin()"
+    }
+   ],
+   "triggers": [
+    {
+     "def": "CREATE TRIGGER trg_guard_payment_invoices_immutability BEFORE DELETE OR UPDATE ON public.payment_invoices FOR EACH ROW EXECUTE FUNCTION guard_payment_invoices_immutability()",
+     "name": "trg_guard_payment_invoices_immutability",
+     "enabled": "O"
+    }
+   ]
+  },
+  "marketing_programs": {
+   "acl": "{postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}",
+   "rls": true,
+   "cols": [
+    "id:uuid NOT NULL DEFAULT gen_random_uuid()",
+    "slug:text NOT NULL",
+    "name:text NOT NULL",
+    "short_name:text NOT NULL",
+    "description:text",
+    "sessions_count:integer NOT NULL DEFAULT 0",
+    "modules_count:integer NOT NULL DEFAULT 0",
+    "rating:numeric(3,1) NOT NULL DEFAULT 5.0",
+    "students_count:integer NOT NULL DEFAULT 0",
+    "thumbnail_text:text",
+    "is_active:boolean NOT NULL DEFAULT true",
+    "sort_order:integer NOT NULL DEFAULT 0",
+    "created_at:timestamp with time zone NOT NULL DEFAULT now()",
+    "updated_at:timestamp with time zone NOT NULL DEFAULT now()",
+    "updated_by:uuid",
+    "is_flagship:boolean NOT NULL DEFAULT false",
+    "lms_program_id:uuid"
+   ],
+   "cons": {
+    "marketing_programs_pkey": "PRIMARY KEY (id)",
+    "marketing_programs_slug_key": "UNIQUE (slug)",
+    "marketing_programs_updated_by_fkey": "FOREIGN KEY (updated_by) REFERENCES users(id)",
+    "marketing_programs_lms_program_id_fkey": "FOREIGN KEY (lms_program_id) REFERENCES programs(id)"
+   },
+   "force": false,
+   "owner": "postgres",
+   "policies": [
+    {
+     "cmd": "r",
+     "name": "publik_baca_marketing_programs",
+     "check": null,
+     "roles": "{-}",
+     "using": "true"
+    },
+    {
+     "cmd": "*",
+     "name": "admin_kelola_marketing_programs",
+     "check": "(EXISTS ( SELECT 1\n   FROM users\n  WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))",
+     "roles": "{-}",
+     "using": "(EXISTS ( SELECT 1\n   FROM users\n  WHERE ((users.id = auth.uid()) AND (users.role = 'admin'::user_role))))"
+    }
+   ],
+   "triggers": null
+  },
+  "checkout_order_items": {
+   "acl": "{postgres=arwdDxtm/postgres,service_role=r/postgres,authenticated=r/postgres}",
+   "rls": true,
+   "cols": [
+    "id:uuid NOT NULL DEFAULT extensions.uuid_generate_v4()",
+    "order_id:uuid NOT NULL",
+    "module_id:uuid NOT NULL",
+    "program_id:uuid NOT NULL",
+    "title:text NOT NULL",
+    "price_idr:bigint NOT NULL",
+    "sort_order:integer NOT NULL DEFAULT 0",
+    "created_at:timestamp with time zone NOT NULL DEFAULT clock_timestamp()"
+   ],
+   "cons": {
+    "checkout_order_items_pkey": "PRIMARY KEY (id)",
+    "checkout_order_items_title_check": "CHECK ((length(TRIM(BOTH FROM title)) > 0))",
+    "checkout_order_items_order_id_fkey": "FOREIGN KEY (order_id) REFERENCES checkout_orders(id) ON DELETE RESTRICT",
+    "checkout_order_items_module_id_fkey": "FOREIGN KEY (module_id) REFERENCES course_modules(id) ON DELETE RESTRICT",
+    "checkout_order_items_price_idr_check": "CHECK (((price_idr >= 0) AND (price_idr <= '9007199254740991'::bigint)))",
+    "checkout_order_items_program_id_fkey": "FOREIGN KEY (program_id) REFERENCES marketing_programs(id) ON DELETE RESTRICT",
+    "checkout_order_items_order_module_unique": "UNIQUE (order_id, module_id)"
+   },
+   "force": true,
+   "owner": "postgres",
+   "policies": [
+    {
+     "cmd": "r",
+     "name": "checkout_order_items_read_own",
+     "check": null,
+     "roles": "{authenticated}",
+     "using": "(EXISTS ( SELECT 1\n   FROM checkout_orders o\n  WHERE ((o.id = checkout_order_items.order_id) AND (o.user_id = auth.uid()))))"
+    },
+    {
+     "cmd": "*",
+     "name": "checkout_order_items_admin_all",
+     "check": "app_is_admin()",
+     "roles": "{authenticated}",
+     "using": "app_is_admin()"
+    }
+   ],
+   "triggers": [
+    {
+     "def": "CREATE TRIGGER trg_guard_checkout_order_items_immutability BEFORE DELETE OR UPDATE ON public.checkout_order_items FOR EACH ROW EXECUTE FUNCTION guard_checkout_order_items_immutability()",
+     "name": "trg_guard_checkout_order_items_immutability",
+     "enabled": "O"
+    }
+   ]
+  },
+  "checkout_bundle_placements_v2": {
+   "acl": "{postgres=arwdDxtm/postgres}",
+   "rls": true,
+   "cols": [
+    "id:uuid NOT NULL DEFAULT extensions.uuid_generate_v4()",
+    "order_id:uuid NOT NULL",
+    "batch_id:uuid NOT NULL",
+    "enrollment_id:uuid NOT NULL",
+    "user_id:uuid NOT NULL",
+    "admin_id:uuid NOT NULL",
+    "scope_hash:text NOT NULL",
+    "tier_type:text NOT NULL",
+    "original_order_id:uuid",
+    "enrollment_source:text NOT NULL",
+    "basis_tier:text NOT NULL",
+    "created_at:timestamp with time zone NOT NULL DEFAULT clock_timestamp()"
+   ],
+   "cons": {
+    "checkout_bundle_placements_v2_pkey": "PRIMARY KEY (id)",
+    "checkout_bundle_placements_v2_order_id_key": "UNIQUE (order_id)",
+    "checkout_bundle_placements_v2_user_id_fkey": "FOREIGN KEY (user_id) REFERENCES users(id)",
+    "checkout_bundle_placements_v2_admin_id_fkey": "FOREIGN KEY (admin_id) REFERENCES users(id)",
+    "checkout_bundle_placements_v2_batch_id_fkey": "FOREIGN KEY (batch_id) REFERENCES batches(id)",
+    "checkout_bundle_placements_v2_order_id_fkey": "FOREIGN KEY (order_id) REFERENCES checkout_orders(id)",
+    "checkout_bundle_placements_v2_tier_type_check": "CHECK ((tier_type = ANY (ARRAY['expert'::text, 'complete'::text])))",
+    "checkout_bundle_placements_v2_basis_tier_check": "CHECK ((basis_tier = ANY (ARRAY['expert'::text, 'complete'::text, 'bootcamp'::text])))",
+    "checkout_bundle_placements_v2_original_order_id_fkey": "FOREIGN KEY (original_order_id) REFERENCES checkout_orders(id)"
+   },
+   "force": true,
+   "owner": "postgres",
+   "policies": null,
+   "triggers": [
+    {
+     "def": "CREATE TRIGGER immutable_v2 BEFORE DELETE OR UPDATE ON public.checkout_bundle_placements_v2 FOR EACH ROW EXECUTE FUNCTION guard_midtrans_immutable_v2()",
+     "name": "immutable_v2",
+     "enabled": "O"
+    }
+   ]
+  }
+ },
+ "helpers": {
+  "app_is_admin()": "CREATE OR REPLACE FUNCTION public.app_is_admin()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\n  select coalesce((select u.role = 'admin' from public.users u where u.id = auth.uid()), false)\r\n$function$\n",
+  "assert_midtrans_scope_v2(p_order uuid)": "CREATE OR REPLACE FUNCTION public.assert_midtrans_scope_v2(p_order uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\nDECLARE o public.checkout_orders%ROWTYPE; i public.checkout_intents%ROWTYPE; p public.checkout_pricing_v2%ROWTYPE; q jsonb; items jsonb; h text;\nBEGIN\n IF current_user<>'postgres' THEN RAISE EXCEPTION 'Owner-only internal Midtrans helper'; END IF;\n SELECT * INTO STRICT o FROM public.checkout_orders WHERE id=p_order;\n SELECT * INTO STRICT i FROM public.checkout_intents WHERE id=o.intent_id;\n SELECT * INTO STRICT p FROM public.checkout_pricing_v2 WHERE order_id=o.id;\n q:=p.quote;\n IF q->>'quote_hash' IS DISTINCT FROM p.quote_hash OR encode(extensions.digest((q-'quote_hash')::text,'sha256'),'hex')<>p.quote_hash OR i.expected_order_id<>o.id OR i.user_id<>o.user_id OR i.user_id::text<>q->>'user_id' OR i.program_id::text<>o.program_id OR i.program_id::text<>q->>'program_id' OR i.order_kind<>o.order_kind OR i.order_kind<>q->>'order_kind' OR i.tier_type<>o.tier_type OR i.tier_type<>q->>'tier_type' OR o.program_name<>q->>'program_name' OR o.tier_label<>q->>'tier_label' OR o.amount<>i.amount OR i.amount<>(q->>'amount')::bigint OR i.currency<>'IDR' OR i.payment_method<>'midtrans' OR o.payment_method<>'midtrans' OR i.environment<>'sandbox' OR i.channel_code<>'SNAP' OR i.allowed_channels_snapshot IS DISTINCT FROM ARRAY['SNAP']::text[] OR to_jsonb(i.item_module_ids) IS DISTINCT FROM q->'module_ids' OR p.source_evidence_id IS DISTINCT FROM (q#>>'{source,source_evidence_id}')::uuid THEN RAISE EXCEPTION 'Contradictory Midtrans scope'; END IF;\n IF NOT EXISTS(SELECT 1 FROM public.checkout_gateway_accounts a WHERE a.id=i.gateway_account_id AND a.provider='midtrans' AND a.environment=i.environment AND a.merchant_code=i.merchant_code) THEN RAISE EXCEPTION 'Midtrans account binding mismatch'; END IF;\n SELECT COALESCE(jsonb_agg(jsonb_build_object('module_id',module_id,'program_id',program_id,'title',title,'price_idr',price_idr,'sort_order',sort_order) ORDER BY module_id),'[]') INTO items FROM public.checkout_order_items WHERE order_id=o.id;\n IF items IS DISTINCT FROM q->'items' THEN RAISE EXCEPTION 'Immutable item scope mismatch'; END IF;\n h:=encode(extensions.digest(jsonb_build_object('quote',q,'gateway_account_id',i.gateway_account_id,'merchant_code',i.merchant_code,'environment',i.environment,'channel','SNAP','config_identity',p.config_identity,'activation_id',p.activation_id)::text,'sha256'),'hex');\n IF h IS DISTINCT FROM p.scope_hash OR h IS DISTINCT FROM i.scope_hash OR h IS DISTINCT FROM o.scope_hash THEN RAISE EXCEPTION 'Midtrans scope hash mismatch'; END IF;\n RETURN q||jsonb_build_object('scope_hash',h,'order_id',o.id,'intent_id',i.id,'gateway_account_id',i.gateway_account_id,'config_identity',p.config_identity,'activation_id',p.activation_id);\nEND $function$\n",
+  "lock_checkout_buyer_v1(p_user_id uuid)": "CREATE OR REPLACE FUNCTION public.lock_checkout_buyer_v1(p_user_id uuid)\n RETURNS void\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\nBEGIN\r\n  PERFORM 1 FROM public.users WHERE id = p_user_id FOR UPDATE;\r\n  IF NOT FOUND THEN RAISE EXCEPTION 'Checkout buyer unavailable'; END IF;\r\nEND;\r\n$function$\n",
+  "midtrans_checkout_current_v2(p_order_id uuid)": "CREATE OR REPLACE FUNCTION public.midtrans_checkout_current_v2(p_order_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\nDECLARE buyer uuid; q jsonb; o public.checkout_orders%ROWTYPE; v public.payment_invoices%ROWTYPE; receipt jsonb; instructions jsonb; payment text:='awaiting'; material text:='unavailable'; class text; reason text;\nBEGIN\n IF current_user<>'postgres' THEN RAISE EXCEPTION 'Owner-only internal Midtrans helper'; END IF;\n SELECT user_id INTO STRICT buyer FROM public.checkout_orders WHERE id=p_order_id;\n SELECT * INTO STRICT o FROM public.checkout_orders WHERE id=p_order_id;\n SELECT * INTO v FROM public.payment_invoices WHERE order_id=o.id;\n class:=CASE WHEN o.order_kind='modular' THEN 'not_applicable' ELSE 'awaiting_placement' END;\n IF v.contract_version=3 THEN\n   q:=public.assert_midtrans_core_scope_v3(o.id);\n   receipt:=public.midtrans_core_material_receipt_v3(v.id);\n ELSE\n   q:=public.assert_midtrans_scope_v2(p_order_id);\n   SELECT e.receipt INTO receipt FROM public.checkout_late_payment_events_v2 e WHERE invoice_id=v.id;\n END IF;\n IF receipt IS NOT NULL THEN payment:='received'; material:=receipt->>'material_state'; class:=receipt->>'class_state'; reason:=receipt->>'review_reason'; END IF;\n IF material='needs_review' THEN payment:='needs_review'; END IF;\n IF receipt IS NULL AND (o.status='cancelled' OR (v.contract_version=3 AND o.status='expired') OR EXISTS(SELECT 1 FROM public.checkout_midtrans_closures_v2 WHERE invoice_id=v.id)) THEN payment:='closed'; END IF;\n IF receipt IS NOT NULL AND material='available' THEN\n IF o.order_kind='bundle' THEN\n BEGIN\n PERFORM public.midtrans_chain_v2((SELECT id FROM public.checkout_package_evidence_v2 WHERE order_id=o.id),buyer,o.program_id::uuid);\n EXCEPTION WHEN OTHERS THEN material:='needs_review'; payment:='needs_review'; reason:='financial_provenance_invalid'; END;\n IF material='available' AND NOT EXISTS(SELECT 1 FROM public.checkout_package_evidence_v2 e JOIN public.checkout_bundle_materials_v2 m ON m.order_id=e.order_id AND m.grant_id=e.grant_id JOIN public.checkout_bundle_grants g ON g.id=m.grant_id CROSS JOIN LATERAL (SELECT state,expires_at FROM public.checkout_package_lifecycle_v2 WHERE evidence_id=e.id ORDER BY created_at DESC,id DESC LIMIT 1) l WHERE e.order_id=o.id AND l.state='active' AND (l.expires_at IS NULL OR l.expires_at>clock_timestamp()) AND g.fulfillment_status='fulfilled' AND NOT EXISTS(SELECT 1 FROM public.checkout_package_invalidations_v2 WHERE evidence_id=e.id)) THEN material:='unavailable'; END IF;\n ELSE\n IF NOT EXISTS(SELECT 1 FROM public.checkout_order_items WHERE order_id=o.id) OR EXISTS(SELECT 1 FROM public.checkout_order_items x WHERE x.order_id=o.id AND NOT EXISTS(SELECT 1 FROM public.module_access_grants g WHERE g.checkout_order_id=o.id AND g.user_id=buyer AND g.program_id=o.program_id::uuid AND g.module_id=x.module_id AND g.is_active AND (g.expires_at IS NULL OR g.expires_at>clock_timestamp()))) THEN material:='unavailable'; END IF;\n END IF;\n END IF;\n IF EXISTS(SELECT 1 FROM public.checkout_midtrans_observations_v2 WHERE invoice_id=v.id AND (request->>'transaction_status' IN ('refund','partial_refund') OR request->>'fraud_status' IN ('challenge','deny'))) THEN payment:='needs_review'; material:='needs_review'; reason:='financial_provenance_invalid'; END IF;\n IF EXISTS(SELECT 1 FROM public.checkout_bundle_placements_v2 WHERE order_id=o.id) THEN\n class:='needs_review';\n IF material='available' AND EXISTS(SELECT 1 FROM public.checkout_bundle_placements_v2 a JOIN public.enrollments en ON en.id=a.enrollment_id WHERE a.order_id=o.id AND en.status='aktif' AND public.midtrans_placement_valid_v2(a.order_id,en.id,en.user_id,en.batch_id,en.tier,en.checkout_order_id,en.enrollment_source)) THEN class:='active'; END IF;\n END IF;\n -- Buyer-only stored payment instructions; admin sees explicit null.\n IF v.contract_version IS DISTINCT FROM 3 AND current_setting('role',true)='authenticated' AND auth.uid()=buyer AND payment='awaiting' THEN\n SELECT jsonb_build_object('snap_token',request->'snap_token','redirect_url',request->'redirect_url') INTO instructions FROM public.checkout_midtrans_results_v2 WHERE invoice_id=v.id AND request->>'outcome'='instructions';\n END IF;\n RETURN jsonb_build_object('contract_version',2,'order_id',o.id,'program_id',q->'program_id','order_kind',o.order_kind,'tier_type',o.tier_type,'pricing_rule',q->'pricing_rule','amount',o.amount,'gross_amount',q->'gross_amount','credit_amount',q->'credit_amount','currency','IDR','payment_state',payment,'material_state',material,'class_state',class,'can_continue',instructions IS NOT NULL,'can_reconcile',v.id IS NOT NULL AND v.contract_version IS DISTINCT FROM 3,'review_reason',reason,'source_order_id',q#>'{source,source_order_id}','scope_hash',o.scope_hash,'quote_hash',q->'quote_hash','invoice_id',v.id,'instructions',instructions);\nEND $function$\n",
+  "assert_midtrans_core_scope_v3(p_order_id uuid)": "CREATE OR REPLACE FUNCTION public.assert_midtrans_core_scope_v3(p_order_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\nDECLARE o public.checkout_orders%ROWTYPE; i public.checkout_intents%ROWTYPE;\n  a public.checkout_midtrans_core_approval_v3%ROWTYPE; q jsonb; items jsonb;\nBEGIN\n  IF current_user<>'postgres' THEN RAISE EXCEPTION 'Owner-only internal Midtrans helper'; END IF;\n  SELECT * INTO STRICT o FROM public.checkout_orders WHERE id=p_order_id;\n  SELECT * INTO STRICT i FROM public.checkout_intents WHERE id=o.intent_id;\n  SELECT c.quote INTO STRICT q FROM public.checkout_midtrans_core_intent_v3 c WHERE c.intent_id=i.id;\n  SELECT approval.* INTO a FROM public.checkout_midtrans_core_intent_v3 c\n  JOIN public.checkout_midtrans_core_approval_v3 approval ON approval.id=c.approval_id WHERE c.intent_id=i.id;\n  IF NOT FOUND OR a.gateway_account_id IS DISTINCT FROM i.gateway_account_id OR a.channel_code IS DISTINCT FROM i.channel_code OR\n     i.environment<>'sandbox' OR i.currency<>'IDR' OR\n     i.user_id IS DISTINCT FROM o.user_id OR i.expected_order_id IS DISTINCT FROM o.id OR i.program_id::text IS DISTINCT FROM o.program_id OR\n     i.payment_method<>'midtrans' OR o.payment_method IS DISTINCT FROM i.payment_method OR i.amount IS DISTINCT FROM o.amount OR\n     i.order_kind IS DISTINCT FROM o.order_kind OR i.tier_type IS DISTINCT FROM o.tier_type OR i.scope_hash IS DISTINCT FROM o.scope_hash OR\n     i.allowed_channels_snapshot IS DISTINCT FROM ARRAY[i.channel_code] THEN RAISE EXCEPTION 'Invalid Core scope'; END IF;\n\n  SELECT COALESCE(jsonb_agg(jsonb_build_object('module_id',module_id,'program_id',program_id,'title',title,'price_idr',price_idr,'sort_order',sort_order) ORDER BY module_id),'[]')\n    INTO items FROM public.checkout_order_items WHERE order_id=o.id;\n  IF q->>'quote_hash' IS DISTINCT FROM encode(extensions.digest((q-'quote_hash')::text,'sha256'),'hex') OR\n    i.scope_hash IS DISTINCT FROM encode(extensions.digest(jsonb_build_object('quote',q,'merchant',i.merchant_code)::text,'sha256'),'hex') OR\n    q->>'approval_id' IS DISTINCT FROM a.id::text OR q->>'user_id' IS DISTINCT FROM o.user_id::text OR\n    q->>'program_id' IS DISTINCT FROM i.program_id::text OR q->>'channel_code' IS DISTINCT FROM i.channel_code OR\n    q->>'order_kind' IS DISTINCT FROM i.order_kind OR q->>'tier_type' IS DISTINCT FROM i.tier_type OR\n    q->>'gateway_account_id' IS DISTINCT FROM a.gateway_account_id::text OR q->>'config_identity' IS DISTINCT FROM a.config_identity OR\n    (q->>'amount')::bigint IS DISTINCT FROM i.amount OR q->'module_ids' IS DISTINCT FROM to_jsonb(i.item_module_ids) OR q->'items' IS DISTINCT FROM items\n  THEN RAISE EXCEPTION 'Invalid Core quote binding'; END IF;\n  RETURN q;\nEND $function$\n",
+  "midtrans_chain_v2(p_evidence uuid, p_user uuid, p_program uuid)": "CREATE OR REPLACE FUNCTION public.midtrans_chain_v2(p_evidence uuid, p_user uuid, p_program uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\nDECLARE e public.checkout_package_evidence_v2%ROWTYPE; parent public.checkout_package_evidence_v2%ROWTYPE; node uuid:=p_evidence; seen uuid[]:='{}'; h text; depth integer:=0; result jsonb;\nBEGIN\n IF current_user<>'postgres' THEN RAISE EXCEPTION 'Owner-only internal Midtrans helper'; END IF;\n LOOP\n SELECT * INTO e FROM public.checkout_package_evidence_v2 WHERE id=node;\n IF NOT FOUND OR e.user_id<>p_user OR e.program_id<>p_program OR e.id=ANY(seen) OR depth>50 OR EXISTS(SELECT 1 FROM public.checkout_package_invalidations_v2 WHERE evidence_id=e.id) THEN RAISE EXCEPTION 'Unverified package financial chain'; END IF;\n IF EXISTS(SELECT 1 FROM public.checkout_package_lifecycle_v2 WHERE evidence_id=e.id AND state='revoked') THEN RAISE EXCEPTION 'Revoked/unknown ancestral financial provenance requires review'; END IF;\n seen:=array_append(seen,e.id); depth:=depth+1;\n IF NOT EXISTS(SELECT 1 FROM public.checkout_orders o JOIN public.payment_invoices v ON v.order_id=o.id JOIN public.checkout_settlement_events s ON s.id=e.settlement_id AND s.invoice_id=v.id JOIN public.checkout_bundle_grants g ON g.id=e.grant_id AND g.order_id=o.id\n WHERE o.id=e.order_id AND o.user_id=p_user AND o.program_id=p_program::text AND o.order_kind='bundle' AND o.tier_type=e.tier_type AND v.payment_recorded AND v.status='paid' AND v.amount=e.net_paid AND v.user_id=p_user AND v.program_id=p_program AND s.order_id=o.id AND s.user_id=p_user AND s.program_id=p_program AND s.amount=e.net_paid AND s.id=v.settlement_event_id AND s.reference=v.provider_reference AND s.scope_hash=o.scope_hash AND v.scope_hash=o.scope_hash AND s.currency='IDR' AND v.currency='IDR' AND s.merchant_order_id=v.merchant_order_id AND s.merchant_code=v.merchant_code AND s.environment=v.environment AND s.order_kind='bundle' AND s.tier_type=e.tier_type AND s.fulfillment_status='fulfilled' AND s.grants_complete AND g.user_id=p_user AND g.program_id=p_program AND g.tier_type=e.tier_type AND g.fulfillment_status='fulfilled') THEN RAISE EXCEPTION 'Paid package provenance unavailable'; END IF;\n IF EXISTS(SELECT 1 FROM public.payment_invoices WHERE order_id=e.order_id AND contract_version=3) THEN\n PERFORM public.assert_midtrans_core_scope_v3(e.order_id);\n ELSIF EXISTS(SELECT 1 FROM public.payment_invoices WHERE order_id=e.order_id AND contract_version=2) THEN PERFORM public.assert_midtrans_scope_v2(e.order_id); ELSE PERFORM public.assert_canonical_checkout_scope_v1(e.order_id); END IF;\n parent:=NULL;\n IF e.parent_id IS NOT NULL THEN\n SELECT * INTO parent FROM public.checkout_package_evidence_v2 WHERE id=e.parent_id;\n IF NOT FOUND OR parent.gross_value<>e.carried_credit OR parent.user_id<>e.user_id OR parent.program_id<>e.program_id OR NOT(parent.tier_type='expert' AND e.tier_type='complete') THEN RAISE EXCEPTION 'Invalid carried package value'; END IF;\n IF NOT EXISTS(SELECT 1 FROM public.checkout_credit_reservations_v2 r JOIN public.checkout_credit_consumption_v2 c ON c.reservation_id=r.id WHERE r.order_id=e.order_id AND r.source_evidence_id=e.parent_id AND c.settlement_id=e.settlement_id AND NOT EXISTS(SELECT 1 FROM public.checkout_credit_release_v2 WHERE reservation_id=r.id)) THEN RAISE EXCEPTION 'Carried credit lacks exact consumption'; END IF;\n END IF;\n h:=encode(extensions.digest(jsonb_build_object('order_id',e.order_id,'settlement_id',e.settlement_id,'grant_id',e.grant_id,'user_id',e.user_id,'program_id',e.program_id,'tier_type',e.tier_type,'gross_value',e.gross_value,'net_paid',e.net_paid,'carried_credit',e.carried_credit,'parent_id',e.parent_id,'parent_hash',parent.chain_hash)::text,'sha256'),'hex');\n IF h<>e.chain_hash THEN RAISE EXCEPTION 'Package chain hash mismatch'; END IF;\n IF depth=1 THEN result:=jsonb_build_object('source_evidence_id',e.id,'source_order_id',e.order_id,'source_settlement_id',e.settlement_id,'source_grant_id',e.grant_id,'parent_chain_hash',e.chain_hash,'credit_amount',e.gross_value,'source_tier',e.tier_type); END IF;\n EXIT WHEN e.parent_id IS NULL; node:=e.parent_id;\n END LOOP;\n RETURN result;\nEND $function$\n"
+ },
+ "placement_rows": 0,
+ "stage1_present": false,
+ "admin_id_dependents": [
+  "admin_place_checkout_bundle_v2",
+  "guard_enrollments_canonical_order",
+  "midtrans_checkout_current_v2",
+  "midtrans_enrollment_authority_v2",
+  "midtrans_placement_valid_v2",
+  "quote_midtrans_checkout_v2"
+ ],
+ "views_on_placements": null
+}

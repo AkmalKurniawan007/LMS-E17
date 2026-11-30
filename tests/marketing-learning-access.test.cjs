@@ -120,7 +120,11 @@ function createQueryChain(tableName, clientType = 'session') {
     } else if (tableName === 'course_modules') {
       rows = [...mockCourseModulesTable];
     } else if (tableName === 'course_module_lessons') {
-      rows = [...mockCourseLessonsTable];
+      rows = mockCourseLessonsTable.map(row => selectedFields.includes('source:') ? {
+        ...row,
+        source: mockMarketingCurriculumTable.find(source => source.id === row.curriculum_source_id) ?? null,
+        parent_module: mockCourseModulesTable.find(module => module.id === row.module_id) ?? null,
+      } : row);
     } else if (tableName === 'marketing_program_curriculum') {
       rows = [...mockMarketingCurriculumTable];
     } else if (tableName === 'batches') {
@@ -233,6 +237,40 @@ const LESSON_2_ID = '99999999-9999-4999-a999-999999999999';
 const DRAFT_LESSON_ID = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
 const CURR_1_ID = 'bbbbbbbb-bbbb-4bbb-abbb-bbbbbbbbbbbb';
 const CURR_EXPERT_ID = 'cccccccc-cccc-4ccc-accc-cccccccccccc';
+
+const { getOwnedClassEnrollments } = require('../src/lib/enrollment-authority-actions.ts');
+const { requireCapability } = require('../src/lib/access-tier.server.ts');
+
+test('LMS class authority requires a valid own enrollment, not video or a paid unplaced package', async () => {
+  resetMockState();
+  mockSessionUser = { id: USER_BUYER_ID };
+  const batchId = 'dddddddd-dddd-4ddd-addd-dddddddddddd';
+  const enrollmentId = 'eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee';
+  mockBatchesTable = [{ id: batchId, program_id: LMS_PROG_ID }];
+  const enrollment = { id: enrollmentId, user_id: USER_BUYER_ID, batch_id: batchId, status: 'aktif', tier: 'expert' };
+  mockEnrollmentsTable = [{ ...enrollment, user_id: USER_MENTOR_ID }];
+  mockVideoAccessTable.video = { user_id: USER_BUYER_ID, program_id: PROG_ID, tier: 'junior', is_active: true, expires_at: null };
+
+  assert.deepEqual(await getOwnedClassEnrollments(), { data: [], error: null });
+  assert.equal((await requireCapability(USER_BUYER_ID, null, 'video_materi')).tier, 'junior');
+  await assert.rejects(requireCapability(USER_BUYER_ID, null, 'live_session'), /FORBIDDEN_TIER_ACCESS/);
+  await assert.rejects(requireCapability(USER_BUYER_ID, batchId, 'live_session'), /UNAUTHORIZED_NO_ACCESS/);
+
+  for (const tier of ['expert', 'complete']) {
+    mockOrdersTable.order = { id: 'order', user_id: USER_BUYER_ID, program_id: PROG_ID, tier_type: tier, status: 'paid' };
+    assert.deepEqual(await getOwnedClassEnrollments(), { data: [], error: null });
+    await assert.rejects(requireCapability(USER_BUYER_ID, batchId, 'live_session'), /UNAUTHORIZED_NO_ACCESS/);
+  }
+
+  mockEnrollmentsTable.push({ ...enrollment, tier: null });
+  assert.deepEqual(await getOwnedClassEnrollments(), { data: [{ ...enrollment, tier: null }], error: null });
+  await assert.rejects(requireCapability(USER_BUYER_ID, batchId, 'live_session'), /UNAUTHORIZED_NO_ACCESS/);
+
+  mockEnrollmentsTable[1] = enrollment;
+  assert.deepEqual(await getOwnedClassEnrollments(), { data: [enrollment], error: null });
+  assert.deepEqual(await requireCapability(USER_BUYER_ID, batchId, 'live_session'), { tier: 'expert', enrollmentId });
+  await assert.rejects(requireCapability(USER_BUYER_ID, batchId, 'bnsp_exam'), /FORBIDDEN_TIER_ACCESS/);
+});
 
 // ============================================================================
 // TEST SUITES
@@ -582,6 +620,79 @@ test('SUITE 4: Lesson Playback Authorization & Draft/Archival Rules', async (t) 
     mockUsersTable[USER_ADMIN_ID] = { id: USER_ADMIN_ID, role: 'admin' };
   };
 
+  await t.test('linked playback checks scope and uses only current Full video after authorization', async () => {
+    setupBaseFixture();
+    mockSessionUser = { id: USER_BUYER_ID };
+    const lesson = mockCourseLessonsTable[0];
+    const source = mockMarketingCurriculumTable[0];
+    source.preview_video_url = 'https://video.example/preview';
+    Object.assign(lesson, { curriculum_source_id: source.id, video_url: null });
+    const read = () => getAuthorizedLearnerLessonVideo({ programIdentifier: PROG_ID, lessonId: lesson.id, moduleId: lesson.module_id, type: 'modular' });
+    assert.equal((await read()).ok, false);
+    mockOrdersTable['order-1'] = { id: 'order-1', user_id: USER_BUYER_ID, program_id: PROG_ID, tier_type: 'modular', status: 'paid' };
+    mockModuleGrantsTable['grant-1'] = { id: 'grant-1', user_id: USER_BUYER_ID, program_id: PROG_ID, module_id: MOD_1_ID, checkout_order_id: 'order-1', is_active: true, expires_at: null };
+    assert.equal((await read()).data?.videoUrl, source.video_url);
+    source.video_url = 'https://video.example/replacement';
+    const updated = await read();
+    assert.equal(updated.data?.videoUrl, source.video_url);
+    assert.equal('curriculum_source_id' in updated.data, false);
+    for (const invalid of ['javascript:void(0)', null]) {
+      source.video_url = invalid;
+      assert.equal((await read()).ok, false);
+    }
+    source.video_url = 'https://video.example/current';
+    source.program_id = LMS_PROG_ID;
+    lesson.video_url = 'https://video.example/wrong-legacy';
+    assert.equal((await read()).ok, false);
+    lesson.video_url = null;
+    assert.equal((await read()).ok, false);
+    mockMarketingCurriculumTable = [];
+    assert.equal((await read()).ok, false);
+  });
+
+  await t.test('linked syllabus and playback preserve bundle tiers and independent archived module rights', async () => {
+    setupBaseFixture();
+    mockSessionUser = { id: USER_BUYER_ID };
+    const lesson = mockCourseLessonsTable[0];
+    const source = mockMarketingCurriculumTable[0];
+    Object.assign(lesson, { curriculum_source_id: source.id, video_url: null });
+    const read = () => getAuthorizedLearnerLessonVideo({ programIdentifier: PROG_ID, lessonId: lesson.id, moduleId: lesson.module_id, type: 'modular' });
+    const syllabus = () => getMarketingLearnerSyllabus(PROG_ID);
+    const entries = result => result.data.modules.flatMap(m => m.lessons).filter(l => l.id === lesson.id);
+    mockVideoAccessTable.va = { user_id: USER_BUYER_ID, program_id: PROG_ID, tier: 'junior', is_active: true, expires_at: null };
+    assert.equal((await read()).data?.videoUrl, source.video_url);
+    assert.equal(entries(await syllabus()).length, 0, 'prefer unlocked legacy route');
+    source.access_tiers = ['expert'];
+    assert.equal((await read()).ok, false);
+    assert.equal(entries(await syllabus()).length, 0);
+    mockOrdersTable.real = { id: 'real', user_id: USER_BUYER_ID, program_id: PROG_ID, tier_type: 'modular', status: 'paid' };
+    mockModuleGrantsTable.g = { user_id: USER_BUYER_ID, program_id: PROG_ID, module_id: MOD_1_ID, checkout_order_id: 'real', is_active: true, expires_at: null };
+    mockOrdersTable.real.user_id = USER_ADMIN_ID;
+    assert.equal((await read()).ok, false);
+    mockOrdersTable.real.user_id = USER_BUYER_ID;
+    mockOrdersTable.real.order_kind = 'bundle';
+    assert.equal((await read()).ok, false, 'matching paid bundle is not independent module authority');
+    mockOrdersTable.real.order_kind = 'modular';
+    mockCourseModulesTable[0].is_published = false;
+    assert.equal((await read()).data?.videoUrl, source.video_url);
+    assert.equal(entries(await syllabus())[0]?.isLocked, false);
+    lesson.is_published = 'false';
+    assert.equal((await read()).ok, false, 'malformed publication is not a published linked lesson');
+    lesson.is_published = true;
+    delete mockVideoAccessTable.va;
+    assert.equal((await read()).ok, true);
+    source.access_tiers = [1];
+    assert.equal((await read()).ok, false);
+    source.access_tiers = null;
+    mockSessionUser = { id: USER_ADMIN_ID };
+    assert.equal((await read()).ok, true);
+    source.access_tiers = ['unrecognized-tier'];
+    mockSessionUser = { id: USER_BUYER_ID };
+    mockUsersTable[USER_BUYER_ID].role = 'mentor';
+    mockBatchesTable = [{ id: 'assigned', program_id: LMS_PROG_ID, mentor_id: USER_BUYER_ID }];
+    assert.equal((await read()).ok, true, 'assigned mentor also keeps their separate purchase');
+  });
+
   await t.test('4.1 Owned modular lesson playback returns authorized video URL', async () => {
     setupBaseFixture();
     mockSessionUser = { id: USER_BUYER_ID };
@@ -716,5 +827,55 @@ test('SUITE 4: Lesson Playback Authorization & Draft/Archival Rules', async (t) 
     });
     assert.equal(expertRes.ok, false);
     assert.equal(expertRes.status, 403);
+  });
+});
+
+test('SUITE 5: Akses Video module grouping metadata (safe DTO only)', async (t) => {
+  const MOD_A = MOD_1_ID, MOD_B = MOD_2_ID;
+  const C = n => `c0000000-0000-4000-a000-00000000000${n}`;
+  const setup = () => {
+    resetMockState();
+    mockMarketingProgramsTable = [{ id: PROG_ID, slug: 'fsw', name: 'FSW', short_name: 'FSW', description: 'x', is_active: true, lms_program_id: LMS_PROG_ID }];
+    mockCourseModulesTable = [
+      { id: MOD_A, program_id: PROG_ID, title: 'Junior', sort_order: 1, is_published: true },
+      { id: MOD_B, program_id: PROG_ID, title: 'Middle', sort_order: 2, is_published: true },
+    ];
+    mockMarketingCurriculumTable = [1, 2, 3].map(n => ({ id: C(n), program_id: PROG_ID, title: `Sesi ${n}`, duration: `${n}0 menit`, sort_order: n, video_url: `https://video.secret/${n}`, preview_video_url: 'https://video.secret/p', access_tiers: ['junior', 'expert'] }));
+    mockCourseLessonsTable = [
+      { id: LESSON_1_ID, module_id: MOD_A, program_id: PROG_ID, title: 'Sesi 1', sort_order: 2, is_published: true, video_url: null, curriculum_source_id: C(1) },
+      { id: LESSON_2_ID, module_id: MOD_B, program_id: PROG_ID, title: 'Sesi 2', sort_order: 1, is_published: true, video_url: null, curriculum_source_id: C(2) },
+    ];
+    mockUsersTable[USER_BUYER_ID] = { id: USER_BUYER_ID, role: 'siswa' };
+    mockSessionUser = { id: USER_BUYER_ID };
+  };
+
+  await t.test('bundle owner: linked curriculum items carry module group; unlinked have none; no URL leak', async () => {
+    setup();
+    mockVideoAccessTable.va = { user_id: USER_BUYER_ID, program_id: PROG_ID, tier: 'junior', is_active: true, expires_at: null };
+    const res = await getMarketingLearnerSyllabus(PROG_ID, { id: USER_BUYER_ID });
+    assert.equal(res.ok, true);
+    const by = id => res.data.curriculumItems.find(c => c.id === id);
+    assert.deepEqual(by(C(1)).moduleGroup, { id: MOD_A, title: 'Junior', sortOrder: 1, lessonSortOrder: 2 });
+    assert.deepEqual(by(C(2)).moduleGroup, { id: MOD_B, title: 'Middle', sortOrder: 2, lessonSortOrder: 1 });
+    assert.equal(by(C(1)).isLocked, false);
+    assert.equal(by(C(3)).moduleGroup ?? null, null);
+    assert.equal(res.data.modules.flatMap(m => m.lessons).length, 0, 'no duplicate module entries for bundle owner');
+    assert.doesNotMatch(JSON.stringify(res.data), /video\.secret|video_url|videoUrl|curriculum_source_id|sourceId/);
+  });
+
+  await t.test('Paket 1 owner: owned module plays via module lesson, other module stays locked under its module', async () => {
+    setup();
+    mockOrdersTable.o = { id: 'o', user_id: USER_BUYER_ID, program_id: PROG_ID, tier_type: 'modular', status: 'paid' };
+    mockModuleGrantsTable.g = { user_id: USER_BUYER_ID, program_id: PROG_ID, module_id: MOD_A, checkout_order_id: 'o', is_active: true, expires_at: null };
+    const res = await getMarketingLearnerSyllabus(PROG_ID, { id: USER_BUYER_ID });
+    assert.equal(res.ok, true);
+    const a = res.data.modules.find(m => m.id === MOD_A);
+    assert.equal(a.lessons.length, 1);
+    assert.equal(a.lessons[0].isLocked, false);
+    assert.equal(res.data.curriculumItems.some(c => c.id === C(1)), false, 'owned module entry replaces curriculum entry');
+    const locked = res.data.curriculumItems.find(c => c.id === C(2));
+    assert.equal(locked.isLocked, true);
+    assert.equal(locked.moduleGroup.id, MOD_B);
+    assert.doesNotMatch(JSON.stringify(res.data), /video\.secret|video_url|videoUrl/);
   });
 });

@@ -6,6 +6,8 @@
  * Pure functions only. Zero side effects, zero DB calls, zero server-only imports.
  */
 
+import { reconcileAuthContext, sanitizeMarketingReturnPath } from '@/lib/marketing-return-path'
+
 export type LmsUserRole =
   | 'admin'
   | 'superadmin'
@@ -22,8 +24,6 @@ const ALLOWED_LMS_ROLES = new Set<unknown>([
   'siswa',
   null,
 ])
-
-const DEFAULT_FALLBACK_DESTINATION = '/pembeli/kelas-saya'
 
 function matchesSegmentPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`)
@@ -109,9 +109,9 @@ export function sanitizeLmsNextPath(rawNext: unknown): string | null {
     }
 
     if (
-      decodedPathname.startsWith('//') ||
-      decodedPathname.includes('\\') ||
-      decodedPathname.includes('@')
+      decodedPathname.includes('//') ||
+      /[\\@%?#]/.test(decodedPathname) ||
+      /%2f/i.test(parsed.pathname)
     ) {
       return null
     }
@@ -133,21 +133,24 @@ export function sanitizeLmsNextPath(rawNext: unknown): string | null {
   }
 }
 
-/**
- * Resolves safe post-login redirect path strictly bound to the user's verified role.
- * Fails closed to `/pembeli/kelas-saya` for unknown/malformed roles and prevents
- * cross-role escalation via manipulated `next` query parameters.
- */
+/** Keeps LMS intent during auth; only the post-login resolver may use it to navigate. */
+export function sanitizeLmsAreaNextPath(rawNext: unknown): string | null {
+  const next = sanitizeLmsNextPath(rawNext)
+  return next && /^\/(?:admin|mentor|siswa|profile)(?:[/?]|$)/.test(next) ? next : null
+}
+
+/** Destination selection is not access control; LMS pages still check entitlement. */
 export function resolveLmsPostLoginDestination(
   role: unknown,
-  rawNext?: unknown
+  rawNext?: unknown,
+  locale?: 'id' | 'en'
 ): string {
-  if (!ALLOWED_LMS_ROLES.has(role)) {
-    return DEFAULT_FALLBACK_DESTINATION
-  }
-
   const safeNext = sanitizeLmsNextPath(rawNext)
   const pathname = safeNext ? new URL(safeNext, 'http://localhost').pathname : null
+  const targetLocale = pathname && matchesSegmentPrefix(pathname, '/en') ? 'en'
+    : pathname && matchesSegmentPrefix(pathname, '/id') ? 'id' : locale
+  const fallback = `${targetLocale === 'en' ? '/en' : ''}/pembeli/kelas-saya`
+  if (!ALLOWED_LMS_ROLES.has(role)) return fallback
 
   if (role === 'admin' || role === 'superadmin' || role === 'super_admin') {
     if (
@@ -173,44 +176,19 @@ export function resolveLmsPostLoginDestination(
     return '/mentor'
   }
 
-  if (role === 'siswa') {
-    if (safeNext && pathname) {
-      const normalized = pathname.replace(/^\/(?:en|id)(?=\/|$)/, '') || '/'
-      if (
-        matchesSegmentPrefix(pathname, '/siswa') ||
-        pathname.startsWith('/pembeli/') ||
-        normalized.startsWith('/pembeli/') ||
-        matchesSegmentPrefix(pathname, '/profile')
-      ) {
-        return safeNext
-      }
-    }
-    return DEFAULT_FALLBACK_DESTINATION
+  // A student with no explicit intent (the login default is the same Kelas Saya fallback) lands on the LMS dashboard.
+  if (role === 'siswa' && (!safeNext || safeNext === fallback)) return '/siswa'
+
+  if (role === 'siswa' && safeNext && pathname &&
+      (matchesSegmentPrefix(pathname, '/siswa') || matchesSegmentPrefix(pathname, '/profile'))) {
+    return safeNext
   }
 
-  // Buyer (`role === null`): never allow /admin, /mentor, /siswa
-  if (safeNext && pathname) {
-    const normalized = pathname.replace(/^\/(?:en|id)(?=\/|$)/, '') || '/'
-    if (
-      matchesSegmentPrefix(normalized, '/admin') ||
-      matchesSegmentPrefix(normalized, '/mentor') ||
-      matchesSegmentPrefix(normalized, '/siswa')
-    ) {
-      return DEFAULT_FALLBACK_DESTINATION
-    }
-
-    if (
-      normalized.startsWith('/pembeli/') ||
-      matchesSegmentPrefix(normalized, '/checkout') ||
-      normalized.startsWith('/belajar-mandiri/') ||
-      normalized.startsWith('/program') ||
-      normalized === '/'
-    ) {
-      return safeNext
-    }
-  }
-
-  return DEFAULT_FALLBACK_DESTINATION
+  const marketingNext = sanitizeMarketingReturnPath(safeNext, {
+    defaultPath: fallback,
+    currentLocale: targetLocale,
+  })
+  return reconcileAuthContext({ next: marketingNext, locale: targetLocale }).safeNext
 }
 
 /**

@@ -14,6 +14,15 @@ import { PortfolioModerationDialog } from "@/components/admin/PortfolioModeratio
 import { isStrictUuid } from "@/lib/portfolio-moderation"
 import { normalizeEnrollmentStatus } from "@/lib/enrollment-status"
 
+// placement-lock-message:start
+// Enrollments created by a package purchase are locked by the database guard (no unlock in this phase).
+function placementLockedMessage(error: { message?: string } | null | undefined, fallback: string): string {
+  const message = error?.message
+  return typeof message === 'string' && /exact canonical placement authorization|placement cannot overwrite|immutable canonical placement|bound to canonical order|canonical checkout orders require explicit/i.test(message)
+    ? 'Peserta ini terdaftar dari pembelian paket; perubahan status belum didukung.' : fallback
+}
+// placement-lock-message:end
+
 type EnrollmentStatus = "Aktif" | "Lulus" | "Tidak Lulus" | "Mengundurkan Diri"
 
 interface Student {
@@ -189,7 +198,7 @@ export default function AdminStudentsPage() {
       .eq('id', pendingChange.student.id)
 
     if (error) {
-      alert("Gagal merubah status: " + error.message)
+      alert(placementLockedMessage(error, "Gagal merubah status: " + error.message))
       return
     }
 

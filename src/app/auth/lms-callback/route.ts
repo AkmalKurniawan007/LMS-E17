@@ -29,7 +29,8 @@ export async function GET(request: NextRequest) {
   }
 
   const code = requestUrl.searchParams.get('code')
-  const safeNext = sanitizeLmsNextPath(requestUrl.searchParams.get('next'))
+  const nextValues = requestUrl.searchParams.getAll('next')
+  const safeNext = sanitizeLmsNextPath(nextValues.length === 1 ? nextValues[0] : null)
 
   const buildLoginErrorUrl = (errorCode: 'auth_failed' | 'profile_unavailable') => {
     const loginUrl = new URL('/login', origin)

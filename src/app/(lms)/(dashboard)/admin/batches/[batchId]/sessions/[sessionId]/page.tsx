@@ -7,6 +7,7 @@ import { ArrowLeft, Clock, Calendar, Video, FileText, CheckSquare, Users, Play, 
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
+import { adminMeetingLinkUpdate, formatSessionDate, sessionDateToStorage, sessionDateToken } from "../../session-schedule"
 
 export default function AdminSessionDetailPage({
   params,
@@ -23,7 +24,7 @@ export default function AdminSessionDetailPage({
   const [isEditingInfo, setIsEditingInfo] = React.useState(false)
   const [editForm, setEditForm] = React.useState({
     description: "",
-    scheduled_at: "",
+    scheduledDate: "",
     start_time: "",
     end_time: "",
     session_type: "online",
@@ -55,7 +56,7 @@ export default function AdminSessionDetailPage({
       setSession(data)
       setEditForm({
         description: data.description || "",
-        scheduled_at: data.scheduled_at ? new Date(data.scheduled_at).toISOString().split('T')[0] : "",
+        scheduledDate: sessionDateToken(data.scheduled_at),
         start_time: data.start_time || "",
         end_time: data.end_time || "",
         session_type: data.session_type || "online",
@@ -94,11 +95,11 @@ export default function AdminSessionDetailPage({
       .from('sessions')
       .update({
         description: editForm.description,
-        scheduled_at: editForm.scheduled_at ? new Date(editForm.scheduled_at).toISOString() : null,
-        start_time: editForm.start_time,
-        end_time: editForm.end_time,
+        scheduled_at: sessionDateToStorage(editForm.scheduledDate),
+        start_time: editForm.start_time || null,
+        end_time: editForm.end_time || null,
         session_type: editForm.session_type,
-        meeting_link: editForm.meeting_link
+        ...adminMeetingLinkUpdate(session.meeting_link, editForm.meeting_link)
       })
       .eq('id', sessionId)
 
@@ -276,7 +277,7 @@ export default function AdminSessionDetailPage({
                       <div>
                         <p className="text-xs text-slate-500">Tanggal</p>
                         <p className="font-semibold text-slate-800">
-                          {session.scheduled_at ? new Date(session.scheduled_at).toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : 'Belum ditentukan'}
+                          {formatSessionDate(session.scheduled_at, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) || 'Belum ditentukan'}
                         </p>
                       </div>
                     </div>
@@ -341,8 +342,8 @@ export default function AdminSessionDetailPage({
                     <label className="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">Tanggal</label>
                     <input 
                       type="date" 
-                      value={editForm.scheduled_at} 
-                      onChange={e => setEditForm({...editForm, scheduled_at: e.target.value})}
+                      value={editForm.scheduledDate}
+                      onChange={e => setEditForm({...editForm, scheduledDate: e.target.value})}
                       className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm"
                     />
                   </div>

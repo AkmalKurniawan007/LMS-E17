@@ -28,18 +28,22 @@ import {
   updateCourseModuleLessonAction,
   archiveCourseModuleLessonAction,
   type AdminModuleWithLessons,
+  type CurriculumModulePlacement,
 } from "@/app/(lms)/(dashboard)/admin/marketing/module-actions"
-import type { CourseModuleLesson } from "@/lib/module-commerce"
 
 interface ModuleCurriculumEditorProps {
   programId: string
   programTitle?: string
+  active?: boolean
+  moduleRevision?: number
+  moduleEpoch?: React.RefObject<number>
+  onModulesChanged?: () => void
 }
 
 const formatPrice = (n: number): string =>
   new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", minimumFractionDigits: 0 }).format(n)
 
-export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurriculumEditorProps) {
+export function ModuleCurriculumEditor({ programId, programTitle, active = true, moduleRevision = 0, moduleEpoch, onModulesChanged }: ModuleCurriculumEditorProps) {
   const [modules, setModules] = React.useState<AdminModuleWithLessons[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
   const [expandedModules, setExpandedModules] = React.useState<Record<string, boolean>>({})
@@ -74,12 +78,17 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
 
   // Lesson editing state
   const [editingLessonId, setEditingLessonId] = React.useState<string | null>(null)
+  const [editingLinked, setEditingLinked] = React.useState<CurriculumModulePlacement | null>(null)
   const [editLessonTitle, setEditLessonTitle] = React.useState("")
   const [editLessonDesc, setEditLessonDesc] = React.useState("")
   const [editLessonVideoUrl, setEditLessonVideoUrl] = React.useState("")
   const [editLessonSort, setEditLessonSort] = React.useState<number>(0)
   const [editLessonPublished, setEditLessonPublished] = React.useState(true)
   const [isUpdatingLesson, setIsUpdatingLesson] = React.useState(false)
+
+  // Bulk publish state
+  const [bulkPublishingModuleId, setBulkPublishingModuleId] = React.useState<string | null>(null)
+  const [bulkPublishResult, setBulkPublishResult] = React.useState<{ moduleId: string; failures: { title: string; error: string }[] } | null>(null)
 
   const showFeedback = (type: "success" | "error", message: string) => {
     setFeedback({ type, message })
@@ -88,10 +97,15 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
     }, 4000)
   }
 
+  const loadVersion = React.useRef(0)
   const loadModules = React.useCallback(async () => {
+    const version = ++loadVersion.current
+    const epoch = moduleEpoch?.current
+    const isCurrent = () => version === loadVersion.current && epoch === moduleEpoch?.current
     setIsLoading(true)
     try {
       const res = await getProgramModulesForAdminAction(programId)
+      if (!isCurrent()) return
       if (res.success) {
         setModules(res.data)
         // Automatically expand modules that have lessons
@@ -108,15 +122,20 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
         showFeedback("error", res.error || "Gagal memuat modul")
       }
     } catch (err: any) {
-      showFeedback("error", err.message || "Kesalahan saat memuat data")
+      if (isCurrent()) showFeedback("error", err.message || "Kesalahan saat memuat data")
     } finally {
-      setIsLoading(false)
+      if (isCurrent()) setIsLoading(false)
     }
-  }, [programId])
+  }, [programId, moduleEpoch])
 
   React.useEffect(() => {
-    loadModules()
-  }, [loadModules])
+    if (active) void loadModules()
+  }, [active, loadModules, moduleRevision])
+
+  const refreshAfterWrite = () => onModulesChanged ? onModulesChanged() : loadModules()
+  const staleLinkedEdit = editingLessonId !== null && editingLinked !== null && !modules.some(mod =>
+    mod.id === editingLinked.module_id && mod.lessons.some(lesson => lesson.id === editingLinked.id &&
+      Boolean(lesson.curriculum_source_id) && lesson.updated_at === editingLinked.updated_at && lesson.is_published === editingLinked.is_published))
 
   const toggleModuleExpand = (moduleId: string) => {
     setExpandedModules((prev) => ({ ...prev, [moduleId]: !prev[moduleId] }))
@@ -153,7 +172,7 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
         setNewModuleSort(modules.length + 2)
         setNewModulePublished(true)
         setIsAddingModule(false)
-        await loadModules()
+        await refreshAfterWrite()
       } else {
         showFeedback("error", res.error || "Gagal membuat modul")
       }
@@ -200,7 +219,7 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
       if (res.success) {
         showFeedback("success", `Modul "${res.data.title}" berhasil diperbarui!`)
         setEditingModuleId(null)
-        await loadModules()
+        await refreshAfterWrite()
       } else {
         showFeedback("error", res.error || "Gagal memperbarui modul")
       }
@@ -221,7 +240,7 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
       const res = await archiveCourseModuleAction(moduleId, programId)
       if (res.success) {
         showFeedback("success", `Modul "${title}" berhasil diarsipkan`)
-        await loadModules()
+        await refreshAfterWrite()
       } else {
         showFeedback("error", res.error || "Gagal mengarsipkan modul")
       }
@@ -257,7 +276,7 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
         setNewLessonSort(1)
         setNewLessonPublished(true)
         setAddingLessonModuleId(null)
-        await loadModules()
+        await refreshAfterWrite()
       } else {
         showFeedback("error", res.error || "Gagal menambahkan pelajaran")
       }
@@ -269,8 +288,11 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
   }
 
   // Start editing lesson
-  const startEditingLesson = (lesson: CourseModuleLesson) => {
+  const startEditingLesson = (lesson: AdminModuleWithLessons['lessons'][number]) => {
     setEditingLessonId(lesson.id)
+    setEditingLinked(lesson.curriculum_source_id ? {
+      id: lesson.id, module_id: lesson.module_id, updated_at: lesson.updated_at, is_published: lesson.is_published,
+    } : null)
     setEditLessonTitle(lesson.title)
     setEditLessonDesc(lesson.description || "")
     setEditLessonVideoUrl(lesson.video_url || "")
@@ -279,7 +301,8 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
   }
 
   // Save lesson edit
-  const handleUpdateLesson = async (lessonId: string, moduleId: string) => {
+  const handleUpdateLesson = async (lessonId: string, moduleId: string, linked: boolean) => {
+    if (linked && (!editingLinked || staleLinkedEdit || editingLinked.id !== lessonId || editingLinked.module_id !== moduleId)) return
     if (!editLessonTitle.trim()) {
       showFeedback("error", "Judul video pelajaran tidak boleh kosong")
       return
@@ -293,7 +316,8 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
         programId,
         title: editLessonTitle.trim(),
         description: editLessonDesc.trim() || null,
-        videoUrl: editLessonVideoUrl.trim() || null,
+        videoUrl: linked ? null : editLessonVideoUrl.trim() || null,
+        ...(linked && editingLinked ? { expectedLinked: { updated_at: editingLinked.updated_at, is_published: editingLinked.is_published } } : {}),
         sortOrder: Math.round(editLessonSort) || 0,
         isPublished: editLessonPublished,
       })
@@ -301,14 +325,60 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
       if (res.success) {
         showFeedback("success", `Video "${res.data.title}" berhasil diperbarui!`)
         setEditingLessonId(null)
-        await loadModules()
+        await refreshAfterWrite()
       } else {
         showFeedback("error", res.error || "Gagal memperbarui pelajaran")
+        if (linked) await loadModules()
       }
     } catch (err: any) {
       showFeedback("error", err.message || "Kesalahan server saat memperbarui pelajaran")
     } finally {
       setIsUpdatingLesson(false)
+    }
+  }
+
+  // Publish every draft lesson of a published module, one at a time
+  const handlePublishAllLessons = async (mod: AdminModuleWithLessons) => {
+    if (bulkPublishingModuleId || !mod.is_published) return
+    const drafts = mod.lessons.filter((les) => !les.is_published)
+    if (drafts.length === 0) return
+    if (!window.confirm(`Terbitkan ${drafts.length} video draf pada modul "${mod.title}"? Pembeli modul ini akan langsung dapat melihat video tersebut.`)) {
+      return
+    }
+
+    setBulkPublishingModuleId(mod.id)
+    setBulkPublishResult(null)
+    const failures: { title: string; error: string }[] = []
+    let succeeded = 0
+    try {
+      for (const les of drafts) {
+        try {
+          const linked = Boolean(les.curriculum_source_id)
+          const res = await updateCourseModuleLessonAction({
+            lessonId: les.id,
+            moduleId: mod.id,
+            programId,
+            title: les.title,
+            description: les.description || null,
+            videoUrl: linked ? null : les.video_url || null,
+            ...(linked ? { expectedLinked: { updated_at: les.updated_at, is_published: les.is_published } } : {}),
+            sortOrder: les.sort_order,
+            isPublished: true,
+          })
+          if (res.success) succeeded++
+          else failures.push({ title: les.title, error: res.error || "Gagal menerbitkan video" })
+        } catch (err: any) {
+          failures.push({ title: les.title, error: err?.message || "Kesalahan server" })
+        }
+      }
+      if (failures.length === 0) {
+        showFeedback("success", `Semua video (${succeeded}) pada modul "${mod.title}" berhasil diterbitkan!`)
+      } else {
+        setBulkPublishResult({ moduleId: mod.id, failures })
+      }
+      if (succeeded > 0) await refreshAfterWrite()
+    } finally {
+      setBulkPublishingModuleId(null)
     }
   }
 
@@ -322,7 +392,7 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
       const res = await archiveCourseModuleLessonAction(lessonId, moduleId, programId)
       if (res.success) {
         showFeedback("success", `Video "${title}" berhasil diarsipkan`)
-        await loadModules()
+        await refreshAfterWrite()
       } else {
         showFeedback("error", res.error || "Gagal mengarsipkan pelajaran")
       }
@@ -380,6 +450,8 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
           </button>
         </div>
       )}
+
+      {staleLinkedEdit && <p role="alert" className="text-sm text-rose-700">Data video Kurikulum telah berubah. Buka ulang formulir edit.</p>}
 
       {/* Control bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-100">
@@ -730,6 +802,19 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
                         <Video className="w-3.5 h-3.5 text-blue-600" />
                         Video Pelajaran ({lessonCount})
                       </h5>
+                      <div className="flex items-center gap-1">
+                      {mod.is_published && mod.lessons.some((les) => !les.is_published) && (
+                        <Button
+                          onClick={() => handlePublishAllLessons(mod)}
+                          disabled={bulkPublishingModuleId === mod.id}
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                        >
+                          {bulkPublishingModuleId === mod.id ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : null}
+                          {`Terbitkan semua video (${mod.lessons.filter((les) => !les.is_published).length})`}
+                        </Button>
+                      )}
                       {addingLessonModuleId !== mod.id && (
                         <Button
                           onClick={() => {
@@ -744,7 +829,26 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
                           Tambah Video
                         </Button>
                       )}
+                      </div>
                     </div>
+
+                    {bulkPublishResult?.moduleId === mod.id && (
+                      <div role="alert" className="p-3 rounded-lg border border-rose-200 bg-rose-50 text-xs text-rose-800 space-y-1">
+                        <p className="font-semibold">Sebagian video gagal diterbitkan:</p>
+                        <ul className="list-disc pl-4">
+                          {bulkPublishResult.failures.map((f, i) => (
+                            <li key={i}>{f.title}: {f.error}</li>
+                          ))}
+                        </ul>
+                        <button
+                          type="button"
+                          onClick={() => { setBulkPublishResult(null); void loadModules() }}
+                          className="underline font-semibold"
+                        >
+                          Muat ulang modul
+                        </button>
+                      </div>
+                    )}
 
                     {/* Add Lesson Form */}
                     {addingLessonModuleId === mod.id && (
@@ -859,9 +963,11 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
                     ) : (
                       <div className="space-y-2">
                         {mod.lessons.map((les, lesIdx) => {
+                          const isLinked = Boolean(les.curriculum_source_id)
+                          const canEdit = !isLinked || mod.is_published || !les.is_published
                           const isEditingThisLesson = editingLessonId === les.id
 
-                          if (isEditingThisLesson) {
+                          if (isEditingThisLesson && canEdit && !staleLinkedEdit) {
                             return (
                               <div
                                 key={les.id}
@@ -903,17 +1009,21 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
                                     />
                                   </div>
                                 </div>
-                                <div>
-                                  <label className="text-xs font-semibold text-slate-600 block mb-1">
-                                    URL Video Materi
-                                  </label>
-                                  <input
-                                    type="url"
-                                    value={editLessonVideoUrl}
-                                    onChange={(e) => setEditLessonVideoUrl(e.target.value)}
-                                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-mono"
-                                  />
-                                </div>
+                                {isLinked ? (
+                                  <p className="text-xs text-slate-600">Dari Kurikulum. Ubah Video Full atau penempatannya di tab Kurikulum.</p>
+                                ) : (
+                                  <div>
+                                    <label className="text-xs font-semibold text-slate-600 block mb-1">
+                                      URL Video Materi
+                                    </label>
+                                    <input
+                                      type="url"
+                                      value={editLessonVideoUrl}
+                                      onChange={(e) => setEditLessonVideoUrl(e.target.value)}
+                                      className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-mono"
+                                    />
+                                  </div>
+                                )}
                                 <div>
                                   <label className="text-xs font-semibold text-slate-600 block mb-1">
                                     Deskripsi
@@ -930,10 +1040,11 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
                                     <input
                                       type="checkbox"
                                       checked={editLessonPublished}
+                                      disabled={isLinked && (les.is_published || !mod.is_published)}
                                       onChange={(e) => setEditLessonPublished(e.target.checked)}
                                       className="w-3.5 h-3.5 rounded text-blue-600 border-slate-300"
                                     />
-                                    Publikasikan
+                                    {isLinked && !mod.is_published ? "Terbitkan modul terlebih dahulu" : "Publikasikan"}
                                   </label>
                                   <div className="flex items-center gap-2">
                                     <Button
@@ -945,7 +1056,7 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
                                       Batal
                                     </Button>
                                     <Button
-                                      onClick={() => handleUpdateLesson(les.id, mod.id)}
+                                      onClick={() => handleUpdateLesson(les.id, mod.id, isLinked)}
                                       disabled={isUpdatingLesson}
                                       size="sm"
                                       className="bg-blue-600 hover:bg-blue-700 text-white h-7 text-xs px-3 font-semibold"
@@ -982,7 +1093,8 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
                                         Draft
                                       </span>
                                     )}
-                                    {les.video_url && (
+                                    {isLinked && <span className="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-800">Dari Kurikulum</span>}
+                                    {!isLinked && les.video_url && (
                                       <a
                                         href={les.video_url}
                                         target="_blank"
@@ -995,6 +1107,7 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
                                       </a>
                                     )}
                                   </div>
+                                  {isLinked && <p className="mt-0.5 text-slate-600">Pindahkan atau lepaskan video di tab Kurikulum.{!canEdit && " Terbitkan modul untuk mengedit detail video."}</p>}
                                   {les.description && (
                                     <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                                       {les.description}
@@ -1004,24 +1117,29 @@ export function ModuleCurriculumEditor({ programId, programTitle }: ModuleCurric
                               </div>
 
                               <div className="flex items-center gap-1 shrink-0">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => startEditingLesson(les)}
-                                  className="h-7 w-7 p-0 text-slate-400 hover:text-blue-600"
-                                  title="Edit Video"
-                                >
-                                  <Edit2 className="w-3 h-3" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleArchiveLesson(les.id, mod.id, les.title)}
-                                  className="h-7 w-7 p-0 text-slate-400 hover:text-amber-600"
-                                  title="Arsipkan Video"
-                                >
-                                  <Archive className="w-3 h-3" />
-                                </Button>
+                                {canEdit && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => startEditingLesson(les)}
+                                    disabled={bulkPublishingModuleId === mod.id}
+                                    className="h-7 w-7 p-0 text-slate-400 hover:text-blue-600"
+                                    title="Edit Video"
+                                  >
+                                    <Edit2 className="w-3 h-3" />
+                                  </Button>
+                                )}
+                                {!isLinked && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleArchiveLesson(les.id, mod.id, les.title)}
+                                    className="h-7 w-7 p-0 text-slate-400 hover:text-amber-600"
+                                    title="Arsipkan Video"
+                                  >
+                                    <Archive className="w-3 h-3" />
+                                  </Button>
+                                )}
                               </div>
                             </div>
                           )

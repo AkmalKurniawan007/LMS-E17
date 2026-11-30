@@ -12,9 +12,10 @@
 import 'server-only'
 import { createClient } from '@/utils/supabase/server'
 import { isAuthReceiptValid, isProfileReceiptValid } from '@/lib/marketing-auth-flow'
+import type { LmsUserRole } from '@/lib/lms-auth-redirect'
 
 export type ProfileCompletionResult =
-  | { ok: true; userId: string }
+  | { ok: true; userId: string; role: LmsUserRole }
   | { ok: false; code: 'UNAUTHENTICATED' | 'PROFILE_UNAVAILABLE'; message: string }
 
 /**
@@ -62,6 +63,7 @@ export async function completeMarketingProfile(): Promise<ProfileCompletionResul
       return {
         ok: true,
         userId,
+        role: profileRes.data.role,
       }
     } catch {
       return {

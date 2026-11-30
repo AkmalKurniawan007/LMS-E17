@@ -224,6 +224,18 @@ export function buildGoogleAuthorizeUrl(input: {
   return url.toString()
 }
 
+/** Read only the ID token returned by Google's server-side exchange. Supabase still validates its signature and nonce. */
+export function hasVerifiedGoogleEmail(idToken: string): boolean {
+  try {
+    const segments = idToken.split('.')
+    if (segments.length !== 3 || segments.some((part) => !part)) return false
+    const claims = JSON.parse(Buffer.from(segments[1], 'base64url').toString('utf8'))
+    return claims?.email_verified === true && typeof claims.email === 'string' && claims.email.trim().length > 0
+  } catch {
+    return false
+  }
+}
+
 export async function exchangeGoogleAuthorizationCode(input: {
   code: string
   redirectUri: string

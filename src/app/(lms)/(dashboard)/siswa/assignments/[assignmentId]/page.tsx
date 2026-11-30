@@ -10,7 +10,7 @@ import { createClient } from "@/utils/supabase/client"
 import { taskSubmissionFileHref, taskSubmissionObjectPath } from "@/lib/private-file-links"
 import { toast } from "sonner"
 import { logAction } from "@/utils/logger-actions"
-import { submitBnspTask } from "../bnsp-actions"
+import { submitBnspTask, submitClassAssignment } from "../bnsp-actions"
 import { getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 import { isEnrollmentTier, hasCapability } from '@/lib/access-tier'
 
@@ -44,7 +44,8 @@ export default function AssignmentSubmissionPage() {
       .eq('id', assignmentId)
       .single()
 
-    if (taskError || !task) {
+    if (taskError || !task || task.is_final_project) {
+      setTaskData(null)
       toast.error("Gagal memuat tugas.")
       setIsLoading(false)
       return
@@ -77,8 +78,11 @@ export default function AssignmentSubmissionPage() {
     }
     
     setIsSubmitting(true)
-    const { data: userData } = await supabase.auth.getUser()
-    if (!userData.user) return
+    const { data: userData, error: authError } = await supabase.auth.getUser()
+    if (authError || !userData.user || taskData?.id !== assignmentId || taskData.is_final_project) {
+      setIsSubmitting(false)
+      return toast.error('Hak tugas pada batch ini tidak tersedia.')
+    }
 
     const userId = userData.user.id
     const authority = await getOwnedClassEnrollment(taskData?.sessions?.batch_id)
@@ -109,20 +113,8 @@ export default function AssignmentSubmissionPage() {
         fileUrlToSave = storedFilePath
       }
 
-      if (taskData.is_bnsp) {
-        await submitBnspTask(assignmentId, fileUrlToSave, storedFilePath ? 'file_upload' : 'text')
-      } else {
-        const { error: dbError } = await supabase
-          .from('task_submissions')
-          .insert({
-            task_id: assignmentId,
-            user_id: userId,
-            file_url: fileUrlToSave,
-            submission_type: storedFilePath ? 'file_upload' : 'text'
-          })
-
-        if (dbError) throw dbError
-      }
+      const submit = taskData.is_bnsp ? submitBnspTask : submitClassAssignment
+      await submit(assignmentId, fileUrlToSave, storedFilePath ? 'file_upload' : 'text')
 
       await logAction('siswa', 'Pengumpulan Tugas', `Mengumpulkan tugas harian (Task ID: ${assignmentId})`, { user_id: userId, target_id: assignmentId })
       toast.success("Tugas berhasil dikumpulkan!")

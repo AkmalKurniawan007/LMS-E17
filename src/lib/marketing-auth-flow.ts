@@ -5,6 +5,7 @@
  * Pure functions only. Zero side-effects, zero DB calls, zero server-only dependencies.
  */
 
+import { resolveLmsPostLoginDestination, sanitizeLmsAreaNextPath } from '@/lib/lms-auth-redirect'
 import {
   sanitizeMarketingReturnPath,
   normalizeModuleSelection,
@@ -16,6 +17,7 @@ import {
   type AuthContextReconciliation,
 } from '@/lib/marketing-return-path'
 
+export { isLmsProfileReceiptValid as isProfileReceiptValid } from '@/lib/lms-auth-redirect'
 export {
   normalizeModuleSelection,
   parseMarketingQueryParams,
@@ -38,14 +40,14 @@ export interface MarketingAuthTargetInput {
 
 /**
  * Strict predicate validating completion result from completeMarketingProfile / completeMarketingProfileAction.
- * Requires res.ok === true and nonempty string userId.
+ * Requires res.ok === true, nonempty userId and the canonical profile role.
  */
 export function isCompletionSuccessReceipt(
   res: unknown
-): res is { ok: true; userId: string; [key: string]: unknown } {
+): res is { ok: true; userId: string; role: unknown } {
   if (!res || typeof res !== 'object') return false
   const r = res as Record<string, unknown>
-  return r.ok === true && typeof r.userId === 'string' && r.userId.trim().length > 0
+  return r.ok === true && typeof r.userId === 'string' && r.userId.trim().length > 0 && 'role' in r
 }
 
 /**
@@ -54,8 +56,9 @@ export function isCompletionSuccessReceipt(
  * - Canonical `modules` used throughout. Legacy `selectedmodules` accepted when consistent.
  * - Conflicting or invalid module selection routes to safe landing with error, never full checkout.
  * - Price parameters strictly rejected.
+ * - postAuth preserves LMS intent for later role checks, not direct navigation.
  */
-export function buildMarketingAuthTarget(input: MarketingAuthTargetInput): string {
+export function buildMarketingAuthTarget(input: MarketingAuthTargetInput, postAuth = false): string {
   const base = input.locale === 'en' ? '/en' : ''
 
   // 1. Reconcile explicit next if present
@@ -64,6 +67,8 @@ export function buildMarketingAuthTarget(input: MarketingAuthTargetInput): strin
     if (!reconciled.valid) {
       return reconciled.safeNext
     }
+    const lmsNext = postAuth && sanitizeLmsAreaNextPath(input.next)
+    if (lmsNext) return lmsNext
     if (reconciled.safeNext && reconciled.safeNext !== '/' && reconciled.safeNext !== '/en') {
       return reconciled.safeNext
     }
@@ -101,7 +106,7 @@ export function buildMarketingAuthTarget(input: MarketingAuthTargetInput): strin
     }
   }
 
-  return base || '/'
+  return postAuth ? resolveLmsPostLoginDestination(null, input.next, input.locale) : base || '/'
 }
 
 /**
@@ -137,7 +142,7 @@ export function buildMarketingOAuthCallbackUrl(origin: string, next: string): st
   }
 
   const cleanOrigin = `${parsed.protocol}//${parsed.host}`
-  const safeNext = sanitizeMarketingReturnPath(next, { defaultPath: '/' })
+  const safeNext = buildMarketingAuthTarget({ next }, true)
 
   return `${cleanOrigin}/auth/callback?next=${encodeURIComponent(safeNext)}`
 }
@@ -341,44 +346,6 @@ export function isSignOutReceiptValid(receipt: unknown): boolean {
 
   const rec = receipt as Record<string, any>
   return 'error' in rec && rec.error === null
-}
-
-/**
- * Strict predicate verifying a canonical public.users profile receipt.
- * Requires object, error === null, data object with matching id, and valid role (null/admin/mentor/siswa).
- */
-export function isProfileReceiptValid(receipt: unknown, expectedUserId?: string): boolean {
-  if (!receipt || typeof receipt !== 'object') {
-    return false
-  }
-
-  const rec = receipt as Record<string, any>
-  if (!('error' in rec) || rec.error !== null) {
-    return false
-  }
-
-  if (!rec.data || typeof rec.data !== 'object') {
-    return false
-  }
-
-  if (typeof rec.data.id !== 'string' || !rec.data.id.trim()) {
-    return false
-  }
-
-  if (expectedUserId && rec.data.id !== expectedUserId) {
-    return false
-  }
-
-  if (!('role' in rec.data)) {
-    return false
-  }
-
-  const allowedRoles = new Set([null, 'admin', 'mentor', 'siswa'])
-  if (!allowedRoles.has(rec.data.role)) {
-    return false
-  }
-
-  return true
 }
 
 const REGISTER_EMAIL_REGEX = /^[^\s@\x00-\x1f\x7f]+@[^\s@\x00-\x1f\x7f]+\.[^\s@\x00-\x1f\x7f]{2,}$/

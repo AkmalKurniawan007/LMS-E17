@@ -41,6 +41,7 @@ let mockUsersTable = {}
 let mockProgramsTable = {}
 let mockModulesTable = {}
 let mockLessonsTable = {}
+let mockLessonReads = []
 let mockOrdersTable = {}
 let mockVideoAccessTable = {}
 let mockGrantsTable = {}
@@ -58,6 +59,7 @@ function resetMockState() {
   mockProgramsTable = {}
   mockModulesTable = {}
   mockLessonsTable = {}
+  mockLessonReads = []
   mockOrdersTable = {}
   mockVideoAccessTable = {}
   mockGrantsTable = {}
@@ -237,11 +239,16 @@ function createQueryChain(tableName, clientKind = 'session') {
     } else if (tableName === 'course_modules') {
       rows = Object.values(mockModulesTable)
     } else if (tableName === 'course_module_lessons') {
-      rows = Object.values(mockLessonsTable)
+      mockLessonReads.push(selectedFields)
+      rows = Object.values(mockLessonsTable).map(({ source, parent_module, ...row }) => {
+        const lesson = { curriculum_source_id: null, ...row }
+        if (selectedFields.includes('source:')) return { ...lesson, source, parent_module }
+        return Object.fromEntries(Object.entries(lesson).filter(([key]) => selectedFields === '*' || selectedFields.split(/,\s*/).includes(key)))
+      })
     } else if (tableName === 'checkout_orders') {
       rows = Object.values(mockOrdersTable)
     } else if (tableName === 'video_access') {
-      rows = Object.values(mockVideoAccessTable)
+      rows = Object.values(mockVideoAccessTable).map(row => ({ order_id: null, ...row }))
     } else if (tableName === 'module_access_grants') {
       rows = Object.values(mockGrantsTable)
     }
@@ -375,6 +382,7 @@ const MOD_1_ID = '22222222-2222-4222-a222-222222222222'
 const MOD_2_ID = '33333333-3333-4333-a333-333333333333'
 const LESSON_1_ID = '44444444-4444-4444-a444-444444444444'
 const LESSON_2_ID = '55555555-5555-4555-a555-555555555555'
+const CURRICULUM_ID = 'aaaaaaaa-eeee-4aaa-aaaa-aaaaaaaaaaaa'
 
 const USER_STUDENT_ID = '66666666-6666-4666-a666-666666666666'
 const USER_MENTOR_ID = '77777777-7777-4777-a777-777777777777'
@@ -498,14 +506,17 @@ test('SUITE 1: Safe Public Catalog Projection', async (t) => {
   })
 
   await t.test('1.2 Private video_url is strictly omitted from public catalog projection', async () => {
+    mockLessonsTable[LESSON_1_ID].curriculum_source_id = CURRICULUM_ID
     const res = await serverDal.getPublicModuleCatalog(PROG_ID)
     assert.strictEqual(res.ok, true)
     for (const mod of res.data) {
       for (const les of mod.lessons) {
         assert.strictEqual(les.video_url, undefined)
         assert.strictEqual('video_url' in les, false)
+        assert.strictEqual('curriculum_source_id' in les, false)
       }
     }
+    delete mockLessonsTable[LESSON_1_ID].curriculum_source_id
   })
 
   await t.test('1.3 Unpublished modules and lessons are excluded from public catalog', async () => {
@@ -542,6 +553,71 @@ test('SUITE 1: Safe Public Catalog Projection', async (t) => {
 // ============================================================================
 // SUITE 2: Authorized Lesson Video Read & RBAC Boundary
 // ============================================================================
+
+test('module playback resolves fresh linked Full video only for authorized users', async () => {
+  setupBaselineFixtures()
+  mockOrdersTable = {}
+  const lesson = mockLessonsTable[LESSON_1_ID]
+  const source = { id: CURRICULUM_ID, program_id: PROG_ID, video_url: 'https://video.example/first', preview_video_url: 'https://video.example/preview', access_tiers: ['junior'] }
+  Object.assign(lesson, { curriculum_source_id: CURRICULUM_ID, video_url: null, source })
+  const read = () => serverDal.getAuthorizedLessonVideo({ programId: PROG_ID, moduleId: MOD_1_ID, lessonId: LESSON_1_ID })
+  mockSessionUser = { id: USER_STUDENT_ID }
+  assert.equal((await read()).ok, false)
+  mockVideoAccessTable.linked = { user_id: USER_STUDENT_ID, program_id: PROG_ID, tier: 'junior', is_active: true, expires_at: null }
+  assert.equal((await read()).data?.videoUrl, source.video_url)
+  source.access_tiers = ['expert']
+  assert.equal((await read()).ok, false)
+  mockGrantsTable.linked = { user_id: USER_STUDENT_ID, program_id: PROG_ID, module_id: MOD_1_ID, checkout_order_id: 'real', is_active: true, expires_at: null }
+  mockOrdersTable.real = { id: 'different', user_id: USER_STUDENT_ID, program_id: PROG_ID, status: 'paid', order_kind: 'modular' }
+  const wrongOrder = mockOrdersTable.real
+  assert.equal((await read()).ok, false)
+  wrongOrder.id = 'real'
+  source.video_url = 'https://video.example/replacement'
+  mockModulesTable[MOD_1_ID].is_published = false
+  assert.equal((await read()).data?.videoUrl, source.video_url)
+  delete mockVideoAccessTable.linked
+  assert.equal((await read()).ok, true)
+  mockSessionUser = { id: USER_ADMIN_ID }
+  assert.equal((await read()).data?.videoUrl, source.video_url)
+  for (const broken of [null, { ...source, program_id: 'foreign' }, { ...source, id: 'foreign' }, { ...source, video_url: null }, { ...source, video_url: 'https://a:b@video.example/private' }]) {
+    lesson.source = broken
+    assert.equal((await read()).ok, false)
+  }
+})
+
+test('bundle authority without exact video_access reaches only the bound linked reader', async () => {
+  setupBaselineFixtures()
+  mockOrdersTable = {}
+  mockSessionUser = { id: USER_STUDENT_ID }
+  const lesson = mockLessonsTable[LESSON_1_ID]
+  const source = { id: CURRICULUM_ID, program_id: PROG_ID, video_url: 'https://video.example/full', access_tiers: ['junior'] }
+  Object.assign(lesson, { curriculum_source_id: CURRICULUM_ID, video_url: null, source })
+  const read = (lessonId = LESSON_1_ID) => serverDal.getAuthorizedLessonVideo({ programId: PROG_ID, moduleId: MOD_1_ID, lessonId })
+  const denied = await read()
+  assert.equal(denied.status, 403)
+  assert.deepEqual(await read(LESSON_2_ID), denied)
+  assert.ok(mockLessonReads.every(fields => !fields.includes('video_url') && !fields.includes('source:')))
+  mockOrdersTable['bundle-only'] = { id:'bundle-only', user_id:USER_STUDENT_ID, program_id:PROG_ID, status:'paid', order_kind:'bundle', tier_type:'junior' }
+  assert.equal((await read()).data?.videoUrl, source.video_url)
+  source.access_tiers = ['expert']
+  assert.deepEqual(await read(), denied)
+  source.access_tiers = ['junior']
+  lesson.is_published = false
+  assert.deepEqual(await read(), denied)
+  lesson.is_published = true
+  lesson.source = [source, source]
+  assert.deepEqual(await read(), denied)
+  lesson.source = source
+  let scopes = 0
+  Object.defineProperty(lesson, 'curriculum_source_id', { enumerable:true, configurable:true,
+    get:()=>scopes++===0 ? CURRICULUM_ID : null })
+  assert.deepEqual(await read(), denied, 'a private re-read cannot turn a linked lookup into manual playback')
+  delete lesson.curriculum_source_id
+  Object.assign(lesson, { curriculum_source_id: null, video_url: 'https://video.example/manual' })
+  assert.deepEqual(await read(), denied)
+  mockVideoAccessTable.manual = { user_id:USER_STUDENT_ID, program_id:PROG_ID, is_active:true, expires_at:null }
+  assert.equal((await read()).data?.videoUrl, lesson.video_url)
+})
 
 test('SUITE 2: Authorized Lesson Video Read & RBAC Boundary', async (t) => {
   setupBaselineFixtures()

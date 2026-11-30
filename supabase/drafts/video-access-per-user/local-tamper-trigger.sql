@@ -1,0 +1,1 @@
+DROP TRIGGER trg_video_access_record_bundle_expiry ON public.checkout_bundle_grants;

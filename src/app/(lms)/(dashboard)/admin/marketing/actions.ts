@@ -8,6 +8,15 @@ import { sendInAppNotification, notifyAdmins } from '@/lib/notifications.server'
 import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
 import type { ConfirmCheckoutOrderResult } from '@/lib/checkout-confirmation'
 
+// placement-lock-message:start
+// Enrollments created by a package purchase are locked by the database guard (no unlock in this phase).
+function placementLockedMessage(error: { message?: string } | null | undefined, fallback: string): string {
+  const message = error?.message
+  return typeof message === 'string' && /exact canonical placement authorization|placement cannot overwrite|immutable canonical placement|bound to canonical order|canonical checkout orders require explicit/i.test(message)
+    ? 'Peserta ini terdaftar dari pembelian paket; perubahan status belum didukung.' : fallback
+}
+// placement-lock-message:end
+
 // Classification is containment only, never payment or entitlement authority.
 // A malformed/non-null canonical marker is quarantined rather than sent through
 // legacy multiwrites. SELECT * remains server-only for pre-apply compatibility.
@@ -739,11 +748,11 @@ export async function updateOrderStatus(
 
         if (legacyErr) {
           console.error('updateOrderStatus legacy enrollment fallback error:', legacyErr)
-          return { success: false, error: legacyErr.message || 'Gagal memperbarui status pendaftaran.' }
+          return { success: false, error: placementLockedMessage(legacyErr, legacyErr.message || 'Gagal memperbarui status pendaftaran.') }
         }
       } else {
         console.error('updateOrderStatus enrollment update error:', enrollUpdateErr)
-        return { success: false, error: enrollUpdateErr.message || 'Gagal memperbarui status pendaftaran.' }
+        return { success: false, error: placementLockedMessage(enrollUpdateErr, enrollUpdateErr.message || 'Gagal memperbarui status pendaftaran.') }
       }
     }
 

@@ -7,6 +7,8 @@
  */
 
 /** Minimum password length for every new marketing password (register, reset, change). */
+import { isSignInReceiptValid } from '@/lib/marketing-auth-flow'
+
 export const MARKETING_MIN_PASSWORD = 8
 export const MARKETING_MAX_PASSWORD = 128
 
@@ -125,8 +127,7 @@ export async function verifySignupOtp(client: OtpAuthClient, email: string, rawC
   if (!isOtpCodeFormat(token)) return { ok: false, error: 'otp_invalid' }
   try {
     const res = await client.auth.verifyOtp({ email: email.trim(), token, type: 'email' })
-    const userId = verifiedSessionUserId(res)
-    if (userId) return { ok: true, userId }
+    if (isSignInReceiptValid(res)) return { ok: true, userId: res.data.user.id }
     return { ok: false, error: resolveAuthEmailErrorKey(res?.error) }
   } catch {
     return { ok: false, error: 'generic' }
@@ -141,7 +142,7 @@ export async function resendSignupOtp(client: OtpAuthClient, email: string, redi
       email: email.trim(),
       ...(redirectTo ? { options: { emailRedirectTo: redirectTo } } : {}),
     })
-    return res && res.error ? resolveAuthEmailErrorKey(res.error) : null
+    return res?.error === null ? null : resolveAuthEmailErrorKey(res?.error)
   } catch {
     return 'generic'
   }

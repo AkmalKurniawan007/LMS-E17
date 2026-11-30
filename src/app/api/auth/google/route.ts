@@ -3,7 +3,7 @@ import {
   resolveLmsCallbackOrigin,
   sanitizeLmsNextPath,
 } from '@/lib/lms-auth-redirect'
-import { sanitizeMarketingReturnPath } from '@/lib/marketing-return-path'
+import { buildMarketingAuthTarget } from '@/lib/marketing-auth-flow'
 import {
   GOOGLE_OAUTH_TX_COOKIE,
   buildGoogleAuthorizeUrl,
@@ -32,15 +32,11 @@ export async function GET(request: NextRequest) {
 
   const flow = requestUrl.searchParams.get('flow') === 'lms' ? 'lms' : 'marketing'
   const locale = requestUrl.searchParams.get('locale') === 'en' ? 'en' : 'id'
-  const rawNext = requestUrl.searchParams.get('next')
-
-  const safeNext =
-    flow === 'lms'
-      ? sanitizeLmsNextPath(rawNext)
-      : sanitizeMarketingReturnPath(rawNext, {
-          defaultPath: locale === 'en' ? '/en' : '/',
-          currentLocale: locale,
-        })
+  const nextValues = requestUrl.searchParams.getAll('next')
+  const rawNext = nextValues.length === 1 ? nextValues[0] : null
+  const safeNext = flow === 'lms'
+    ? sanitizeLmsNextPath(rawNext)
+    : buildMarketingAuthTarget({ next: rawNext, locale }, true)
 
   const envRes = readGoogleOAuthEnv()
   if (!envRes.ok) {

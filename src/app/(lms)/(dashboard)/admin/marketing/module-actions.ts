@@ -423,6 +423,7 @@ export interface UpdateCourseModuleLessonInput {
   videoUrl?: string | null
   sortOrder: number
   isPublished: boolean
+  expectedLinked?: Pick<CurriculumModulePlacement, 'updated_at' | 'is_published'>
 }
 
 /**
@@ -458,26 +459,24 @@ export async function updateCourseModuleLessonAction(
     const sortOrder = validateSortOrder(input.sortOrder, 'Urutan pelajaran')
     const isPublished = input.isPublished === true
 
-    const updateRes = await supabase.rpc('admin_save_course_module_lesson_v1', {
-      p_program_id: programId, p_module_id: moduleId, p_lesson_id: lessonId,
-      p_title: title, p_description: description, p_video_url: videoUrl,
-      p_sort_order: sortOrder, p_is_published: isPublished,
-    })
-
-    const receipt = validateRowReceipt<CourseModuleLesson>(updateRes, programId, lessonId, moduleId)
-    if (!receipt.ok) {
-      return {
-        success: false,
-        error: receipt.error,
-        requiresReview: receipt.requiresReview,
-      }
+    const expected = input.expectedLinked
+    if (expected !== undefined && (!expected || typeof expected.is_published !== 'boolean' ||
+      typeof expected.updated_at !== 'string' || !Number.isFinite(Date.parse(expected.updated_at)) || videoUrl !== null)) {
+      return { success: false, error: 'Data edit video Kurikulum tidak valid. Buka ulang formulir edit.' }
     }
+    const payload = { p_program_id: programId, p_module_id: moduleId, p_lesson_id: lessonId,
+      p_title: title, p_description: description, p_sort_order: sortOrder, p_is_published: isPublished }
+    const updateRes = expected
+      ? await supabase.rpc('admin_save_linked_curriculum_module_lesson_v1', {
+        ...payload, p_expected_updated_at: expected.updated_at, p_expected_published: expected.is_published,
+      })
+      : await supabase.rpc('admin_save_course_module_lesson_v1', { ...payload, p_video_url: videoUrl })
 
-    if (!receipt.data) {
-      return {
-        success: false,
-        error: 'Pelajaran tidak ditemukan atau tidak cocok dengan modul dan program yang ditentukan',
-      }
+    const receipt = validateRowReceipt<CourseModuleLesson & { curriculum_source_id?: string | null }>(updateRes, programId, lessonId, moduleId)
+    if (!receipt.ok) return { success: false, error: receipt.error, requiresReview: receipt.requiresReview }
+    if (!receipt.data || (expected && (!isValidUuid(receipt.data.curriculum_source_id) ||
+      receipt.data.video_url !== null || receipt.data.is_published !== isPublished))) {
+      return { success: false, error: 'Hasil edit video tidak dapat diverifikasi. Muat ulang daftar modul.', requiresReview: true }
     }
 
     safeRevalidatePaths(['/admin/marketing/programs', `/admin/marketing/programs/${programId}`])
@@ -552,7 +551,64 @@ export async function archiveCourseModuleLessonAction(
 // ============================================================================
 
 export type AdminModuleWithLessons = CourseModule & {
-  lessons: CourseModuleLesson[]
+  lessons: (CourseModuleLesson & { curriculum_source_id?: string | null })[]
+}
+
+export type CurriculumModulePlacement = Pick<CourseModuleLesson, 'id' | 'module_id' | 'is_published' | 'updated_at'>
+
+type CurriculumPlacementInput = {
+  programId: string
+  curriculumId: string
+  moduleId: string | null
+  expected: CurriculumModulePlacement | null
+  targetPublished: boolean | null
+  confirmPublished: boolean
+}
+
+function validPlacement(row: any): row is CurriculumModulePlacement {
+  return Boolean(row && !Array.isArray(row) && isValidUuid(row.id) && isValidUuid(row.module_id) &&
+    typeof row.is_published === 'boolean' && typeof row.updated_at === 'string' && Number.isFinite(Date.parse(row.updated_at)))
+}
+
+export async function setCurriculumModuleAction(input: CurriculumPlacementInput): Promise<AdminActionResult<CurriculumModulePlacement | null>> {
+  try {
+    if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input.confirmPublished !== 'boolean' ||
+      (input.expected !== null && !validPlacement(input.expected)) ||
+      (input.moduleId === null ? input.targetPublished !== null : typeof input.targetPublished !== 'boolean')) {
+      return { success: false, error: 'Data penempatan modul tidak valid' }
+    }
+    const programId = normalizeUuid(input.programId, 'Program ID')
+    const curriculumId = normalizeUuid(input.curriculumId, 'Sesi Kurikulum')
+    const moduleId = input.moduleId === null ? null : normalizeUuid(input.moduleId, 'Modul tujuan')
+    const previousId = input.expected ? normalizeUuid(input.expected.id, 'Video modul') : null
+    const previousModuleId = input.expected ? normalizeUuid(input.expected.module_id, 'Modul lama') : null
+    const supabase = await createClient()
+    const auth = await verifyStrictAdmin(supabase)
+    if (!auth.ok) return { success: false, error: auth.error }
+
+    const res = await supabase.rpc('admin_set_curriculum_module_v1', {
+      p_program_id: programId, p_curriculum_id: curriculumId, p_target_module_id: moduleId,
+      p_expected_lesson_id: previousId, p_expected_module_id: previousModuleId,
+      p_expected_published: input.expected?.is_published ?? null, p_expected_updated_at: input.expected?.updated_at ?? null,
+      p_expected_target_published: input.targetPublished, p_confirm_published: input.confirmPublished,
+    })
+    if (['42883', 'PGRST202'].includes(res?.error?.code ?? '')) {
+      return { success: false, error: 'Penempatan modul belum tersedia: patch basis data Kurikulum–Modul diperlukan.', requiresReview: true }
+    }
+    const receipt = validateMutationReceipt<{ program_id: string; curriculum_source_id: string; placement: CurriculumModulePlacement | null }>(res)
+    if (!receipt.ok) return { success: false, error: receipt.error, requiresReview: true }
+    const data = receipt.data
+    const published = input.expected?.is_published === true && (previousModuleId === moduleId || input.targetPublished === true)
+    if (data?.program_id !== programId || data.curriculum_source_id !== curriculumId ||
+      (moduleId === null ? data.placement !== null : !validPlacement(data.placement) || data.placement.module_id !== moduleId ||
+        data.placement.is_published !== published || (previousId !== null && data.placement.id !== previousId))) {
+      return { success: false, error: 'Hasil penempatan tidak dapat diverifikasi. Muat ulang daftar modul.', requiresReview: true }
+    }
+    safeRevalidatePaths(['/admin/marketing/programs', `/admin/marketing/programs/${programId}`])
+    return { success: true, data: data.placement }
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Gagal menyimpan penempatan modul', requiresReview: true }
+  }
 }
 
 /**
@@ -607,6 +663,7 @@ export async function getProgramModulesForAdminAction(
     if (!receipt.ok) return { success: false, error: receipt.error, requiresReview: true }
     if (!Array.isArray(receipt.data)) return { success: false, error: 'Receipt daftar modul tidak valid', requiresReview: true }
     const seen = new Set<string>()
+    const sources = new Set<string>()
     for (const module of receipt.data) {
       if (!validRow(module, cleanProgramId) || seen.has(module.id) || !Array.isArray(module.lessons)) {
         return { success: false, error: 'Receipt daftar modul tidak valid', requiresReview: true }
@@ -618,6 +675,13 @@ export async function getProgramModulesForAdminAction(
           return { success: false, error: 'Receipt daftar pelajaran tidak valid', requiresReview: true }
         }
         lessons.add(lesson.id)
+        const source = lesson.curriculum_source_id
+        if (source != null) {
+          if (!isValidUuid(source) || source !== normalizeUuid(source, 'Sesi Kurikulum') || lesson.video_url !== null || sources.has(source)) {
+            return { success: false, error: 'Referensi Kurikulum pada daftar pelajaran tidak valid', requiresReview: true }
+          }
+          sources.add(source)
+        }
       }
     }
     return { success: true, data: receipt.data }

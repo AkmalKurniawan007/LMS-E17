@@ -5,6 +5,7 @@ import { Search, Filter, BookOpen, Users, Calendar, ArrowRight, BookCopy } from 
 import Link from "next/link"
 
 import { createClient } from "@/utils/supabase/client"
+import { deriveBatchStatus, BATCH_STATUS_LABELS } from '@/lib/session-schedule-window'
 
 export default function MentorBatchesPage() {
   const supabase = createClient()
@@ -40,6 +41,7 @@ export default function MentorBatchesPage() {
             start_date,
             end_date,
             status,
+            timezone,
             program:programs ( name ),
             enrollments ( id ),
             sessions ( id, status )
@@ -50,16 +52,9 @@ export default function MentorBatchesPage() {
       if (data) {
         const formatted = data.map((bm: any) => {
           const b = bm.batch
-          const today = new Date().toISOString().split('T')[0]
-          
-          let status = "Active"
-          if (b.status) {
-             status = b.status
-          } else {
-             if (b.start_date > today) status = "Starting Soon"
-             else if (b.end_date && b.end_date < today) status = "Completed"
-             else status = "Active"
-          }
+          // Display-only status derived from dates in the batch timezone; batches.status is not used or written.
+          const derived = deriveBatchStatus(b)
+          const status = derived === 'berjalan' ? "Active" : derived === 'selesai' ? "Completed" : "Starting Soon"
           
           const totalModules = b.sessions?.length || 0
           const completedModules = b.sessions?.filter((s: any) => s.status === 'completed').length || 0
@@ -125,7 +120,7 @@ export default function MentorBatchesPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
             >
               <option value="All">Semua Status</option>
-              <option value="Active">Aktif</option>
+              <option value="Active">Berjalan</option>
               <option value="Starting Soon">Akan Datang</option>
               <option value="Completed">Selesai</option>
             </select>
@@ -164,7 +159,7 @@ export default function MentorBatchesPage() {
                       batch.status === 'Completed' ? 'bg-slate-500 text-white' :
                       'bg-amber-500 text-white'
                     }`}>
-                      {batch.status}
+                      {BATCH_STATUS_LABELS[batch.status === 'Active' ? 'berjalan' : batch.status === 'Completed' ? 'selesai' : 'akan_datang']}
                     </span>
                   </div>
                 </div>

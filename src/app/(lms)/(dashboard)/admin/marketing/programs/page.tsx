@@ -12,6 +12,8 @@ import {
   updateMarketingProgram,
   deleteMarketingProgram,
   upsertMarketingTier,
+  getVideoAccessDurations,
+  setVideoAccessDuration,
   addCurriculumItem,
   updateCurriculumItem,
   deleteCurriculumItem,
@@ -21,8 +23,11 @@ import {
   type MarketingProgram,
   type MarketingProgramTier,
   type MarketingCurriculumItem,
+  type VideoAccessPackage,
 } from "../program-actions"
 import { ModuleCurriculumEditor } from "@/components/admin/ModuleCurriculumEditor"
+import { VideoAccessBuyersPanel } from "@/components/admin/VideoAccessBuyersPanel"
+import { getProgramModulesForAdminAction, setCurriculumModuleAction, type AdminModuleWithLessons } from "../module-actions"
 
 const formatPrice = (n: number) =>
   new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", minimumFractionDigits: 0 }).format(n)
@@ -138,13 +143,31 @@ function InlineEdit({
 // ================================================================
 // TIER EDITOR
 // ================================================================
+// Paket 1 (junior) = per-module purchase, Paket 2 = expert, Paket 3 = complete/bootcamp.
+const videoPackageOf = (tierType: string): VideoAccessPackage => (tierType === "junior" ? "module" : tierType === "expert" ? "expert" : "complete")
+
 function TiersEditor({ tiers, programId, onRefresh }: { tiers: MarketingProgramTier[]; programId: string; onRefresh: () => void }) {
   const [localTiers, setLocalTiers] = React.useState(tiers)
   const [status, setStatus] = React.useState<SaveStatus>("idle")
+  // Months as typed text; empty = "Selamanya". Applies to NEW purchases only.
+  const [months, setMonths] = React.useState<Record<VideoAccessPackage, string> | null>(null)
+  const [monthsError, setMonthsError] = React.useState("")
 
   React.useEffect(() => {
     setLocalTiers(tiers)
   }, [tiers])
+
+  React.useEffect(() => {
+    let cancelled = false
+    setMonths(null)
+    getVideoAccessDurations(programId).then(res => {
+      if (cancelled) return
+      if (!res.success) { setMonthsError(res.error); return }
+      const text = (v: number | null) => (v === null ? "" : String(v))
+      setMonths({ module: text(res.durations.module), expert: text(res.durations.expert), complete: text(res.durations.complete) })
+    }).catch(() => { if (!cancelled) setMonthsError("Gagal memuat masa akses video.") })
+    return () => { cancelled = true }
+  }, [programId])
 
   const handleTierChange = (idx: number, field: keyof MarketingProgramTier, value: any) => {
     const newTiers = [...localTiers]
@@ -197,6 +220,22 @@ function TiersEditor({ tiers, programId, onRefresh }: { tiers: MarketingProgramT
       })
       if (!res.success) hasError = true
     }
+
+    // Video access duration (admin-verified action). Only sent once the current values loaded, so a failed load never overwrites.
+    if (months) {
+      const parsed = (["module", "expert", "complete"] as const).map(pkg => ({ pkg, raw: months[pkg].trim() }))
+      const bad = parsed.find(x => x.raw !== "" && !/^\d{1,3}$/.test(x.raw) || (x.raw !== "" && (Number(x.raw) < 1 || Number(x.raw) > 120)))
+      if (bad) {
+        setMonthsError("Masa akses video harus 1-120 bulan, atau kosong untuk Selamanya.")
+        hasError = true
+      } else {
+        setMonthsError("")
+        for (const { pkg, raw } of parsed) {
+          const res = await setVideoAccessDuration({ programId, package: pkg, months: raw === "" ? null : Number(raw) })
+          if (!res.success) { hasError = true; setMonthsError(res.error || "Gagal menyimpan masa akses video.") }
+        }
+      }
+    }
     
     setStatus(hasError ? "error" : "success")
     if (!hasError) {
@@ -219,6 +258,7 @@ function TiersEditor({ tiers, programId, onRefresh }: { tiers: MarketingProgramT
 
   return (
     <div className="space-y-4">
+      {monthsError && <p role="alert" className="text-xs font-medium text-red-600">{monthsError}</p>}
       <div className="flex justify-end">
         <Button onClick={handleSaveAll} disabled={status === "saving"} size="sm" className="bg-slate-900 hover:bg-slate-800 text-white h-8 text-xs">
           {status === "saving" ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Save className="w-3 h-3 mr-1" />}
@@ -300,6 +340,25 @@ function TiersEditor({ tiers, programId, onRefresh }: { tiers: MarketingProgramT
                     </div>
                   </div>
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor={`video-months-${local.tier_type}`} className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block flex items-center gap-1.5"><Clock className="w-3 h-3 text-blue-500" /> Masa akses video (bulan)</label>
+                <input
+                  id={`video-months-${local.tier_type}`}
+                  type="text"
+                  inputMode="numeric"
+                  disabled={!months}
+                  placeholder="Selamanya"
+                  aria-describedby={`video-months-help-${local.tier_type}`}
+                  value={months ? months[videoPackageOf(local.tier_type)] : ""}
+                  onChange={e => {
+                    const raw = e.target.value.replace(/\D/g, "").slice(0, 3)
+                    setMonths(prev => (prev ? { ...prev, [videoPackageOf(local.tier_type)]: raw } : prev))
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white font-mono font-semibold shadow-sm focus:ring-2 focus:ring-blue-400 focus:border-blue-400 focus:outline-none transition-all disabled:opacity-60"
+                />
+                <p id={`video-months-help-${local.tier_type}`} className="text-[11px] text-slate-500">Kosong = Selamanya. Dihitung dari waktu pembayaran lunas; hanya berlaku untuk pembelian baru.</p>
               </div>
 
               <div className="space-y-5 pt-1">
@@ -426,20 +485,105 @@ function TiersEditor({ tiers, programId, onRefresh }: { tiers: MarketingProgramT
 // ================================================================
 // CURRICULUM EDITOR
 // ================================================================
-function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCurriculumItem[]; programId: string; onRefresh: () => void }) {
+function CurriculumEditor({ items, programId, onRefresh, active, moduleRevision = 0, moduleEpoch, onModulesChanged }: {
+  items: MarketingCurriculumItem[]; programId: string; onRefresh: () => void | Promise<void>; active: boolean
+  moduleRevision?: number; moduleEpoch?: React.RefObject<number>; onModulesChanged?: () => void
+}) {
   const [adding, setAdding] = React.useState(false)
   const [newItem, setNewItem] = React.useState({ title: "", description: "", duration: "", videoUrl: "", previewVideoUrl: "", accessTiers: ["junior", "expert", "bootcamp"] })
   const [deleting, setDeleting] = React.useState<string | null>(null)
   const [addStatus, setAddStatus] = React.useState<SaveStatus>("idle")
   
-  const [localItems, setLocalItems] = React.useState(items)
+  const [edits, setEdits] = React.useState<Record<string, Partial<MarketingCurriculumItem>>>({})
+  const localItems = items.map(item => ({ ...item, ...edits[item.id] }))
   const [saveStatus, setSaveStatus] = React.useState<SaveStatus>("idle")
+  const [actionError, setActionError] = React.useState<string | null>(null)
   const [isSyncing, setIsSyncing] = React.useState(false)
   const [syncNotice, setSyncNotice] = React.useState<string | null>(null)
-
+  const [modules, setModules] = React.useState<AdminModuleWithLessons[] | null>(null)
+  const [moduleError, setModuleError] = React.useState<string | null>(null)
+  const [selectedModules, setSelectedModules] = React.useState<Record<string, string>>({})
+  const [placing, setPlacing] = React.useState<string | null>(null)
+  const [placementNotice, setPlacementNotice] = React.useState<{ id: string; error: boolean; text: string } | null>(null)
+  const [bulkNotice, setBulkNotice] = React.useState<{ error: boolean; text: string; failures?: { id: string; title: string; error: string }[] } | null>(null)
+  const loadVersion = React.useRef(0)
+  const loadModules = React.useCallback(async () => {
+    const version = ++loadVersion.current
+    const epoch = moduleEpoch?.current
+    const isCurrent = () => version === loadVersion.current && epoch === moduleEpoch?.current
+    setModuleError(null)
+    setModules(null)
+    try {
+      const result = await getProgramModulesForAdminAction(programId)
+      if (!isCurrent()) return
+      if (result.success === false) setModuleError(result.error)
+      else setModules(result.data)
+    } catch {
+      if (isCurrent()) setModuleError("Gagal memuat daftar modul.")
+    }
+  }, [programId, moduleEpoch])
   React.useEffect(() => {
-    setLocalItems(items)
-  }, [items])
+    if (active) void loadModules()
+  }, [active, loadModules, moduleRevision])
+
+  const placements = new Map((modules ?? []).flatMap(module => module.lessons.flatMap(lesson =>
+    lesson.curriculum_source_id ? [[lesson.curriculum_source_id, { module, lesson }] as const] : [])))
+  const placeOne = async (itemId: string, selected: string, confirmPublished: boolean): Promise<string | null> => {
+    const old = placements.get(itemId)
+    const target = modules?.find(module => module.id === selected)
+    try {
+      const result = await setCurriculumModuleAction({
+        programId, curriculumId: itemId, moduleId: target?.id ?? null,
+        expected: old ? { id: old.lesson.id, module_id: old.module.id, is_published: old.lesson.is_published, updated_at: old.lesson.updated_at } : null,
+        targetPublished: target?.is_published ?? null, confirmPublished,
+      })
+      return result.success === false ? result.error : null
+    } catch {
+      return "Gagal memastikan penempatan tersimpan. Muat ulang daftar modul sebelum mencoba lagi."
+    }
+  }
+  const pendingPlacements = modules ? localItems.flatMap(item => {
+    const selected = selectedModules[item.id]
+    const old = placements.get(item.id)
+    if (selected === undefined || selected === (old?.module.id ?? "")) return []
+    return [{ item, selected, old, target: modules?.find(module => module.id === selected) }]
+  }) : []
+  const handlePlacement = async (itemId: string, selected: string) => {
+    if (!modules || placing || saveStatus === "saving" || isSyncing || deleting) return
+    const old = placements.get(itemId)
+    const target = modules.find(module => module.id === selected)
+    if ((selected && !target) || selected === (old?.module.id ?? "")) return
+    if (selected && !items.find(item => item.id === itemId)?.video_url?.trim()) return
+    const published = old?.lesson.is_published === true
+    if (published && !window.confirm(
+      `${target ? `Pindahkan video dari "${old.module.title}" ke "${target.title}"?` : `Lepaskan video dari "${old.module.title}"?`} ` +
+      `Pembeli modul "${old.module.title}" tidak lagi dapat menonton video ini melalui modul lama.` +
+      (target && !target.is_published ? ` Modul "${target.title}" masih draf; video perlu diterbitkan lagi.` : "")
+    )) return
+
+    setPlacing(itemId)
+    setPlacementNotice(null)
+    setBulkNotice(null)
+    try {
+      const error = await placeOne(itemId, selected, published)
+      if (error) {
+        setPlacementNotice({ id: itemId, error: true, text: error })
+        return
+      }
+      setSelectedModules(prev => {
+        const next = { ...prev }
+        delete next[itemId]
+        return next
+      })
+      setPlacementNotice({ id: itemId, error: false, text: "Penempatan modul tersimpan." })
+      if (onModulesChanged) onModulesChanged()
+      else await loadModules()
+    } catch {
+      setPlacementNotice({ id: itemId, error: true, text: "Gagal memastikan penempatan tersimpan. Muat ulang daftar modul sebelum mencoba lagi." })
+    } finally {
+      setPlacing(null)
+    }
+  }
 
   const handleSync = async (direction: 'pull_from_lms' | 'push_to_lms') => {
     setIsSyncing(true)
@@ -455,28 +599,88 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
     setIsSyncing(false)
   }
 
-  const handleItemChange = (idx: number, field: keyof MarketingCurriculumItem, value: any) => {
-    const newItems = [...localItems]
-    newItems[idx] = { ...newItems[idx], [field]: value }
-    setLocalItems(newItems)
+  const handleItemChange = (id: string, field: keyof MarketingCurriculumItem, value: string) => {
+    setEdits(prev => ({ ...prev, [id]: { ...prev[id], [field]: value } }))
+  }
+
+  // Saves curriculum fields only; returns true when everything was persisted.
+  const saveCurriculumFields = async (): Promise<boolean> => {
+    try {
+      const results = await Promise.all(items.filter(item => edits[item.id]).map(async item => {
+        const patch = edits[item.id]
+        try {
+          const result = await updateCurriculumItem(item.id, {
+            title: patch.title,
+            description: patch.description ?? undefined,
+            duration: patch.duration ?? undefined,
+            videoUrl: patch.video_url ?? undefined,
+            previewVideoUrl: patch.preview_video_url ?? undefined,
+          })
+          return { item, patch, error: result.success ? null : result.error || "Gagal menyimpan sesi." }
+        } catch {
+          return { item, patch, error: "Gagal menyimpan sesi." }
+        }
+      }))
+      if (results.some(result => !result.error)) await onRefresh()
+      setEdits(prev => {
+        const next = { ...prev }
+        for (const { item, patch, error } of results) {
+          if (!error && prev[item.id] === patch) delete next[item.id]
+        }
+        return next
+      })
+      const failed = results.filter(result => result.error)
+      if (failed.length) {
+        setActionError(failed.map(({ item, error }) => `${item.title}: ${error}`).join(" "))
+        setSaveStatus("error")
+        return false
+      }
+      return true
+    } catch {
+      setActionError("Gagal memuat ulang Kurikulum; periksa hasil simpan sebelum mencoba lagi.")
+      setSaveStatus("error")
+      return false
+    }
   }
 
   const handleSaveAll = async () => {
+    if (placing || deleting || isSyncing || saveStatus === "saving") return
+    const rows = pendingPlacements
+    const risky = rows.filter(row => row.old?.lesson.is_published === true)
+    if (risky.length && !window.confirm(
+      `Simpan Semua akan memindahkan atau melepaskan video yang sudah terbit:\n` +
+      risky.map(({ item, old, target }) => `- "${item.title}": "${old!.module.title}" → ${target ? `"${target.title}"${target.is_published ? "" : " (modul masih draf; video perlu diterbitkan lagi)"}` : "Belum ditetapkan"}`).join("\n") +
+      `\nPembeli modul lama tidak lagi dapat menonton video ini melalui modul lama.`
+    )) return
+    setActionError(null)
+    setBulkNotice(null)
+    setPlacementNotice(null)
     setSaveStatus("saving")
-    try {
-      await Promise.all(localItems.map(item => updateCurriculumItem(item.id, {
-        title: item.title,
-        description: item.description ?? undefined,
-        duration: item.duration ?? undefined,
-        videoUrl: item.video_url ?? undefined,
-        previewVideoUrl: item.preview_video_url ?? undefined,
-        accessTiers: item.access_tiers ?? undefined,
-      })))
-      setSaveStatus("success")
-      setTimeout(() => setSaveStatus("idle"), 2500)
-      onRefresh()
-    } catch (e) {
+    if (Object.keys(edits).length && !(await saveCurriculumFields())) return
+    const failures: { id: string; title: string; error: string }[] = []
+    const saved: string[] = []
+    for (const { item, selected, old } of rows) {
+      const error = selected && !item.video_url?.trim()
+        ? "Video Full belum diisi."
+        : await placeOne(item.id, selected, old?.lesson.is_published === true)
+      if (error) failures.push({ id: item.id, title: item.title, error })
+      else saved.push(item.id)
+    }
+    if (saved.length) {
+      setSelectedModules(prev => {
+        const next = { ...prev }
+        for (const id of saved) delete next[id]
+        return next
+      })
+      if (onModulesChanged) onModulesChanged()
+      else await loadModules()
+    }
+    if (failures.length) {
+      setBulkNotice({ error: true, text: `${saved.length ? `${saved.length} penempatan modul tersimpan, ` : ""}${failures.length} gagal:`, failures })
       setSaveStatus("error")
+    } else {
+      setSaveStatus("success")
+      setTimeout(() => setSaveStatus(status => status === "success" ? "idle" : status), 2500)
     }
   }
 
@@ -505,9 +709,23 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
 
   const handleDelete = async (id: string) => {
     setDeleting(id)
-    await deleteCurriculumItem(id)
-    setDeleting(null)
-    onRefresh()
+    setActionError(null)
+    try {
+      const result = await deleteCurriculumItem(id)
+      if (result.success === false) setActionError(result.error || "Gagal menghapus sesi.")
+      else {
+        await onRefresh()
+        setEdits(prev => {
+          const next = { ...prev }
+          delete next[id]
+          return next
+        })
+      }
+    } catch {
+      setActionError("Gagal memastikan sesi terhapus. Muat ulang Kurikulum sebelum mencoba lagi.")
+    } finally {
+      setDeleting(null)
+    }
   }
 
   return (
@@ -544,7 +762,7 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
           </div>
 
           {localItems.length > 0 && (
-            <Button onClick={handleSaveAll} disabled={saveStatus === "saving"} size="sm" className="bg-slate-900 hover:bg-slate-800 text-white h-8 text-xs px-4 shadow-sm">
+            <Button onClick={handleSaveAll} disabled={saveStatus === "saving" || (!Object.keys(edits).length && !pendingPlacements.length) || Boolean(placing || deleting || isSyncing)} size="sm" className="bg-slate-900 hover:bg-slate-800 text-white h-8 text-xs px-4 shadow-sm">
               {saveStatus === "saving" ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Save className="w-3 h-3 mr-1" />}
               {saveStatus === "success" ? "Tersimpan" : "Simpan Semua"}
             </Button>
@@ -555,6 +773,18 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
         </div>
       </div>
 
+      {actionError && <p role="alert" className="text-sm text-rose-700">{actionError}</p>}
+      {active && (moduleError ? (
+        <p role="alert" className="text-sm text-rose-700">
+          {moduleError} <button type="button" onClick={loadModules} className="underline">Muat ulang modul</button>
+        </p>
+      ) : !modules ? <p role="status" className="text-sm text-slate-600">Memuat daftar modul Paket 1…</p> : null)}
+      {bulkNotice && (
+        <div role={bulkNotice.error ? "alert" : "status"} className={bulkNotice.error ? "text-sm text-rose-700" : "text-sm text-emerald-700"}>
+          <p>{bulkNotice.text} <button type="button" onClick={loadModules} className="underline">Muat ulang modul</button></p>
+          {bulkNotice.failures && <ul className="list-disc pl-5">{bulkNotice.failures.map(f => <li key={f.id}>{f.title}: {f.error}</li>)}</ul>}
+        </div>
+      )}
       {syncNotice && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center gap-2 animate-in fade-in">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -654,7 +884,14 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
       )}
 
       <div className="space-y-4">
-        {localItems.map((item, idx) => (
+        {localItems.map((item, idx) => {
+          const assigned = placements.get(item.id)
+          const current = assigned?.module.id ?? ""
+          const selected = selectedModules[item.id] ?? current
+          const savedFull = Boolean(items[idx].video_url?.trim())
+          const canChoose = modules !== null && (savedFull || assigned)
+          const busy = Boolean(placing || deleting || isSyncing || saveStatus === "saving")
+          return (
           <div key={item.id} className="flex items-start gap-4 p-5 bg-slate-50/50 border border-slate-200 rounded-xl group transition-all hover:border-blue-300 hover:shadow-md">
             <div className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center shrink-0 text-xs font-bold text-slate-500 shadow-sm">
               {idx + 1}
@@ -678,7 +915,7 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
                   <input
                     type="text"
                     value={item.title}
-                    onChange={e => handleItemChange(idx, "title", e.target.value)}
+                    onChange={e => handleItemChange(item.id, "title", e.target.value)}
                     className="w-full px-3 py-2 font-semibold text-sm border border-slate-200 rounded-lg bg-white shadow-sm focus:ring-2 focus:ring-blue-400 focus:border-blue-400 focus:outline-none transition-all"
                     placeholder="Judul sesi"
                   />
@@ -690,7 +927,7 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
                     <input
                       type="text"
                       value={item.duration || ""}
-                      onChange={e => handleItemChange(idx, "duration", e.target.value)}
+                      onChange={e => handleItemChange(item.id, "duration", e.target.value)}
                       className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg bg-white shadow-sm focus:ring-2 focus:ring-blue-400 focus:border-blue-400 focus:outline-none transition-all"
                       placeholder="Mis. 15:00"
                     />
@@ -703,7 +940,7 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
                 <input
                   type="text"
                   value={item.description || ""}
-                  onChange={e => handleItemChange(idx, "description", e.target.value)}
+                  onChange={e => handleItemChange(item.id, "description", e.target.value)}
                   className="w-full px-3 py-2 text-sm text-slate-700 border border-slate-200 rounded-lg bg-white shadow-sm focus:ring-2 focus:ring-blue-400 focus:border-blue-400 focus:outline-none transition-all"
                   placeholder="Deskripsi sesi"
                 />
@@ -717,7 +954,7 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
                     <input
                       type="text"
                       value={item.video_url || ""}
-                      onChange={e => handleItemChange(idx, "video_url", e.target.value)}
+                      onChange={e => handleItemChange(item.id, "video_url", e.target.value)}
                       className="w-full pl-9 pr-3 py-2 text-xs text-blue-600 font-mono border border-slate-200 rounded-lg bg-white shadow-sm focus:ring-2 focus:ring-blue-400 focus:border-blue-400 focus:outline-none transition-all"
                       placeholder="https://..."
                     />
@@ -730,7 +967,7 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
                     <input
                       type="text"
                       value={item.preview_video_url || ""}
-                      onChange={e => handleItemChange(idx, "preview_video_url", e.target.value)}
+                      onChange={e => handleItemChange(item.id, "preview_video_url", e.target.value)}
                       className="w-full pl-9 pr-3 py-2 text-xs text-emerald-600 font-mono border border-slate-200 rounded-lg bg-white shadow-sm focus:ring-2 focus:ring-blue-400 focus:border-blue-400 focus:outline-none transition-all"
                       placeholder="https://..."
                     />
@@ -738,6 +975,36 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
                 </div>
               </div>
               
+              {canChoose && (
+                <div className="space-y-1">
+                  <label htmlFor={`module-${item.id}`} className="block text-xs font-semibold text-slate-700">Modul Paket 1</label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select id={`module-${item.id}`} value={selected} disabled={busy}
+                      onChange={e => setSelectedModules(prev => ({ ...prev, [item.id]: e.target.value }))}
+                      className="min-h-10 max-w-full rounded-lg border border-slate-300 bg-white px-2 text-sm">
+                      <option value="">Belum ditetapkan</option>
+                      {modules.map(module => (
+                        <option key={module.id} value={module.id} disabled={!savedFull && module.id !== current}>
+                          {module.title}{module.is_published ? "" : " (Draf / nonaktif)"}
+                        </option>
+                      ))}
+                    </select>
+                    <Button type="button" variant="outline" size="sm" disabled={busy || selected === current ||
+                      Boolean(selected && (!savedFull || !modules.some(module => module.id === selected)))}
+                      onClick={() => handlePlacement(item.id, selected)}>
+                      {placing === item.id ? "Menyimpan…" : "Simpan modul"}
+                    </Button>
+                  </div>
+                  {assigned && <p className="text-xs text-slate-600">Tersimpan: {assigned.module.title} · {assigned.lesson.is_published ? "Video terbit" : "Video draf"}{assigned.module.is_published ? "" : " · Modul draf / nonaktif"}</p>}
+                  {!modules.length && <p className="text-xs text-slate-600">Buat modul di tab Modul &amp; Video (Paket 1) terlebih dahulu.</p>}
+                </div>
+              )}
+              {!savedFull && item.video_url?.trim() && <p className="text-xs text-slate-600">Simpan Video Full di Kurikulum sebelum memilih modul.</p>}
+              {placementNotice?.id === item.id && (
+                <p role={placementNotice.error ? "alert" : "status"} className={placementNotice.error ? "text-sm text-rose-700" : "text-sm text-emerald-700"}>
+                  {placementNotice.text}{placementNotice.error && <> <button type="button" onClick={loadModules} className="underline">Muat ulang modul</button></>}
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-200">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
                   ✓ Tersedia untuk Semua Paket (Self Paced, Mentoring Plus, Pro Bootcamp)
@@ -746,14 +1013,15 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
             </div>
             <button
               onClick={() => handleDelete(item.id)}
-              disabled={deleting === item.id}
+              disabled={busy}
               className="shrink-0 p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
               title="Hapus sesi"
             >
               {deleting === item.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
             </button>
           </div>
-        ))}
+          )
+        })}
         {localItems.length === 0 && !adding && (
           <div className="text-center py-6 text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg bg-slate-50">
             Belum ada sesi kurikulum. Klik "Tambah Sesi" untuk mulai menambahkan materi.
@@ -769,7 +1037,12 @@ function CurriculumEditor({ items, programId, onRefresh }: { items: MarketingCur
 // ================================================================
 function ProgramCard({ program, lmsPrograms, onRefresh }: { program: MarketingProgram; lmsPrograms: {id: string, name: string}[]; onRefresh: () => void }) {
   const [expanded, setExpanded] = React.useState(false)
-  const [activeTab, setActiveTab] = React.useState<"info" | "tiers" | "curriculum" | "modules">("info")
+  const [activeTab, setActiveTab] = React.useState<"info" | "tiers" | "curriculum" | "modules" | "buyers">("info")
+  const [openedCurriculum, setOpenedCurriculum] = React.useState(false)
+  const [openedModules, setOpenedModules] = React.useState(false)
+  const moduleEpoch = React.useRef(0)
+  const [moduleRevision, setModuleRevision] = React.useState(0)
+  const invalidateModules = () => setModuleRevision(++moduleEpoch.current)
   const [deleting, setDeleting] = React.useState(false)
 
   const handleDelete = async () => {
@@ -841,13 +1114,17 @@ function ProgramCard({ program, lmsPrograms, onRefresh }: { program: MarketingPr
         <div>
           {/* Tabs */}
           <div className="flex border-b border-slate-100 bg-white overflow-x-auto">
-            {(["info", "tiers", "curriculum", "modules"] as const).map(tab => (
+            {(["info", "tiers", "curriculum", "modules", "buyers"] as const).map(tab => (
               <button
                 key={tab}
-                onClick={() => setActiveTab(tab)}
+                onClick={() => {
+                  if (tab === "curriculum") setOpenedCurriculum(true)
+                  if (tab === "modules") setOpenedModules(true)
+                  setActiveTab(tab)
+                }}
                 className={`px-5 py-3 text-sm font-semibold transition-colors border-b-2 -mb-px whitespace-nowrap ${activeTab === tab ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
               >
-                {tab === "info" ? "Info Program" : tab === "tiers" ? `Paket Harga (${tierCount})` : tab === "curriculum" ? `Kurikulum (${curriculumCount})` : "Modul & Video (Paket 1)"}
+                {tab === "info" ? "Info Program" : tab === "tiers" ? `Paket Harga (${tierCount})` : tab === "curriculum" ? `Kurikulum (${curriculumCount})` : tab === "modules" ? "Modul & Video (Paket 1)" : "Akses Pembeli"}
               </button>
             ))}
           </div>
@@ -948,13 +1225,22 @@ function ProgramCard({ program, lmsPrograms, onRefresh }: { program: MarketingPr
             )}
 
             {/* Curriculum Tab */}
-            {activeTab === "curriculum" && (
-              <CurriculumEditor items={program.curriculum ?? []} programId={program.id} onRefresh={onRefresh} />
+            {openedCurriculum && (
+              <div hidden={activeTab !== "curriculum"}>
+                <CurriculumEditor items={program.curriculum ?? []} programId={program.id} onRefresh={onRefresh} active={activeTab === "curriculum"}
+                  moduleRevision={moduleRevision} moduleEpoch={moduleEpoch} onModulesChanged={invalidateModules} />
+              </div>
             )}
 
+            {/* Per-buyer video access (override) */}
+            {activeTab === "buyers" && <VideoAccessBuyersPanel programId={program.id} active={activeTab === "buyers"} />}
+
             {/* Modules & Video Tab (Paket 1) */}
-            {activeTab === "modules" && (
-              <ModuleCurriculumEditor programId={program.id} programTitle={program.name} />
+            {openedModules && (
+              <div hidden={activeTab !== "modules"}>
+                <ModuleCurriculumEditor programId={program.id} programTitle={program.name} active={activeTab === "modules"}
+                  moduleRevision={moduleRevision} moduleEpoch={moduleEpoch} onModulesChanged={invalidateModules} />
+              </div>
             )}
           </div>
         </div>

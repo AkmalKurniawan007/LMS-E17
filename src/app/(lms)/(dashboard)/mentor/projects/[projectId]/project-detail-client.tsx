@@ -118,7 +118,7 @@ export default function ProjectDetailClient({ submission: initialSubmission }: P
             </div>
             <h1 className="text-3xl font-black tracking-tight text-e17-dark">{project.task.title}</h1>
             <p className="text-sm font-medium text-slate-500 mt-1">
-              Oleh <span className="font-bold text-slate-700">{project.student}</span> ({project.studentEmail})
+              Oleh <span className="font-bold text-slate-700">{project.student}</span> ({project.studentEmail}) • {project.packageLabel}
             </p>
           </div>
         </div>

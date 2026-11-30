@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Mail, Lock, User, ArrowRight, AlertCircle, CheckCircle } from "lucide-react";
 import { formatPrice } from "../data/marketing-data";
@@ -29,20 +29,28 @@ import {
   resendSignupOtp,
 } from "@/lib/marketing-otp";
 import EmailOtpStep from "@/components/marketing/auth/EmailOtpStep";
+import { resolveLmsPostLoginDestination } from "@/lib/lms-auth-redirect";
 import { completeMarketingProfileAction, recordSignupLeadAction } from "@/app/[locale]/(marketing)/pembeli/auth-actions";
 
 interface CheckoutLoginModalProps {
   isOpen: boolean;
   onClose: () => void;
+  trigger?: HTMLButtonElement | null;
   program?: { id: string; name?: string; slug?: string };
   tier?: { type?: string; tier_type?: string; label?: string; price?: number };
   modules?: string | null;
   next?: string | null;
 }
 
+function getTabStops(dialog: HTMLElement) {
+  return Array.from(dialog.querySelectorAll<HTMLElement>("button, input, a[href], select, textarea, [tabindex]"))
+    .filter((element) => element.tabIndex >= 0 && !element.matches(":disabled") && element.getClientRects().length > 0);
+}
+
 export default function CheckoutLoginModal({
   isOpen,
   onClose,
+  trigger,
   program,
   tier,
   modules: modulesProp,
@@ -64,6 +72,63 @@ export default function CheckoutLoginModal({
   const rawLocale = useLocale();
   const activeLocale = (rawLocale === "en" ? "en" : "id") as "id" | "en";
   const t = useTranslations("Auth");
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const titleId = `${id}-title`;
+  const errorId = `${id}-error`;
+  const emailHintId = `${id}-email-hint`;
+  const hasInvalidEmail = mode === "register" && email.trim().length > 0 && !isValidMarketingEmail(email);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    const { ownerDocument } = dialog;
+    const previous = ownerDocument.activeElement;
+    dialog.inert = false;
+    (getTabStops(dialog)[0] ?? dialog).focus();
+
+    return () => {
+      // AnimatePresence keeps the exiting panel in the DOM during its animation.
+      dialog.inert = true;
+      const HTMLElement = ownerDocument.defaultView?.HTMLElement;
+      if (!HTMLElement) return;
+      const target = [trigger, previous].find((element) =>
+        element instanceof HTMLElement && element.ownerDocument === ownerDocument && element.isConnected &&
+        element !== ownerDocument.body && !dialog.contains(element) && !element.matches(":disabled")
+      );
+      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+    };
+  }, [isOpen, trigger]);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    const { ownerDocument } = dialog;
+
+    // The OTP/profile view can replace the control that had focus.
+    if (!dialog.contains(ownerDocument.activeElement)) (getTabStops(dialog)[0] ?? dialog).focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      } else if (event.key === "Tab") {
+        const stops = getTabStops(dialog);
+        const boundary = event.shiftKey ? stops.at(-1) : stops[0];
+        const active = ownerDocument.activeElement;
+        const edge = event.shiftKey ? stops[0] : stops.at(-1);
+        if (active === edge || !stops.some((stop) => stop === active)) {
+          event.preventDefault();
+          (boundary ?? dialog).focus();
+        }
+      }
+    };
+
+    // A child can disable its focused control while submitting; still catch Tab/Escape.
+    ownerDocument.addEventListener("keydown", handleKeyDown);
+    return () => ownerDocument.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, isLoading, onClose, pendingEmail, profileUnavailable]);
 
   const getModalTarget = () => {
     const querySelection = parseMarketingQueryParams(searchParams);
@@ -79,7 +144,7 @@ export default function CheckoutLoginModal({
       modules: basket.modules,
       error: basket.error || querySelection.error,
       locale: activeLocale,
-    });
+    }, true);
   };
 
   // Session active: bind the profile, optionally record the new lead, then continue to payment.
@@ -106,7 +171,7 @@ export default function CheckoutLoginModal({
     setProfileUnavailable(false);
     setPendingEmail("");
     onClose();
-    router.push(getModalTarget());
+    router.push(resolveLmsPostLoginDestination(profileResult.role, getModalTarget(), activeLocale));
   };
 
   const callbackUrl = () => buildMarketingOAuthCallbackUrl(window.location.origin, getModalTarget());
@@ -207,7 +272,10 @@ export default function CheckoutLoginModal({
           return;
         }
 
-        await finishSignedIn(validated.user.id, true, "err_profile_system");
+        // Auth returned a session without the required email-code step.
+        const signedOut = await supabase.auth.signOut({ scope: 'local' }).then(isSignOutReceiptValid, () => false);
+        const message = t('err_signup_verification_unavailable');
+        setError(signedOut ? message : `${message} ${t('err_signout')}`);
       }
     } catch {
       setError(t("err_unexpected"));
@@ -260,7 +328,7 @@ export default function CheckoutLoginModal({
 
       setProfileUnavailable(false);
       onClose();
-      router.push(getModalTarget());
+      router.push(resolveLmsPostLoginDestination(res.role, getModalTarget(), activeLocale));
     } catch {
       setError(t("err_profile_check"));
     } finally {
@@ -282,6 +350,7 @@ export default function CheckoutLoginModal({
       }
       setProfileUnavailable(false);
       setInitiatingUserId(null);
+      setPendingEmail("");
       setError(null);
     } catch {
       setError(t("err_signout"));
@@ -314,14 +383,15 @@ export default function CheckoutLoginModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 16 }}
             className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col md:flex-row"
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") onClose();
-            }}
+            aria-labelledby={titleId}
+            tabIndex={-1}
           >
             {/* Close */}
             <button
+              type="button"
               onClick={onClose}
               className="absolute top-4 right-4 z-10 w-8 h-8 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 transition-colors cursor-pointer"
               aria-label={t("close_modal")}
@@ -369,7 +439,7 @@ export default function CheckoutLoginModal({
               {profileUnavailable ? (
                 <div className="space-y-6">
                   <div>
-                    <h2 className="text-2xl font-extrabold text-slate-900 mb-1.5">
+                    <h2 id={titleId} className="text-2xl font-extrabold text-slate-900 mb-1.5">
                       {t("profile_unverified")}
                     </h2>
                     <p className="text-slate-500 text-sm">
@@ -378,7 +448,7 @@ export default function CheckoutLoginModal({
                   </div>
 
                   {error && (
-                    <div className="flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+                    <div role="alert" className="flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
                       <AlertCircle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
                       <p className="text-sm text-red-700">{error}</p>
                     </div>
@@ -406,7 +476,7 @@ export default function CheckoutLoginModal({
               ) : pendingEmail ? (
                 <div className="space-y-5">
                   <div>
-                    <h2 className="text-2xl font-extrabold text-slate-900 mb-1.5">
+                    <h2 id={titleId} className="text-2xl font-extrabold text-slate-900 mb-1.5">
                       {t("otp_title")}
                     </h2>
                     {successMessage && (
@@ -434,7 +504,7 @@ export default function CheckoutLoginModal({
               ) : (
                 <>
                   <div className="mb-7">
-                    <h2 className="text-2xl font-extrabold text-slate-900 mb-1.5">
+                    <h2 id={titleId} className="text-2xl font-extrabold text-slate-900 mb-1.5">
                       {mode === "login" ? t("modal_login_title") : t("modal_register_title")}
                     </h2>
                     <p className="text-slate-500 text-sm">
@@ -472,7 +542,7 @@ export default function CheckoutLoginModal({
 
                   {/* Error Banner */}
                   {error && (
-                    <div className="flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-lg px-4 py-3 mb-4">
+                    <div id={errorId} role="alert" className="flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-lg px-4 py-3 mb-4">
                       <AlertCircle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
                       <p className="text-sm text-red-700">{error}</p>
                     </div>
@@ -486,15 +556,16 @@ export default function CheckoutLoginModal({
                     </div>
                   )}
 
-                  <form onSubmit={handleSubmit} className="space-y-4">
+                  <form onSubmit={handleSubmit} className="space-y-4" aria-describedby={error ? errorId : undefined}>
                     {mode === "register" && (
                       <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                        <label htmlFor={`${id}-name`} className="block text-sm font-medium text-slate-700 mb-1.5">
                           {t("full_name")}
                         </label>
                         <div className="relative">
                           <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                           <input
+                            id={`${id}-name`}
                             type="text"
                             required
                             value={name}
@@ -507,13 +578,16 @@ export default function CheckoutLoginModal({
                     )}
 
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      <label htmlFor={`${id}-email`} className="block text-sm font-medium text-slate-700 mb-1.5">
                         {t("email_short")}
                       </label>
                       <div className="relative">
                         <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                         <input
+                          id={`${id}-email`}
                           type="email"
+                          aria-invalid={hasInvalidEmail || undefined}
+                          aria-describedby={hasInvalidEmail ? emailHintId : undefined}
                           required
                           maxLength={254}
                           value={email}
@@ -522,20 +596,21 @@ export default function CheckoutLoginModal({
                           placeholder={t("email_ph")}
                         />
                       </div>
-                      {mode === "register" && email.trim().length > 0 && !isValidMarketingEmail(email) && (
-                        <p className="text-xs font-medium text-rose-600 mt-1">
+                      {hasInvalidEmail && (
+                        <p id={emailHintId} className="text-xs font-medium text-rose-600 mt-1">
                           {t("email_invalid")}
                         </p>
                       )}
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      <label htmlFor={`${id}-password`} className="block text-sm font-medium text-slate-700 mb-1.5">
                         {t("password_label")}
                       </label>
                       <div className="relative">
                         <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                         <input
+                          id={`${id}-password`}
                           type="password"
                           required
                           value={password}
