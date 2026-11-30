@@ -1,0 +1,40 @@
+# Status migrasi database (dicatat 30 Nov 2026)
+
+**Jangan menjalankan `supabase db push` / `migration up` ke database bersama tanpa membaca file ini.** Isi folder `supabase/migrations/` tidak sama dengan riwayat migrasi Produksi.
+
+## Tercatat di riwayat Produksi (`supabase_migrations.schema_migrations`)
+
+File berikut diekspor apa adanya dari riwayat Produksi (baris kedua tiap file berisi md5 isi yang diterapkan):
+
+| Versi | Nama |
+|---|---|
+| 20261113150102 | admin_module_authoring_security_v1 |
+| 20261113152205 | marketing_data_security_batch1_v1 |
+| 20261116022713 | midtrans_sandbox_schema_v2 |
+| 20261121081336 | midtrans_sandbox_closure_v3 |
+| 20261128041325 | midtrans_core_v3 |
+| 20261128161941 | curriculum_module_link_v1 |
+| 20261129055334 | mentoring_batch_registration_v1 |
+| 20261129055337 | mentoring_auto_placement_v1 |
+| 20261129063443 | quiz_task_is_bnsp_flag |
+| 20261129071010 | lms_rls_batch_scope_v1 |
+| 20261129132139 | video_access_duration_v1 |
+| 20261129144822 | video_access_per_user_override_v1 |
+
+## Ada di repo tetapi BELUM diterapkan ke Produksi
+
+| File | Catatan |
+|---|---|
+| 20261126100000_lms_security_hardening.sql | Digantikan oleh `lms_rls_batch_scope_v1` (versi yang disesuaikan dengan Produksi). **Jangan diterapkan**; bertabrakan dengan kebijakan RLS yang sudah terpasang. Hanya bagian `is_bnsp` yang sudah dipasang terpisah (`quiz_task_is_bnsp_flag`). |
+| 20261126120000_lms_phase2_progress_attendance_schema.sql | Belum diterapkan; perlu review terhadap RLS saat ini sebelum dipakai. |
+| 20261126130000_lms_phase2_grades_certificates.sql | Belum diterapkan; mengubah baris `enrollments` (rekap nilai/kelulusan) — perhatikan kunci pendaftaran dari pembelian (guard penempatan). |
+| 20261127100000_assistant_rag_foundation.sql | Asisten AI — ditunda (disembunyikan pada rilis pertama); butuh `pgvector`. |
+| 20261127120000_learning_assistant_quiz_workflow.sql | Asisten AI — ditunda. |
+
+## Lebih lama dari riwayat Produksi
+
+File `20260910…` sampai `20261104090000` dibuat sebelum riwayat migrasi Produksi dipakai. Sebagian diterapkan manual lewat SQL editor; status persisnya per file belum diverifikasi. Perlakukan sebagai dokumentasi skema, bukan antrean yang aman dijalankan ulang.
+
+## Cara menambah perubahan database berikutnya
+
+Draf di `supabase/drafts/<topik>/` → uji di PostgreSQL sementara → review → terapkan sebagai migrasi bernama → ekspor isi yang diterapkan ke `supabase/migrations/<versi>_<nama>.sql` dan tambahkan baris ke tabel di atas.
