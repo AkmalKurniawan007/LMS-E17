@@ -768,8 +768,11 @@ test('UI: halaman hanya di portal admin & mentor dengan cek peran server; siswa 
   assert.equal(fs.existsSync(path.resolve('src/app/(lms)/(dashboard)/siswa/asisten')), false);
   assert.doesNotMatch(read('src/app/(lms)/(dashboard)/mentor/asisten/pembelajaran/page.tsx'), /listGuideDocuments/);
   const sidebar = read('src/components/layout/sidebar.tsx');
-  assert.match(sidebar, /href: "\/admin\/asisten"/);
-  assert.match(sidebar, /href: "\/mentor\/asisten"/);
+  // Rilis pertama: Asisten AI disembunyikan (menu dihapus, layout memanggil notFound()).
+  assert.doesNotMatch(sidebar, /href: "\/(admin|mentor)\/asisten"/);
+  for (const portal of ['admin', 'mentor']) {
+    assert.match(read(`src/app/(lms)/(dashboard)/${portal}/asisten/layout.tsx`), /notFound\(\)/);
+  }
   const siswa = sidebar.slice(sidebar.indexOf('case "Siswa"'));
   assert.doesNotMatch(siswa, /asisten/i);
   const picker = read('src/components/assistant/AssistantPicker.tsx');

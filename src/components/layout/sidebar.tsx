@@ -3,7 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { LayoutDashboard, BookOpen, Users, Folder, Settings, FileText, CheckSquare, Award, Scan, Trophy, PieChart, ShieldAlert, Megaphone, Ticket, MessageSquare, Globe, ShoppingCart, Wallet, Video, Lock, Sparkles } from "lucide-react"
+import { LayoutDashboard, BookOpen, Users, Folder, Settings, FileText, CheckSquare, Award, Scan, Trophy, PieChart, ShieldAlert, Megaphone, Ticket, MessageSquare, Globe, ShoppingCart, Wallet, Video, Lock } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Tier, getCapabilityAccess } from "@/lib/access-tier"
 
@@ -46,7 +46,6 @@ export function Sidebar({ role, tier, className, isMobileOpen, onMobileClose }: 
           { name: "Laporan & Data", href: "/admin/reports", icon: PieChart },
           { name: "Sertifikat", href: "/admin/certificates", icon: Award },
           { name: "Portofolio Siswa", href: "/admin/portfolios", icon: Folder },
-          { name: "Asisten AI", href: "/admin/asisten", icon: Sparkles },
           { name: "Broadcast", href: "/admin/broadcast", icon: Megaphone },
           { name: "Tiket Bantuan", href: "/admin/helpdesk", icon: Ticket },
           { name: "Log Audit", href: "/admin/audit", icon: ShieldAlert },
@@ -72,7 +71,6 @@ export function Sidebar({ role, tier, className, isMobileOpen, onMobileClose }: 
           { name: "Proyek Akhir", href: "/mentor/projects", icon: Trophy },
           { name: "Validasi Portofolio", href: "/mentor/portfolio-review", icon: Award },
           { name: "Penilaian BNSP", href: "/mentor/bnsp", icon: Award },
-          { name: "Asisten AI", href: "/mentor/asisten", icon: Sparkles },
           { name: "Tiket Bantuan", href: "/mentor/helpdesk", icon: Ticket },
         ]
       case "Siswa": {
