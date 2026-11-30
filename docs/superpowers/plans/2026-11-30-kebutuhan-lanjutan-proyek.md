@@ -33,11 +33,11 @@ Keterangan kolom **Siapa**: **P** = pengguna (keputusan/akses/dashboard), **A** 
 
 | No | Pekerjaan | Siapa | Status |
 |---|---|---|---|
-| C1 | Commit semua perubahan dengan pesan yang jelas (tanpa push sebelum izin) | A | Belum |
-| C2 | Ubah migrasi yang sudah dipasang langsung ke Produksi menjadi file migrasi di repo, sesuai riwayat `supabase_migrations` (curriculum_module_link_v1, mentoring_batch_registration_v1, mentoring_auto_placement_v1, quiz_task_is_bnsp_flag, lms_rls_batch_scope_v1, video_access_duration_v1, video_access_per_user_override_v1, midtrans_core_v3) | A | Belum |
-| C3 | Pasang dependensi (`@google/genai` belum terpasang) dan buat `next build` lulus | A | Belum |
-| C4 | Jalankan seluruh tes untuk baseline sebelum rilis | A | Belum |
-| C5 | Sembunyikan menu Asisten AI (jika A3 = sembunyikan) | A | Belum |
+| C1 | Commit semua perubahan dengan pesan yang jelas (tanpa push sebelum izin) | A | **Selesai** (fde546d, 9c1a24e akhir baris saja, d329334) |
+| C2 | Ubah migrasi yang sudah dipasang langsung ke Produksi menjadi file migrasi di repo, sesuai riwayat `supabase_migrations` (curriculum_module_link_v1, mentoring_batch_registration_v1, mentoring_auto_placement_v1, quiz_task_is_bnsp_flag, lms_rls_batch_scope_v1, video_access_duration_v1, video_access_per_user_override_v1, midtrans_core_v3) | A | **Selesai** (cecf7c7) + `supabase/MIGRATIONS-STATUS.md` |
+| C3 | Pasang dependensi (`@google/genai` belum terpasang) dan buat `next build` lulus | A | **Selesai**: `npm ci` + `next build` lulus di salinan terisolasi (Linux, env placeholder); `node_modules` checkout tidak diubah karena dipakai localhost Windows |
+| C4 | Jalankan seluruh tes untuk baseline sebelum rilis | A | **Selesai**: 3661 tes, 3499 lulus, 161 gagal — 160 sama persis dengan baseline 29 Nov (kegagalan lama), 1 artefak salinan terisolasi (file bukti `.superpowers` tidak ikut); tidak ada regresi |
+| C5 | Sembunyikan menu Asisten AI (jika A3 = sembunyikan) | A | **Selesai**: menu dihapus, `/admin/asisten` & `/mentor/asisten` → 404; terpasang di localhost |
 | C6 | Kunci proyek akhir BNSP khusus Paket 3 di database (RLS insert `task_submissions`) | A | Belum |
 | C7 | Periksa izin tabel lama `video_access` dan izin penyimpanan file (storage) | A | Belum |
 | C8 | Beli ulang setelah masa akses habis (jika A6 = sebelum rilis) | A | Belum |
@@ -82,3 +82,9 @@ Keterangan kolom **Siapa**: **P** = pengguna (keputusan/akses/dashboard), **A** 
 2. Agen mengerjakan **C1–C4**, lalu C5–C7 dan C9.
 3. Setelah hosting dan domain siap (B2–B6), agen memandu deploy dengan Midtrans Sandbox, lalu uji **D1–D6**.
 4. Setelah Midtrans produksi aktif (B1, B7), uji **D7**, lalu rilis.
+
+## Catatan teknis C1–C5 (30 Nov)
+
+- 160 kegagalan tes lama tersebar di order-revocation-provenance (52), admin-order-confirmation-ui (25), midtrans-sandbox-operator (19), midtrans-closure-ui (18), marketing-security (14), module-landing-flow (8), tier-fail-closed-security (7), portfolio-moderation (6), midtrans-fix1-auth-cards (4) dan beberapa lainnya. Perlu dibereskan atau diperbarui sebelum rilis agar suite bersih — usulan tugas baru **C12**.
+- 5 file migrasi di repo belum pernah diterapkan ke Produksi (lms_security_hardening, phase2 x2, assistant x2) — jangan jalankan `supabase db push`; lihat `supabase/MIGRATIONS-STATUS.md`.
+- localhost:3000 sempat mati (log terakhir 30 Nov 00:06) dan dinyalakan ulang dengan launcher yang sama.
