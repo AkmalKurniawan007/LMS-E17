@@ -38,11 +38,11 @@ Keterangan kolom **Siapa**: **P** = pengguna (keputusan/akses/dashboard), **A** 
 | C3 | Pasang dependensi (`@google/genai` belum terpasang) dan buat `next build` lulus | A | **Selesai**: `npm ci` + `next build` lulus di salinan terisolasi (Linux, env placeholder); `node_modules` checkout tidak diubah karena dipakai localhost Windows |
 | C4 | Jalankan seluruh tes untuk baseline sebelum rilis | A | **Selesai**: 3661 tes, 3499 lulus, 161 gagal — 160 sama persis dengan baseline 29 Nov (kegagalan lama), 1 artefak salinan terisolasi (file bukti `.superpowers` tidak ikut); tidak ada regresi |
 | C5 | Sembunyikan menu Asisten AI (jika A3 = sembunyikan) | A | **Selesai**: menu dihapus, `/admin/asisten` & `/mentor/asisten` → 404; terpasang di localhost |
-| C6 | Kunci proyek akhir BNSP khusus Paket 3 di database (RLS insert `task_submissions`) | A | Belum |
-| C7 | Periksa izin tabel lama `video_access` dan izin penyimpanan file (storage) | A | Belum |
+| C6 | Kunci proyek akhir BNSP khusus Paket 3 di database (RLS insert `task_submissions`) | A | **Selesai 1 Des** (final_project_paket3_rls_v1) |
+| C7 | Periksa izin tabel lama `video_access` dan izin penyimpanan file (storage) | A | **Selesai 1 Des** (video_access_acl_v1, storage_hardening_v1); smoke upload/pratinjau oleh pengguna |
 | C8 | Beli ulang setelah masa akses habis (jika A6 = sebelum rilis) | A | Belum |
-| C9 | Jadwal cron: rekonsiliasi pembayaran dan pengingat kelas dengan `CRON_SECRET` | A | Belum |
-| C10 | Bersihkan 3 profil yatim (setelah izin) | A | Belum |
+| C9 | Jadwal cron: rekonsiliasi pembayaran dan pengingat kelas dengan `CRON_SECRET` | A | **Selesai 1 Des** (harian, Vercel Hobby; class_reminder_logs_v1) |
+| C10 | Bersihkan 3 profil yatim (setelah izin) | A | **Selesai 1 Des** (3 dihapus, 1 email dibebaskan) |
 | C11 | Rencana rilis + cara pembatalan (rollback) + pemantauan error + backup database | A | Belum |
 
 ## D. Uji akhir di domain asli (pengguna + agen)

@@ -21,6 +21,9 @@ File berikut diekspor apa adanya dari riwayat Produksi (baris kedua tiap file be
 | 20261129132139 | video_access_duration_v1 |
 | 20261129144822 | video_access_per_user_override_v1 |
 | 20261201141616 | class_reminder_logs_v1 (menggantikan 20261015000006 yang tidak pernah dipasang; baca hanya Admin) |
+| 20261201144117 | video_access_acl_v1 |
+| 20261201144138 | final_project_paket3_rls_v1 |
+| 20261201145005 | storage_hardening_v1 |
 | (1 Des) | cleanup_orphan_user_profiles_20261201 — data saja, lihat `20261201_cleanup_orphan_user_profiles_note.md` |
 
 ## Ada di repo tetapi BELUM diterapkan ke Produksi
