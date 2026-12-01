@@ -95,3 +95,10 @@ Keterangan kolom **Siapa**: **P** = pengguna (keputusan/akses/dashboard), **A** 
 - Env: SITE_URL/APP_URL = URL Vercel; Supabase Redirect URL `/**` ditambahkan; Google OAuth origin + `/api/auth/google/callback` ditambahkan.
 - Dicek pengguna: login Admin dan login siswa berhasil di Vercel. Smoke anonim koordinator: `/`, `/en`, `/login`, Kelas Saya 200; tautan batch membawa `next` lengkap (kode terbaru).
 - Belum: URL notifikasi Midtrans ke Vercel, cron rekonsiliasi (C9), domain sendiri, Resend domain.
+
+## Domain dan email (1 Des)
+
+- Domain `https://www.jarvis-project.my.id` (DNS Domainesia) aktif di Vercel; non-www → 308 ke www. Supabase Redirect URL, Google OAuth, SITE/APP_URL diperbarui oleh pengguna.
+- Midtrans Sandbox Notification URL → `https://www.jarvis-project.my.id/api/webhooks/midtrans`. Awalnya 503 karena `MIDTRANS_GATEWAY_ACCOUNT_ID`/`MIDTRANS_CORE_CHECKOUT_ENABLED` belum ada di Vercel (di localhost disuntik launcher); setelah ditambah, POST tanpa tanda tangan → 400 (konfigurasi valid).
+- Resend: domain `jarvis-project.my.id` Verified; `EMAIL_FROM` memakai domain.
+- localhost:3000, proxy webhook, dan tunnel dimatikan; uji selanjutnya di domain.
