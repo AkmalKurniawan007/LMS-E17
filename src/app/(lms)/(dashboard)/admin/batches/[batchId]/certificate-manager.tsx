@@ -27,6 +27,18 @@ export default function CertificateManager({ batchId, initialTemplateUrl, studen
     fetchCertificates()
   }, [batchId])
 
+  // Bucket template privat: simpan URL lama di database (dipakai server), tampilkan lewat signed URL admin.
+  const [previewUrl, setPreviewUrl] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    if (!templateUrl) { setPreviewUrl(null); return }
+    const match = templateUrl.match(/\/storage\/v1\/object\/(?:public|sign)\/certificate-templates\/([^?]+)/)
+    if (!match) { setPreviewUrl(templateUrl); return }
+    let active = true
+    supabase.storage.from('certificate-templates').createSignedUrl(decodeURIComponent(match[1]), 3600)
+      .then(({ data }) => { if (active) setPreviewUrl(data?.signedUrl ?? null) })
+    return () => { active = false }
+  }, [templateUrl])
+
   const fetchCertificates = async () => {
     setIsLoadingCerts(true)
     const { data } = await supabase
@@ -140,7 +152,7 @@ export default function CertificateManager({ batchId, initialTemplateUrl, studen
           
           {templateUrl ? (
             <div className="border border-slate-200 rounded-lg overflow-hidden relative group">
-              <img src={templateUrl} alt="Template Sertifikat" className="w-full h-auto object-cover border-b border-slate-200" />
+              <img src={previewUrl || undefined} alt="Template Sertifikat" className="w-full h-auto object-cover border-b border-slate-200" />
               <div className="p-3 bg-white flex justify-between items-center">
                  <span className="text-xs font-bold text-emerald-600 flex items-center"><CheckCircle2 className="w-4 h-4 mr-1" /> Template Aktif</span>
                  <label className="text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded cursor-pointer transition-colors">
