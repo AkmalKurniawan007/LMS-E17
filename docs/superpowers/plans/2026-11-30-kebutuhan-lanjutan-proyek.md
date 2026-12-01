@@ -88,3 +88,10 @@ Keterangan kolom **Siapa**: **P** = pengguna (keputusan/akses/dashboard), **A** 
 - 160 kegagalan tes lama tersebar di order-revocation-provenance (52), admin-order-confirmation-ui (25), midtrans-sandbox-operator (19), midtrans-closure-ui (18), marketing-security (14), module-landing-flow (8), tier-fail-closed-security (7), portfolio-moderation (6), midtrans-fix1-auth-cards (4) dan beberapa lainnya. Perlu dibereskan atau diperbarui sebelum rilis agar suite bersih — usulan tugas baru **C12**.
 - 5 file migrasi di repo belum pernah diterapkan ke Produksi (lms_security_hardening, phase2 x2, assistant x2) — jangan jalankan `supabase db push`; lihat `supabase/MIGRATIONS-STATUS.md`.
 - localhost:3000 sempat mati (log terakhir 30 Nov 00:06) dan dinyalakan ulang dengan launcher yang sama.
+
+## Vercel tahap 1 (30 Nov)
+
+- Project Vercel `lms-demo` → `https://lms-demo-seven-swart.vercel.app`, Production Branch `rilis-vercel`, Midtrans Sandbox.
+- Env: SITE_URL/APP_URL = URL Vercel; Supabase Redirect URL `/**` ditambahkan; Google OAuth origin + `/api/auth/google/callback` ditambahkan.
+- Dicek pengguna: login Admin dan login siswa berhasil di Vercel. Smoke anonim koordinator: `/`, `/en`, `/login`, Kelas Saya 200; tautan batch membawa `next` lengkap (kode terbaru).
+- Belum: URL notifikasi Midtrans ke Vercel, cron rekonsiliasi (C9), domain sendiri, Resend domain.
