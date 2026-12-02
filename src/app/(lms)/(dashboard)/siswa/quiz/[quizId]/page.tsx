@@ -12,6 +12,7 @@ import { getBnspQuizQuestions, submitBnspQuiz } from "../bnsp-actions"
 import { getRegularQuizQuestions, submitQuizAttempt } from "../quiz-actions"
 import { getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 import { isEnrollmentTier, hasCapability } from '@/lib/access-tier'
+import { ClassFeatureLockedBanner } from '../../assignments/locked-banner'
 
 export default function SiswaQuizEnginePage({
   params,
@@ -32,6 +33,7 @@ export default function SiswaQuizEnginePage({
   const [isSubmitted, setIsSubmitted] = React.useState(false)
   const [quiz, setQuiz] = React.useState<any>(null)
   const [isLoading, setIsLoading] = React.useState(true)
+  const [lockedQuizId, setLockedQuizId] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     fetchQuizData()
@@ -39,6 +41,8 @@ export default function SiswaQuizEnginePage({
 
   const fetchQuizData = async () => {
     setIsLoading(true)
+    setQuiz(null)
+    setLockedQuizId(null)
     const { data: userData } = await supabase.auth.getUser()
 
     if (!userData.user) return
@@ -56,8 +60,14 @@ export default function SiswaQuizEnginePage({
     }
 
     const authority = await getOwnedClassEnrollment(quizData?.sessions?.batch_id)
-    if (authority.error || authority.data?.user_id !== userData.user.id || !isEnrollmentTier(authority.data?.tier) || (quizData.is_bnsp && !hasCapability(authority.data.tier,'bnsp_exam'))) {
-      setQuiz(null);setIsLoading(false);return
+    if (authority.error || authority.data?.user_id !== userData.user.id || !isEnrollmentTier(authority.data?.tier)) {
+      setIsLoading(false)
+      return
+    }
+    if (!hasCapability(authority.data.tier, quizData.is_bnsp ? 'bnsp_exam' : 'class_assignments')) {
+      if (!quizData.is_bnsp) setLockedQuizId(quizId)
+      setIsLoading(false)
+      return
     }
     if (quizData.is_bnsp) {
       try {
@@ -175,7 +185,11 @@ export default function SiswaQuizEnginePage({
     )
   }
 
-  if (!quiz) {
+  if (lockedQuizId === quizId) {
+    return <ClassFeatureLockedBanner feature="Kuis" />
+  }
+
+  if (quiz?.id !== quizId) {
     return (
       <div className="flex flex-col items-center justify-center py-32 text-center">
         <h2 className="text-xl font-bold text-slate-700">Kuis Tidak Ditemukan</h2>

@@ -9,6 +9,7 @@ import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
 import { Tier, getCapabilityAccess, isEnrollmentTier, TIER_RANK } from "@/lib/access-tier"
 import { BnspLockedBanner, UPGRADE_URL } from "@/components/bnsp/BnspLockedBanner"
+import { ClassFeatureLockedBanner } from '../assignments/locked-banner'
 import { getOwnedClassEnrollments, getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 import { getBatchMentorNames } from './actions'
 import { formatSessionTimeRange } from '@/lib/session-schedule-window'
@@ -29,6 +30,7 @@ function CoursesContent() {
   const accessContext = React.useRef<{ userId: string; batchId: string } | null>(null)
 
   const bnspAccess = userTier ? getCapabilityAccess(userTier, 'bnsp_exam') : 'hidden'
+  const assignmentsAccess = userTier ? getCapabilityAccess(userTier, 'class_assignments') : 'hidden'
 
   React.useEffect(() => {
     fetchData()
@@ -91,7 +93,6 @@ function CoursesContent() {
       chosenEnrollment = validEnrollments[0]
     }
     const activeTier = chosenEnrollment.tier as Tier
-    setUserTier(activeTier)
     const batchId = chosenEnrollment.batch_id
 
     // 2. Fetch Batch Info
@@ -128,6 +129,7 @@ function CoursesContent() {
       
     if (sessData) {
       accessContext.current = { userId: authData.user.id, batchId }
+      setUserTier(activeTier)
       setSessions(sessData)
       const totalSess = sessData.length
       const compSess = sessData.filter(s => s.status === 'completed').length
@@ -196,6 +198,10 @@ function CoursesContent() {
         <div className="animate-in fade-in slide-in-from-top-3">
           <BnspLockedBanner />
         </div>
+      )}
+
+      {(lockedParam === 'assignments' || lockedParam === 'portfolio') && (
+        <ClassFeatureLockedBanner feature={lockedParam === 'assignments' ? 'Tugas Harian' : 'Portofolio'} />
       )}
 
       {/* Header Gabungan */}
@@ -370,15 +376,17 @@ function CoursesContent() {
                   {session.tasks && session.tasks.map((task: any) => {
                     const isBnsp = Boolean(task.is_bnsp)
                     const isFinal = task.is_final_project === true
+                    const isRegular = !isBnsp && !isFinal
                     if (isFinal && bnspAccess !== 'granted') return null
                     if (isBnsp && bnspAccess === 'hidden') return null
+                    if (isRegular && assignmentsAccess === 'hidden') return null
 
-                    if (isBnsp && bnspAccess === 'locked') {
+                    if ((isBnsp && bnspAccess === 'locked') || (isRegular && assignmentsAccess === 'locked')) {
                       return (
                         <div key={`task-${task.id}`} className="w-full mt-2 p-3 rounded-xl border border-amber-200 bg-amber-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                           <div className="flex items-center gap-2 text-amber-900">
                             <Lock className="h-4 w-4 text-amber-600 shrink-0" />
-                            <span className="text-xs font-bold">{task.title || "Tugas Portofolio BNSP"} (Terkunci)</span>
+                            <span className="text-xs font-bold">{task.title || (isBnsp ? "Tugas Portofolio BNSP" : "Tugas Harian")}{isRegular ? ' — Khusus Pro Bootcamp' : ' (Terkunci)'}</span>
                           </div>
                           <a
                             href={UPGRADE_URL}
@@ -409,14 +417,15 @@ function CoursesContent() {
                   {/* Kerjakan Kuis */}
                   {session.quizzes && session.quizzes.map((quiz: any) => {
                     const isBnsp = Boolean(quiz.is_bnsp)
-                    if (isBnsp && bnspAccess === 'hidden') return null
+                    const quizAccess = isBnsp ? bnspAccess : assignmentsAccess
+                    if (quizAccess === 'hidden') return null
 
-                    if (isBnsp && bnspAccess === 'locked') {
+                    if (quizAccess === 'locked') {
                       return (
                         <div key={`quiz-${quiz.id}`} className="w-full mt-2 p-3 rounded-xl border border-amber-200 bg-amber-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                           <div className="flex items-center gap-2 text-amber-900">
                             <Lock className="h-4 w-4 text-amber-600 shrink-0" />
-                            <span className="text-xs font-bold">{quiz.title || "Kuis Teori BNSP"} (Terkunci)</span>
+                            <span className="text-xs font-bold">{quiz.title || (isBnsp ? "Kuis Teori BNSP" : "Kuis")}{isBnsp ? ' (Terkunci)' : ' — Khusus Pro Bootcamp'}</span>
                           </div>
                           <a
                             href={UPGRADE_URL}

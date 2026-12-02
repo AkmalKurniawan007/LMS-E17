@@ -13,6 +13,7 @@ import { logAction } from "@/utils/logger-actions"
 import { submitBnspTask, submitClassAssignment } from "../bnsp-actions"
 import { getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 import { isEnrollmentTier, hasCapability } from '@/lib/access-tier'
+import { ClassFeatureLockedBanner } from '../locked-banner'
 
 export default function AssignmentSubmissionPage() {
   const params = useParams()
@@ -27,6 +28,7 @@ export default function AssignmentSubmissionPage() {
   const [taskData, setTaskData] = React.useState<any>(null)
   const [submissionData, setSubmissionData] = React.useState<any>(null)
   const [sessionTitle, setSessionTitle] = React.useState("")
+  const [lockedAssignmentId, setLockedAssignmentId] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     fetchData()
@@ -34,6 +36,9 @@ export default function AssignmentSubmissionPage() {
 
   const fetchData = async () => {
     setIsLoading(true)
+    setLockedAssignmentId(null)
+    setTaskData(null)
+    setSubmissionData(null)
     const { data: userData } = await supabase.auth.getUser()
     if (!userData.user) return
 
@@ -51,8 +56,14 @@ export default function AssignmentSubmissionPage() {
       return
     }
     const authority = await getOwnedClassEnrollment(task.sessions?.batch_id)
-    if (authority.error || authority.data?.user_id !== userData.user.id || !isEnrollmentTier(authority.data?.tier) || (task.is_bnsp && !hasCapability(authority.data.tier,'bnsp_exam'))) {
-      setTaskData(null);setIsLoading(false);return
+    if (authority.error || authority.data?.user_id !== userData.user.id || !isEnrollmentTier(authority.data?.tier)) {
+      setIsLoading(false)
+      return
+    }
+    if (!hasCapability(authority.data.tier, task.is_bnsp ? 'bnsp_exam' : 'class_assignments')) {
+      if (!task.is_bnsp) setLockedAssignmentId(assignmentId)
+      setIsLoading(false)
+      return
     }
     setTaskData(task)
     setSessionTitle(task.sessions?.title || "")
@@ -86,7 +97,7 @@ export default function AssignmentSubmissionPage() {
 
     const userId = userData.user.id
     const authority = await getOwnedClassEnrollment(taskData?.sessions?.batch_id)
-    if (authority.error || authority.data?.user_id !== userId || !isEnrollmentTier(authority.data?.tier) || (taskData.is_bnsp && !hasCapability(authority.data.tier,'bnsp_exam'))) {
+    if (authority.error || authority.data?.user_id !== userId || !isEnrollmentTier(authority.data?.tier) || !hasCapability(authority.data.tier, taskData.is_bnsp ? 'bnsp_exam' : 'class_assignments')) {
       setIsSubmitting(false);return toast.error('Hak tugas pada batch ini tidak tersedia.')
     }
     let storedFilePath = null
@@ -130,7 +141,11 @@ export default function AssignmentSubmissionPage() {
     return <div className="flex justify-center py-32"><Loader2 className="w-8 h-8 animate-spin text-e17-navy" /></div>
   }
 
-  if (!taskData) {
+  if (lockedAssignmentId === assignmentId) {
+    return <ClassFeatureLockedBanner feature="Tugas Harian" />
+  }
+
+  if (taskData?.id !== assignmentId) {
     return <div className="text-center py-32 text-slate-500">Tugas tidak ditemukan.</div>
   }
 

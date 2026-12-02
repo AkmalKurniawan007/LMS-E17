@@ -60,7 +60,7 @@ async function submitTask(taskId: string, fileUrl: string, submissionType: Submi
   }
   if (!batchId) throw new Error('Batch tugas tidak valid.')
   const enrollmentId = isFinal ? await requireFinalProjectEnrollment(user.id, batchId)
-    : (await requireCapability(user.id, batchId, isBnsp ? 'bnsp_exam' : 'live_session').catch(() => null))?.enrollmentId
+    : (await requireCapability(user.id, batchId, isBnsp ? 'bnsp_exam' : 'class_assignments').catch(() => null))?.enrollmentId
   if (!enrollmentId) throw new Error('Hak tugas pada batch ini tidak tersedia.')
   if (task.deadline && new Date(task.deadline) < new Date()) throw new Error('Batas pengumpulan telah lewat.')
   if (submissionType === 'file_upload') {

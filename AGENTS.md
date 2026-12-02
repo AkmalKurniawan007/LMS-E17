@@ -55,7 +55,7 @@ Skill dipakai untuk membantu fokus, bukan untuk menambah ritual. Untuk koreksi k
 ## 4. Pembagian kerja: koordinator dan subagen
 
 1. **Agen utama = koordinator.** Tugasnya: memahami permintaan, memutuskan langkah, menulis brief, memeriksa hasil, menjalankan ulang tes, memasang ke localhost/database setelah izin, dan melapor ke pengguna.
-2. **Implementasi substantif didelegasikan ke subagen** (`agent: "coder"`). Model subagen bawaan: **`anthropic/claude-sonnet-5-5`** (pilihan pengguna). Model lain hanya jika pengguna memintanya. Koordinator boleh langsung mengedit untuk koreksi kecil (≤ ±10 baris, risiko rendah) seperti typo, anotasi tipe, atau try/catch.
+2. **Implementasi substantif didelegasikan ke subagen** (`agent: "coder"`). Model subagen bawaan: **`openai/gpt-6.2-sol`** (pilihan pengguna). Model lain hanya jika pengguna memintanya. Koordinator boleh langsung mengedit untuk koreksi kecil (≤ ±10 baris, risiko rendah) seperti typo, anotasi tipe, atau try/catch.
 3. **Brief subagen wajib lengkap** (subagen tidak melihat percakapan):
    - tujuan dan keputusan pengguna yang sudah final;
    - file yang boleh diubah dan file yang **tidak boleh** disentuh (termasuk file yang sedang dikerjakan subagen lain);
@@ -106,7 +106,7 @@ Prosedur:
 
 ## 9. Keputusan pengguna yang sudah final (jangan ditanyakan ulang)
 
-- Subagen memakai `anthropic/claude-sonnet-5-5`.
+- Subagen `coder` memakai `openai/gpt-6.2-sol`.
 - Tidak memakai Staging terpisah; uji di localhost yang tersambung database bersama + lingkungan terisolasi untuk tes.
 - Pendaftaran peserta dari pembelian paket dikunci (Admin belum bisa memindah/mengeluarkan); fitur pindah/keluarkan dikerjakan terpisah nanti.
 - Siswa lulus tetap bisa membaca batch lamanya (baca saja).

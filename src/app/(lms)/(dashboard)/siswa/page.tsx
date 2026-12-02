@@ -2,7 +2,7 @@ import { createClient } from "@/utils/supabase/server"
 import { redirect } from "next/navigation"
 import SiswaDashboardClient from "./client"
 import { syncUserRoleIfEnrolled } from "@/lib/auth.server"
-import { Tier, isEnrollmentTier, TIER_RANK } from "@/lib/access-tier"
+import { Tier, hasCapability, isEnrollmentTier, TIER_RANK } from "@/lib/access-tier"
 import { getOwnedClassEnrollments } from '@/lib/enrollment-authority-actions'
 
 export const revalidate = 0;
@@ -216,10 +216,9 @@ export default async function SiswaDashboardPage() {
         }
       }
 
-      // 3. Fetch Pending Tasks
-      if (sessions && sessions.length > 0) {
-        const sessionIds = sessions.map((s: any) => s.id)
-        
+      // Ringkasan tugas hanya memakai sesi dari batch terpilih dengan tier efektif Paket 3.
+      const sessionIds = sessions?.map((s: any) => s.id) ?? []
+      if (sessionIds.length > 0 && hasCapability(resolvedTier, 'class_assignments')) {
         const { data: tasks, error: tasksError } = await supabase
           .from('tasks')
           .select('id, title, deadline, sessions(title)')
@@ -252,6 +251,9 @@ export default async function SiswaDashboardPage() {
            initialData.pendingTasks = pending
         }
 
+      }
+
+      if (sessions && sessionIds.length > 0) {
         // T10: Ringkasan Status untuk Kartu "Paket Saya" (TierStatusCard)
         // 1. Kehadiran Live: hitung baris attendances milik siswa pada sesi online di batch
         const onlineSessions = sessions.filter((s: any) => s.session_type === 'online')

@@ -24,6 +24,8 @@ File berikut diekspor apa adanya dari riwayat Produksi (baris kedua tiap file be
 | 20261201144117 | video_access_acl_v1 |
 | 20261201144138 | final_project_paket3_rls_v1 |
 | 20261201145005 | storage_hardening_v1 |
+| 20261202151231 | mentoring_batch_date_cutoff_v1 (penempatan otomatis berhenti 00.00 tanggal mulai batch) |
+| 20261202151241 | kunci_fitur_paket2_v1 (tugas semua butuh Paket 3; helper + kebijakan portofolio) |
 | (1 Des) | cleanup_orphan_user_profiles_20261201 — data saja, lihat `20261201_cleanup_orphan_user_profiles_note.md` |
 
 ## Ada di repo tetapi BELUM diterapkan ke Produksi

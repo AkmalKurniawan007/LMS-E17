@@ -12,12 +12,13 @@ export type UserRole = "Super Admin" | "Mentor" | "Siswa"
 interface SidebarProps {
   role: UserRole
   tier?: Tier
+  classAssignmentTier?: Tier
   className?: string
   isMobileOpen?: boolean
   onMobileClose?: () => void
 }
 
-export function Sidebar({ role, tier, className, isMobileOpen, onMobileClose }: SidebarProps) {
+export function Sidebar({ role, tier, classAssignmentTier = 'junior', className, isMobileOpen, onMobileClose }: SidebarProps) {
   const pathname = usePathname()
   const router = useRouter()
   const [adminMode, setAdminMode] = React.useState<"lms" | "marketing">("lms")
@@ -87,11 +88,12 @@ export function Sidebar({ role, tier, className, isMobileOpen, onMobileClose }: 
           studentItems.push({ name: "Sertifikasi BNSP", href: "/siswa/courses?locked=bnsp", icon: Lock })
         }
 
+        const assignmentsLocked = getCapabilityAccess(classAssignmentTier, 'class_assignments') === 'locked'
         studentItems.push(
           { name: "Pesan & Diskusi", href: "/siswa/messages", icon: MessageSquare },
-          { name: "Tugas Harian", href: "/siswa/assignments", icon: CheckSquare },
+          assignmentsLocked ? { name: "Tugas Harian", href: "/siswa/courses?locked=assignments", icon: Lock } : { name: "Tugas Harian", href: "/siswa/assignments", icon: CheckSquare },
           { name: "Proyek Akhir", href: "/siswa/projects", icon: Trophy },
-          { name: "Portofolio", href: "/siswa/portfolio", icon: FileText },
+          assignmentsLocked ? { name: "Portofolio", href: "/siswa/courses?locked=portfolio", icon: Lock } : { name: "Portofolio", href: "/siswa/portfolio", icon: FileText },
           { name: "Sertifikat", href: "/siswa/certificates", icon: Award },
           { name: "Tiket Bantuan", href: "/siswa/helpdesk", icon: Ticket },
         )
@@ -101,7 +103,7 @@ export function Sidebar({ role, tier, className, isMobileOpen, onMobileClose }: 
       default:
         return []
     }
-  }, [role, adminMode, tier])
+  }, [role, adminMode, tier, classAssignmentTier])
 
   return (
     <>

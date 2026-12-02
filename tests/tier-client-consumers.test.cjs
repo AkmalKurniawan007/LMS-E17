@@ -93,13 +93,13 @@ function harness(page) {
     if (name === 'react') return hooks;
     if (name === '@supabase/supabase-js') return require(name);
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'fragment' };
-    if (name === 'next/navigation') return { usePathname: () => h.pathname, useParams: () => ({ projectId: h.projectId }), useSearchParams: () => new URLSearchParams() };
+    if (name === 'next/navigation') return { usePathname: () => h.pathname, useParams: () => ({ projectId: h.projectId }), useSearchParams: () => new URLSearchParams(h.search) };
     if (name === 'next/link') return { default: 'a' };
     if (name === '@/utils/supabase/client') return { createClient: () => client };
     if (name === '@/lib/enrollment-authority-actions') return {
       // Component tests mock the trusted current server-action DTO, not canonical financial authority.
       // Actual strict action/helper/native guard matrix is in midtrans-enrollment-authority.test.cjs.
-      getOwnedClassEnrollments:async()=>{const a=await client.auth.getUser();if(a.error||!a.data.user)return {data:[],error:a.error||{message:'Unauthorized'}};return query('enrollments').select('current DTO').eq('user_id',a.data.user.id).eq('status','aktif');},
+      getOwnedClassEnrollments:async()=>{if(page==='layout')return h.classProjection ?? {data:[],error:null};const a=await client.auth.getUser();if(a.error||!a.data.user)return {data:[],error:a.error||{message:'Unauthorized'}};return query('enrollments').select('current DTO').eq('user_id',a.data.user.id).eq('status','aktif');},
       getOwnedClassEnrollment:async(batch)=>{const a=await client.auth.getUser();if(a.error||!a.data.user)return {data:null,error:a.error||{message:'Unauthorized'}};return query('enrollments').select('current DTO').eq('user_id',a.data.user.id).eq('batch_id',batch).eq('status','aktif').maybeSingle();}
     };
     if (name === '@/lib/access-tier') return tier;
@@ -117,6 +117,7 @@ function harness(page) {
     if (name === '@/components/ui/button') return { Button: 'button' };
     if (name === '@/components/ui/input') return { Input: 'input' };
     if (name === '@/components/bnsp/BnspLockedBanner') return { BnspLockedBanner: 'LockedBanner', UPGRADE_URL: '/upgrade' };
+    if (name === '../assignments/locked-banner' || name === './locked-banner') return { ClassFeatureLockedBanner: 'ClassFeatureLockedBanner' };
     if (name === '@/components/marketing/MarketingHeader') return { default: 'MarketingHeader' };
     if (name === '@/components/marketing/sections/FooterSection') return { default: 'Footer' };
     if (name === 'sonner') return { toast: { error: msg => h.errors.push(msg), success() {} } };
@@ -171,12 +172,35 @@ test('actual courses: mixed NULL + complete selects the valid batch', async () =
   h.tables.sessions = [session('sB', 'B')]; h.tables.batches = [{ id: 'B', name: 'B' }]; await h.flush();
   assert.deepEqual(h.tableQueries('sessions')[0].filters, [['eq', 'batch_id', 'B']]);
 });
-test('actual assignments: only verified active batches queried, BNSP locked by task batch', async () => {
+test('actual courses: Paket 3 in a different batch does not unlock regular items in the requested Paket 2 batch', async () => {
+  const h = harness('courses'); h.search = 'batch=B'; h.tables.enrollments = [en('A', 'complete'), en('B', 'expert')];
+  h.tables.sessions = [{ ...session('sB', 'B', [task('taskB')]), quizzes: [{ id: 'quizB', title: 'quizB', is_bnsp: false }] }];
+  await h.flush();
+  assert.match(h.text(), /taskB\s+— Khusus Pro Bootcamp/);
+  assert.match(h.text(), /quizB\s+— Khusus Pro Bootcamp/);
+  assert.equal(h.nodes(n => ['/siswa/assignments/taskB', '/siswa/quiz/quizB'].includes(n.props.href)).length, 0);
+  h.search = 'batch=A'; h.tables.sessions = [{ ...session('sA', 'A', [task('taskA')]), quizzes: [{ id: 'quizA', title: 'quizA', is_bnsp: false }] }];
+  h.dirty = true; await h.flush();
+  assert.equal(h.nodes(n => ['/siswa/assignments/taskA', '/siswa/quiz/quizA'].includes(n.props.href)).length, 2);
+});
+test('actual assignments: only batches with effective Paket 3 are queried and rendered', async () => {
   const h = harness('assignments'); h.tables.enrollments = [en('A', 'complete'), en('B', 'expert'), en('legacy', null)];
-  h.tables.sessions = [session('sA', 'A', [task('taskA', true)]), session('sB', 'B', [task('taskB', true)]), session('sL', 'legacy', [task('leak')])];
-  await h.flush(); assert.deepEqual(h.tableQueries('sessions')[0].filters, [['in', 'batch_id', ['A', 'B']]]);
-  assert.equal(h.values[1].length, 2); assert.equal(h.values[1].find(a => a.id === 'taskB').batchTier, 'expert');
-  assert.ok(h.nodes(n => n.type === 'button' && n.props.disabled === true).length > 0); assert.doesNotMatch(h.text(), /leak/);
+  h.tables.sessions = [session('sA', 'A', [task('taskA'), task('bnspA', true)]), session('sB', 'B', [task('taskB'), task('bnspB', true)]), session('sL', 'legacy', [task('leak')])];
+  await h.flush(); assert.deepEqual(h.tableQueries('sessions')[0].filters, [['in', 'batch_id', ['A']]]);
+  assert.deepEqual(h.values[1].map(a => a.id), ['taskA', 'bnspA']);
+  assert.doesNotMatch(h.text(), /taskB|bnspB|leak/);
+});
+test('actual layout: effective upgrade only unlocks class assignment and portfolio navigation', async () => {
+  const h = harness('layout'); h.tables.enrollments = [en('A', 'expert')];
+  h.classProjection = { data: [en('A', 'complete')], error: null };
+  await h.flush();
+  const sidebar = h.nodes(n => n.type === 'Sidebar')[0]?.props;
+  assert.equal(sidebar?.tier, 'expert');
+  assert.equal(sidebar?.classAssignmentTier, 'complete');
+  h.classProjection = { data: [en('A', 'complete')], error: { message: 'authority down' } };
+  h.authCallback('TOKEN_REFRESHED', { user: h.user }); await h.flush();
+  assert.equal(h.nodes(n => n.type === 'Sidebar')[0]?.props.classAssignmentTier, 'expert');
+  h.unmount();
 });
 test('actual assignments: auth error + user yields no class queries', async () => {
   const h = harness('assignments'); h.authError = { message: 'invalid' }; await h.flush(); assert.equal(h.queries.length, 0);
@@ -225,6 +249,8 @@ test('actual purchases: valid A does not open order B; NULL enrollment gets pend
 test('actual purchases: independent video stays video-only', async () => {
   const h = harness('purchases'); h.tables.video_access = [{ user_id: h.user.id, program_id: 'mV', tier: 'expert', is_active: true, expires_at: null,order_id:null }];
   await h.flush(); assert.equal(h.values[0].length, 1); assert.equal(h.values[0][0].hasLmsBatch, false);
+  assert.equal(h.nodes(n => n.props.href === '/kelas/mV').length, 1);
+  assert.equal(h.nodes(n => n.props.href?.startsWith('/siswa')).length, 0);
 });
 test('actual purchases: video error + data ignored, independent paid order retained', async () => {
   const h = harness('purchases'); purchases(h);
@@ -296,9 +322,18 @@ test('actual layout: auth invalidation rejects late old profile response before 
   h.render(); assert.equal(privatePage(h).length, 0);
   await h.flush(); assert.equal(window.location.href, '/pembeli/login'); h.unmount();
 });
-test('actual layout: video-only NULL-role user keeps junior without role mutation', async () => {
-  const h = harness('layout'); h.tables.users = [{ id: 'u', role: null }]; h.tables.video_access = [{ user_id: 'u', is_active: true, expires_at: null }];
-  await h.flush(); assert.equal(h.nodes(n => n.type === 'Sidebar')[0]?.props.tier, 'junior'); assert.equal(h.nodes(n => n.props.hidden).length, 0); assert.equal(h.syncs, 0);
+test('actual layout: Paket 1 without an active enrollment redirects to Kelas Saya without role promotion', async () => {
+  for (const [role, pathname] of [[null, '/siswa'], ['siswa', '/siswa/video']]) {
+    const h = harness('layout'); h.pathname = pathname; h.tables.users = [{ id: 'u', role }];
+    h.tables.video_access = [{ user_id: 'u', tier: 'junior', is_active: true, expires_at: null }];
+    h.tables.enrollments = [en('A', 'expert', { status: 'lulus' })];
+    await h.flush();
+    assert.equal(window.location.href, '/pembeli/kelas-saya');
+    assert.equal(privatePage(h).length, 0);
+    assert.equal(h.nodes(n => n.type === 'Sidebar' || n.type === 'Topbar').length, 0);
+    assert.equal(h.syncs, 0);
+    h.unmount();
+  }
 });
 test('actual layout: unknown role cannot acquire a student UI via valid enrollment', async () => {
   const h = harness('layout'); h.tables.users = [{ id: 'u', role: 'unknown' }]; h.tables.enrollments = [en('A', 'complete')];
@@ -313,7 +348,7 @@ const privatePage = h => h.nodes(n => n.type === 'div' && n.props.children === '
 const retryButton = h => h.nodes(n => n.type === 'button' && n.props.children === 'Coba Lagi')[0];
 const verifiedLayout = async (role, pathname) => {
   const h = harness('layout'); h.pathname = pathname; h.tables.users = [{ id: 'u', role }];
-  h.tables.enrollments = role === 'siswa' ? [en('A', 'complete')] : [];
+  h.tables.enrollments = role === 'siswa' || role === null ? [en('A', 'complete')] : [];
   h.tables.video_access = [{ id: 'vA', user_id: 'u', is_active: true, expires_at: null }];
   await h.flush(); assert.equal(privatePage(h).length, 1); return h;
 };
@@ -534,14 +569,13 @@ test('actual layout continuity: initial or unknown auth failures only show retry
 });
 
 test('actual layout continuity: authoritative owner, role, course tier or access loss blocks the page', async () => {
-  for (const [role, signal] of [['admin', 'new owner'], ['admin', 'mentor role'], ['siswa', 'unknown role'], ['siswa', 'tier downgraded'], ['siswa', 'video only'], [null, 'revoked video']]) {
+  for (const [role, signal] of [['admin', 'new owner'], ['admin', 'mentor role'], ['siswa', 'unknown role'], ['siswa', 'tier downgraded'], ['siswa', 'video only'], [null, 'video only']]) {
     const h = await verifiedLayout(role, '/current');
     if (signal === 'new owner') h.user = { id: 'other' };
     if (signal === 'mentor role') h.tables.users = [{ id: 'u', role: 'mentor' }];
     if (signal === 'unknown role') h.tables.users = [{ id: 'u', role: 'unknown' }];
     if (signal === 'tier downgraded') h.tables.enrollments = [en('A', 'expert')];
     if (signal === 'video only') h.tables.enrollments = [];
-    if (signal === 'revoked video') h.tables.video_access = [];
     h.authCallback('TOKEN_REFRESHED', { user: { id: 'u' } }); await h.flush();
     assert.equal(privatePage(h).length, 0, signal);
     assert.equal(window.location.href, signal === 'new owner' ? '/pembeli/login' : '/pembeli/kelas-saya', signal);

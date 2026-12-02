@@ -42,7 +42,7 @@ function harness({ quiz = {}, attempts = [], capability = true, user = USER, ins
   const mods = {
     '@/utils/supabase/server': { createClient: async () => session },
     '@/utils/supabase/admin': { createAdminClient: () => service },
-    '@/lib/access-tier.server': { requireCapability: async (...args) => { capCalls.push(args); if (!capability) throw Error('UNAUTHORIZED_NO_ACCESS'); return { tier: 'expert', enrollmentId: 'e1' }; } },
+    '@/lib/access-tier.server': { requireCapability: async (...args) => { capCalls.push(args); if (!capability) throw Error('UNAUTHORIZED_NO_ACCESS'); return { tier: 'complete', enrollmentId: 'e1' }; } },
     '@/utils/logger-actions': { logAction: async () => {} },
   };
   const m = { exports: {} };
@@ -58,7 +58,7 @@ test('soal reguler dikirim tanpa correct_answer dan tanpa penanda opsi', async (
   assert.equal(r.questions.length, 2);
   assert.doesNotMatch(JSON.stringify(r), /correct|is_correct/);
   assert.ok(!h.selects.some((s) => s.table === 'quiz_questions' && /correct_answer/.test(s.cols)));
-  assert.deepEqual(h.capCalls[0], [USER, BATCH, 'live_session']);
+  assert.deepEqual(h.capCalls[0], [USER, BATCH, 'class_assignments']);
 });
 
 test('nilai dihitung di server dari kunci DB dan disimpan sebagai percobaan berikutnya', async () => {

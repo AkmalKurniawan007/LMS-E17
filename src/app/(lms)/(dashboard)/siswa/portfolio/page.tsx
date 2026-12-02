@@ -4,12 +4,14 @@ import * as React from "react"
 import { FileText, Folder, Link as LinkIcon, Plus, ExternalLink, Edit, Trash2, CheckCircle2, Clock, XCircle, Share2, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
-import { getStudentPortfolios, createPortfolio, updatePortfolio, deletePortfolio, requestValidation, getStudentBatches, type PortfolioProject } from "./actions"
+import { ClassFeatureLockedBanner } from '../assignments/locked-banner'
+import { canWriteStudentPortfolio, getStudentPortfolios, createPortfolio, updatePortfolio, deletePortfolio, requestValidation, getStudentBatches, type PortfolioProject } from "./actions"
 
 export default function SiswaPortfolioPage() {
   const [portfolios, setPortfolios] = React.useState<PortfolioProject[]>([])
   const [batches, setBatches] = React.useState<{id: string, name: string}[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
+  const [canWrite, setCanWrite] = React.useState(false)
   
   // Modal states
   const [isModalOpen, setIsModalOpen] = React.useState(false)
@@ -30,16 +32,20 @@ export default function SiswaPortfolioPage() {
 
   const loadData = async () => {
     setIsLoading(true)
-    const [ports, bts] = await Promise.all([
+    const [ports, allowed] = await Promise.all([
       getStudentPortfolios(),
-      getStudentBatches()
+      canWriteStudentPortfolio().catch(() => false),
     ])
     setPortfolios(ports)
-    setBatches(bts)
+    setBatches(allowed ? await getStudentBatches().catch(() => []) : [])
+    setCanWrite(allowed)
     setIsLoading(false)
   }
 
+  const canWriteInBatch = (batchId: string | null) => canWrite && (batchId === null || batches.some(b => b.id === batchId))
+
   const handleOpenModal = (portfolio?: PortfolioProject) => {
+    if (isLoading || !canWriteInBatch(portfolio?.batch_id ?? null)) return
     if (portfolio) {
       setEditingId(portfolio.id)
       setFormData({
@@ -67,7 +73,7 @@ export default function SiswaPortfolioPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!formData.title) return
+    if (!formData.title || !canWriteInBatch(formData.batch_id || null)) return
 
     setIsSubmitting(true)
     
@@ -129,12 +135,16 @@ export default function SiswaPortfolioPage() {
           <h1 className="text-2xl font-bold tracking-tight text-e17-dark">Portofolio Saya</h1>
           <p className="text-sm text-slate-500 mt-1">Kumpulkan dan pamerkan hasil karya dari berbagai program.</p>
         </div>
-        <div className="mt-4 md:mt-0">
-          <Button onClick={() => handleOpenModal()} variant="orange" className="font-bold shadow-sm">
-            <Plus className="mr-2 h-4 w-4" /> Tambah Karya
-          </Button>
-        </div>
+        {!isLoading && canWrite && (
+          <div className="mt-4 md:mt-0">
+            <Button onClick={() => handleOpenModal()} variant="orange" className="font-bold shadow-sm">
+              <Plus className="mr-2 h-4 w-4" /> Tambah Karya
+            </Button>
+          </div>
+        )}
       </div>
+
+      {!isLoading && !canWrite && <ClassFeatureLockedBanner feature="Portofolio" />}
 
       <div className="card-clean p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-100">
         <div className="flex items-center">
@@ -169,7 +179,9 @@ export default function SiswaPortfolioPage() {
                 <div className="absolute top-3 right-3 flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   {(item.status === 'draft' || item.status === 'rejected') && (
                     <>
-                      <Button onClick={() => handleOpenModal(item)} variant="ghost" size="icon" className="h-8 w-8 bg-white/90 hover:bg-white backdrop-blur-sm text-slate-700 shadow-sm"><Edit className="h-3.5 w-3.5" /></Button>
+                      {canWriteInBatch(item.batch_id) && (
+                        <Button onClick={() => handleOpenModal(item)} variant="ghost" size="icon" className="h-8 w-8 bg-white/90 hover:bg-white backdrop-blur-sm text-slate-700 shadow-sm"><Edit className="h-3.5 w-3.5" /></Button>
+                      )}
                       <Button onClick={() => handleDelete(item.id)} variant="ghost" size="icon" className="h-8 w-8 bg-white/90 hover:bg-white backdrop-blur-sm text-red-500 shadow-sm"><Trash2 className="h-3.5 w-3.5" /></Button>
                     </>
                   )}
@@ -193,7 +205,7 @@ export default function SiswaPortfolioPage() {
                 )}
                 
                 <div className="space-y-2 mt-auto">
-                  {(item.status === 'draft' || item.status === 'rejected') && (
+                  {canWriteInBatch(item.batch_id) && (item.status === 'draft' || item.status === 'rejected') && (
                     <Button 
                       onClick={() => handleRequestValidation(item.id)}
                       variant="outline" 
@@ -219,18 +231,18 @@ export default function SiswaPortfolioPage() {
           ))}
 
           {/* Add New Card */}
-          <div onClick={() => handleOpenModal()} className="border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center text-center p-6 min-h-[320px] bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer group">
+          {canWrite && <div onClick={() => handleOpenModal()} className="border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center text-center p-6 min-h-[320px] bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer group">
             <div className="h-16 w-16 bg-white rounded-full flex items-center justify-center mb-4 shadow-sm border border-slate-200 group-hover:scale-110 transition-transform">
               <Plus className="h-8 w-8 text-slate-400" />
             </div>
             <h3 className="text-lg font-bold text-e17-dark mb-1">Tambah Karya Baru</h3>
             <p className="text-sm text-slate-500">Upload screenshot, tautan repo, atau link presentasi.</p>
-          </div>
+          </div>}
         </div>
       )}
 
       {/* Modal Tambah/Edit */}
-      {isModalOpen && (
+      {!isLoading && canWrite && isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
             <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">

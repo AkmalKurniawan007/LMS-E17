@@ -186,6 +186,7 @@ test('readiness lost after an open still permits explicit close, without saying 
   await tick();
   const tree = h.render();
   assert.match(text(tree), /Tidak menerima pendaftaran/);
+  assert.match(text(tree), /pukul 00\.00 pada tanggal mulai batch \(zona waktu batch\)/i);
   assert.doesNotMatch(text(tree), /Status: Terbuka/);
   assert.equal(button(tree, 'Tutup Pendaftaran').props.disabled, false);
   await button(tree, 'Tutup Pendaftaran').props.onClick();

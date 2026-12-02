@@ -18,6 +18,7 @@ export function isEnrollmentTier(value: unknown): value is EnrollmentTier {
 export type Capability =
   | 'video_materi'
   | 'live_session'
+  | 'class_assignments'
   | 'bnsp_exam'
   | 'bnsp_certificate'
   | 'bootcamp_full';
@@ -47,6 +48,7 @@ export const TIER_MATRIX: Record<Tier, TierConfig> = {
   junior: {
     video_materi: 'granted',
     live_session: 'hidden',
+    class_assignments: 'hidden',
     bnsp_exam: 'hidden',
     bnsp_certificate: 'hidden',
     bootcamp_full: 'hidden',
@@ -54,6 +56,7 @@ export const TIER_MATRIX: Record<Tier, TierConfig> = {
   expert: {
     video_materi: 'granted',
     live_session: 'granted',
+    class_assignments: 'locked',
     bnsp_exam: 'locked',        // Tampil dengan gembok & tombol upgrade
     bnsp_certificate: 'locked',
     bootcamp_full: 'hidden',
@@ -61,6 +64,7 @@ export const TIER_MATRIX: Record<Tier, TierConfig> = {
   complete: {
     video_materi: 'granted',
     live_session: 'granted',
+    class_assignments: 'granted',
     bnsp_exam: 'granted',
     bnsp_certificate: 'granted',
     bootcamp_full: 'hidden',
@@ -68,6 +72,7 @@ export const TIER_MATRIX: Record<Tier, TierConfig> = {
   bootcamp: {
     video_materi: 'granted',
     live_session: 'granted',
+    class_assignments: 'granted',
     bnsp_exam: 'granted',
     bnsp_certificate: 'granted',
     bootcamp_full: 'granted',

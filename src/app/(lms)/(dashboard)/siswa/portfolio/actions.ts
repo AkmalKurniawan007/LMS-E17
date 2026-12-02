@@ -21,6 +21,23 @@ export type PortfolioProject = {
   }
 }
 
+const PORTFOLIO_LOCKED = 'Hak portofolio pada batch ini tidak tersedia.'
+
+async function canWritePortfolio(supabase: Awaited<ReturnType<typeof createClient>>, batchId: string | null) {
+  try {
+    const { data, error } = await supabase.rpc('app_can_write_portfolio_v1', { p_batch_id: batchId })
+    return error === null && data === true
+  } catch {
+    return false
+  }
+}
+
+export async function canWriteStudentPortfolio() {
+  const supabase = await createClient()
+  const { data, error } = await supabase.auth.getUser()
+  return !error && !!data.user && await canWritePortfolio(supabase, null)
+}
+
 export async function getStudentPortfolios(): Promise<PortfolioProject[]> {
   const supabase = await createClient()
   const { data: authData } = await supabase.auth.getUser()
@@ -70,10 +87,12 @@ export async function createPortfolio(data: {
   batch_id?: string
 }): Promise<{success: boolean, error?: string}> {
   const supabase = await createClient()
-  const { data: authData } = await supabase.auth.getUser()
+  const { data: authData, error: authError } = await supabase.auth.getUser()
 
-  if (!authData.user) return { success: false, error: 'Unauthorized' }
+  if (authError || !authData.user) return { success: false, error: 'Unauthorized' }
   const userId = authData.user.id
+  const batchId = data.batch_id || null
+  if (!await canWritePortfolio(supabase, batchId)) return { success: false, error: PORTFOLIO_LOCKED }
 
   const { error } = await supabase
     .from('portfolio_projects')
@@ -82,7 +101,7 @@ export async function createPortfolio(data: {
       title: data.title,
       description: data.description || null,
       project_url: data.project_url || null,
-      batch_id: data.batch_id || null,
+      batch_id: batchId,
       status: 'draft'
     })
 
@@ -104,10 +123,12 @@ export async function updatePortfolio(id: string, data: {
   batch_id?: string
 }): Promise<{success: boolean, error?: string}> {
   const supabase = await createClient()
-  const { data: authData } = await supabase.auth.getUser()
+  const { data: authData, error: authError } = await supabase.auth.getUser()
 
-  if (!authData.user) return { success: false, error: 'Unauthorized' }
+  if (authError || !authData.user) return { success: false, error: 'Unauthorized' }
   const userId = authData.user.id
+  const batchId = data.batch_id || null
+  if (!await canWritePortfolio(supabase, batchId)) return { success: false, error: PORTFOLIO_LOCKED }
 
   const { error } = await supabase
     .from('portfolio_projects')
@@ -115,7 +136,7 @@ export async function updatePortfolio(id: string, data: {
       title: data.title,
       description: data.description || null,
       project_url: data.project_url || null,
-      batch_id: data.batch_id || null,
+      batch_id: batchId,
       updated_at: new Date().toISOString()
     })
     .eq('id', id)
@@ -160,12 +181,17 @@ export async function deletePortfolio(id: string): Promise<{success: boolean, er
 
 export async function requestValidation(id: string): Promise<{success: boolean, error?: string}> {
   const supabase = await createClient()
-  const { data: authData } = await supabase.auth.getUser()
+  const { data: authData, error: authError } = await supabase.auth.getUser()
 
-  if (!authData.user) return { success: false, error: 'Unauthorized' }
+  if (authError || !authData.user) return { success: false, error: 'Unauthorized' }
   const userId = authData.user.id
+  const { data: project, error: projectError } = await supabase.from('portfolio_projects')
+    .select('batch_id').eq('id', id).eq('user_id', userId).maybeSingle()
+  if (projectError || !project || !await canWritePortfolio(supabase, project.batch_id)) {
+    return { success: false, error: PORTFOLIO_LOCKED }
+  }
 
-  const { error } = await supabase
+  const update = supabase
     .from('portfolio_projects')
     .update({
       status: 'pending',
@@ -174,6 +200,7 @@ export async function requestValidation(id: string): Promise<{success: boolean, 
     .eq('id', id)
     .eq('user_id', userId)
     .in('status', ['draft', 'rejected']) // Can request validation if draft or previously rejected
+  const { error } = await (project.batch_id === null ? update.is('batch_id', null) : update.eq('batch_id', project.batch_id))
 
   if (error) {
     console.error("Error requesting validation:", error)
@@ -188,12 +215,12 @@ export async function requestValidation(id: string): Promise<{success: boolean, 
 
 export async function getStudentBatches() {
   const supabase = await createClient()
-  const { data: authData } = await supabase.auth.getUser()
+  const { data: authData, error: authError } = await supabase.auth.getUser()
 
-  if (!authData.user) return []
+  if (authError || !authData.user) return []
   const userId = authData.user.id
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('enrollments')
     .select(`
       batch_id,
@@ -204,11 +231,12 @@ export async function getStudentBatches() {
       )
     `)
     .eq('user_id', userId)
-    .eq('status', 'aktif')
+    .in('status', ['aktif', 'lulus'])
 
-  if (!data) return []
+  if (error || !data) return []
 
-  return data.map((d: any) => ({
+  const eligible = await Promise.all(data.map(row => canWritePortfolio(supabase, row.batch_id)))
+  return data.filter((_, i) => eligible[i]).map((d: any) => ({
     id: d.batch_id,
     name: d.batches?.programs?.name || 'Unknown Program'
   }))

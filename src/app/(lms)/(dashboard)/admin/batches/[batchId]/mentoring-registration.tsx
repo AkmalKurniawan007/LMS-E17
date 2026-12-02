@@ -14,7 +14,7 @@ const readinessMessages = {
   session_count: "Jadwalkan tepat empat sesi online di tab Jadwal Sesi.",
   invalid_schedule: "Periksa tanggal, jam, dan urutan sesi. Semua sesi harus berada dalam rentang batch dan tidak bertumpang tindih.",
   invalid_meeting_link: "Keempat sesi harus memiliki tautan meeting HTTPS yang disetujui.",
-  cutoff_passed: "Pendaftaran tidak dapat dibuka karena sesi sudah dimulai atau jam mulai sudah lewat.",
+  cutoff_passed: "Pendaftaran otomatis berhenti mulai pukul 00.00 pada tanggal mulai batch (zona waktu batch), atau lebih awal jika sesi sudah dimulai.",
   capacity_below_active: "Kapasitas tidak boleh kurang dari jumlah peserta aktif.",
 } as const
 

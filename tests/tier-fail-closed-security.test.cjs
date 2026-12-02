@@ -1343,6 +1343,7 @@ test('SUITE 7: LmsLayout client component privilege state & fail-closed checks',
     if (name === 'next/navigation') return { usePathname: () => '/siswa' };
     if (name === '@/utils/supabase/client') return { createClient: () => mockSupabase };
     if (name === '@/components/layout/sidebar') return { Sidebar: 'Sidebar' };
+    if (name === '@/lib/enrollment-authority-actions') return { getOwnedClassEnrollments: async () => ({ data: [], error: null }) };
     if (name === '@/components/layout/topbar') return { Topbar: () => null };
     if (name === '@/lib/access-tier') return accessTier;
     if (name === '@/app/(lms)/actions') return { checkAndSyncStudentRole: async () => { syncRoleCalled = true; } };
@@ -1410,7 +1411,7 @@ test('SUITE 7: LmsLayout client component privilege state & fail-closed checks',
     assert.equal(redirectedUrl, null);
   });
 
-  await t.test('7.3 User with role NULL and valid independent video gets userTier = junior without DB role promotion', async () => {
+  await t.test('7.3 User with role NULL and valid independent video is redirected without DB role promotion', async () => {
     mockSupabase = {
       auth: { getUser: async () => ({ data: { user: { id: 'buyer-video' } }, error: null }) },
       from: table => {
@@ -1426,10 +1427,9 @@ test('SUITE 7: LmsLayout client component privilege state & fail-closed checks',
     runLayoutCycle();
     await new Promise(r => setTimeout(r, 10));
 
-    assert.equal(visibleSidebar()?.role, 'Siswa');
-    assert.equal(visibleSidebar()?.tier, 'junior');
-    assert.equal(syncRoleCalled, false); // NO role promotion in DB!
-    assert.equal(redirectedUrl, null);
+    assert.equal(redirectedUrl, '/pembeli/kelas-saya');
+    assert.equal(visibleSidebar(), undefined);
+    assert.equal(syncRoleCalled, false);
   });
 
   await t.test('7.4 User with role NULL and NULL-only enrollment is redirected to /pembeli/kelas-saya', async () => {

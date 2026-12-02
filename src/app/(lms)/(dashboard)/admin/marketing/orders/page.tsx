@@ -634,7 +634,8 @@ export default function AdminOrdersPage() {
   React.useEffect(() => { loadData() }, [loadData])
 
   const filteredOrders = orders.filter((o) => {
-    const matchTier = !filterTier || o.tier_type === filterTier
+    const matchTier = !filterTier || o.tier_type === filterTier ||
+      (filterTier === "bootcamp" && o.tier_type === "complete")
     if (!matchTier) return false
     if (!search) return true
     const q = search.toLowerCase()
@@ -701,14 +702,15 @@ export default function AdminOrdersPage() {
         </div>
         <div className="relative">
           <select
+            aria-label="Filter paket"
             value={filterTier}
             onChange={(e) => setFilterTier(e.target.value)}
-            className="w-full sm:w-44 px-3 pr-8 py-2.5 text-sm border border-slate-200 rounded-lg bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+            className="w-full sm:w-auto px-3 pr-8 py-2.5 text-sm border border-slate-200 rounded-lg bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-slate-900/20"
           >
-            <option value="">Semua Tier</option>
-            <option value="junior">Self Paced</option>
-            <option value="expert">Mentoring Plus</option>
-            <option value="bootcamp">Pro Bootcamp</option>
+            <option value="">Semua Paket</option>
+            <option value="junior">Paket 1 – Self Paced</option>
+            <option value="expert">Paket 2 – Mentoring Plus</option>
+            <option value="bootcamp">Paket 3 – Pro Bootcamp (BNSP)</option>
           </select>
           <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
         </div>

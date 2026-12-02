@@ -8,9 +8,10 @@ import { usePathname } from "next/navigation"
 import { createClient } from "@/utils/supabase/client"
 import { Tier, isEnrollmentTier, getHighestValidEnrollmentTier, isEqualOrHigher } from "@/lib/access-tier"
 import { checkAndSyncStudentRole } from "@/app/(lms)/actions"
+import { getOwnedClassEnrollments } from '@/lib/enrollment-authority-actions'
 
 type VerifiedOwner = { owner: string; role: UserRole; tier: Tier }
-type VerifiedAccess = VerifiedOwner & { name: string; avatar?: string; mountKey: number }
+type VerifiedAccess = VerifiedOwner & { name: string; avatar?: string; mountKey: number; classAssignmentTier: Tier }
 
 type View = {
   path: string
@@ -165,7 +166,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
           return
         }
 
-        const accept = (tier: Tier, defaultName: string) => {
+        const accept = (tier: Tier, defaultName: string, classAssignmentTier: Tier = 'junior') => {
           if (previous && !isEqualOrHigher(tier, previous.tier)) {
             redirect('/pembeli/kelas-saya')
             return false
@@ -173,7 +174,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
           const verified = { owner: user.id, role, tier }
           lastVerified.current = verified
           authSignal.current = { owner: user.id, signedOut: false }
-          setView({ path: pathname, phase: 'ready', access: { ...verified, mountKey: retained?.mountKey ?? generation,
+          setView({ path: pathname, phase: 'ready', access: { ...verified, mountKey: retained?.mountKey ?? generation, classAssignmentTier,
             name: userData.full_name || user.email || defaultName, avatar: userData.avatar_url || undefined } })
           setHasChecked(true)
           return true
@@ -205,30 +206,14 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
             redirect('/pembeli/kelas-saya')
             return
           }
-          if (accept(highestTier, 'Siswa') && !currentRole) {
+          const projection = await getOwnedClassEnrollments().catch(() => null)
+          if (!isCurrent()) return
+          const classAssignmentTier = projection && !projection.error
+            ? getHighestValidEnrollmentTier(projection.data.filter(e => e.user_id === user.id).map(e => e.tier))
+            : null
+          if (accept(highestTier, 'Siswa', classAssignmentTier ?? 'expert') && !currentRole) {
             checkAndSyncStudentRole().catch(console.error)
           }
-          return
-        }
-
-        const { data: vaList, error: vaError, status: vaStatus } = await supabase
-          .from('video_access')
-          .select('id, tier, expires_at')
-          .eq('user_id', user.id)
-          .eq('is_active', true)
-
-        if (!isCurrent()) return
-        if (vaError) {
-          console.error('[LmsLayout] Gagal mengambil video_access (fail closed):', vaError)
-          if (isRetryableRead(vaStatus)) retry(false)
-          else redirect('/pembeli/kelas-saya')
-          return
-        }
-
-        const validVa = (vaList || []).some(va => !va.expires_at || new Date(va.expires_at) > new Date())
-        if (validVa) {
-          // Existing video-only UI stays junior with no role promotion.
-          accept('junior', 'Pengguna')
           return
         }
 
@@ -257,7 +242,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50">
       {ready && access ? (
-        <Sidebar role={access.role} tier={access.tier} isMobileOpen={isMobileMenuOpen}
+        <Sidebar role={access.role} tier={access.tier} classAssignmentTier={access.classAssignmentTier} isMobileOpen={isMobileMenuOpen}
           onMobileClose={() => setIsMobileMenuOpen(false)} />
       ) : (
         <aside aria-hidden="true" className={firstCheck ? 'hidden' : 'hidden w-64 shrink-0 bg-e17-navy lg:block'} />

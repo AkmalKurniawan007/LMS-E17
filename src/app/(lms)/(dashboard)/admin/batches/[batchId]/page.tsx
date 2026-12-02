@@ -422,7 +422,7 @@ export default function AdminBatchDetailPage({
 
   const handleAddManualSubmit = async () => {
     if (selectedStudentIds.length === 0) return alert("Pilih minimal satu siswa terlebih dahulu")
-    if (!isEnrollmentTier(selectedManualTier)) return alert("Pilih tier enrollment secara eksplisit")
+    if (!isEnrollmentTier(selectedManualTier)) return alert("Pilih paket kelas terlebih dahulu")
     setIsSaving(true)
 
     const enrollmentsToInsert = selectedStudentIds.map(id => ({
@@ -699,14 +699,14 @@ export default function AdminBatchDetailPage({
                   </div>
                   <div className="p-6 space-y-4">
                     <div>
-                      <label htmlFor="batch-manual-tier" className="block text-sm font-semibold text-slate-700 mb-2">Tier Enrollment (wajib)</label>
-                      <select id="batch-manual-tier" value={selectedManualTier}
+                      <label htmlFor="batch-manual-tier" className="block text-sm font-semibold text-slate-700 mb-2">Paket Kelas (wajib)</label>
+                      <select id="batch-manual-tier" value={selectedManualTier} aria-describedby="batch-manual-tier-help"
                         onChange={e => { const tier = e.target.value; setSelectedManualTier(isEnrollmentTier(tier) ? tier : '') }}
                         className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">
-                        <option value="" disabled>-- Pilih Tier Secara Eksplisit --</option>
+                        <option value="" disabled>-- Pilih paket kelas --</option>
                         {ENROLLMENT_TIERS.map(tier => <option key={tier} value={tier}>{TIER_LABELS[tier]}</option>)}
                       </select>
-                      <p className="text-xs text-slate-500 mt-1">Berlaku untuk semua siswa yang dipilih pada penambahan ini.</p>
+                      <p id="batch-manual-tier-help" className="text-xs text-slate-500 mt-1">Berlaku untuk semua siswa yang dipilih. Pembeli Paket 2/3 yang sudah lunas ditempatkan otomatis saat batch yang sesuai menerima pendaftaran, bukan melalui menu ini.</p>
                     </div>
                     <div>
                       <div className="flex justify-between items-center mb-2">

@@ -49,8 +49,8 @@ Keterangan kolom **Siapa**: **P** = pengguna (keputusan/akses/dashboard), **A** 
 
 | No | Uji | Status |
 |---|---|---|
-| D1 | Daftar, OTP, login Google, reset password di domain asli | Belum |
-| D2 | Bayar Paket 2 dengan tab pembeli ditutup → status lunas lewat notifikasi Midtrans → email konfirmasi pembeli/Admin terkirim | Belum |
+| D1 | Daftar, OTP, login Google, reset password di domain asli | **Lulus (dikonfirmasi pengguna)** |
+| D2 | Bayar Paket 2 dengan tab pembeli ditutup → status lunas lewat notifikasi Midtrans → email konfirmasi pembeli/Admin terkirim | **Lulus fungsi di Sandbox**: webhook mencatat Lunas; email pembeli diterima, email Admin diterima di Spam |
 | D3 | Paket 3: bayar → masuk batch → kirim proyek akhir → dinilai mentor | Belum |
 | D4 | Paket 1: beli modul → video sesuai modul → masa akses tampil | Belum |
 | D5 | Chat batch dan tautan live (Gabung Meeting, Mulai Sesi sesuai jadwal, absen) | Belum |

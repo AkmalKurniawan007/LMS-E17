@@ -45,8 +45,7 @@ async function guardRegularQuiz(quizId: string): Promise<GuardedQuiz | Fail> {
   if (typeof batchId !== 'string' || !batchId) return fail('Batch kuis tidak valid.')
 
   try {
-    // Kuis reguler bagian dari kelas: butuh enrollment aktif ber-tier kelas pada batch ini.
-    await requireCapability(user.id, batchId, 'live_session')
+    await requireCapability(user.id, batchId, 'class_assignments')
   } catch {
     return fail('Hak kuis pada batch ini tidak tersedia.')
   }

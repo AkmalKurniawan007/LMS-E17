@@ -7,12 +7,13 @@ import { createClient } from "@/utils/supabase/client"
 import { taskSubmissionFileHref, taskSubmissionObjectPath } from "@/lib/private-file-links"
 import { toast } from "sonner"
 import { submitBnspTask, submitClassAssignment } from "./bnsp-actions"
-import { Tier, hasCapability, isEnrollmentTier, EnrollmentTier } from "@/lib/access-tier"
+import { getCapabilityAccess, hasCapability, isEnrollmentTier, EnrollmentTier } from "@/lib/access-tier"
+import { ClassFeatureLockedBanner } from './locked-banner'
 import { getOwnedClassEnrollments, getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 
 export default function SiswaAssignmentsPage() {
   const supabase = createClient()
-  const [userTier, setUserTier] = React.useState<Tier | null>(null)
+  const [assignmentsLocked, setAssignmentsLocked] = React.useState(false)
   const [assignments, setAssignments] = React.useState<any[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
   const [uploadingTaskId, setUploadingTaskId] = React.useState<string | null>(null)
@@ -27,7 +28,7 @@ export default function SiswaAssignmentsPage() {
   const fetchData = async () => {
     setIsLoading(true)
     setAssignments([])
-    setUserTier(null)
+    setAssignmentsLocked(false)
     setEnrollmentUserId(null)
     const { data: userData, error: authError } = await supabase.auth.getUser()
     if (authError || !userData?.user) {
@@ -41,36 +42,21 @@ export default function SiswaAssignmentsPage() {
     const { data: projectedEnrollments, error: enrollError } = await getOwnedClassEnrollments()
     const enrollmentsData = projectedEnrollments.filter(e=>e.user_id===userId)
 
-    if (enrollError || !enrollmentsData || enrollmentsData.length === 0) {
-      setAssignments([])
-      setUserTier(null)
+    if (enrollError) {
       setIsLoading(false)
       return
     }
 
-    // Hanya batch dengan tier kanonikal valid ('expert', 'complete', 'bootcamp') yang berhak
-    const validEnrollments = enrollmentsData.filter((e: any) => isEnrollmentTier(e.tier))
-
-    if (validEnrollments.length === 0) {
-      setAssignments([])
-      setUserTier(null)
-      setIsLoading(false)
-      return
-    }
-
-    // Petakan batch_id ke tier kanonikal spesifik batch tersebut
     const batchTierMap = new Map<string, EnrollmentTier>()
-    validEnrollments.forEach((e: any) => {
-      if (e.batch_id && e.tier) {
-        batchTierMap.set(e.batch_id, e.tier as EnrollmentTier)
+    for (const e of enrollmentsData) {
+      if (e.batch_id && e.tier && hasCapability(e.tier, 'class_assignments')) {
+        batchTierMap.set(e.batch_id, e.tier)
       }
-    })
+    }
 
     const batchIds = Array.from(batchTierMap.keys())
-
     if (batchIds.length === 0) {
-      setAssignments([])
-      setUserTier(null)
+      setAssignmentsLocked(enrollmentsData.some(e => e.tier && getCapabilityAccess(e.tier, 'class_assignments') === 'locked'))
       setIsLoading(false)
       return
     }
@@ -177,7 +163,7 @@ export default function SiswaAssignmentsPage() {
     // Recheck this batch for the current caller before any storage side effect.
     const { data: enrollment, error: enrollmentError } = await getOwnedClassEnrollment(targetAssignment.batchId)
     if (enrollmentError || enrollment?.user_id !== userId || !isEnrollmentTier(enrollment?.tier) ||
-        (targetAssignment.isBnsp && !hasCapability(enrollment.tier, 'bnsp_exam'))) {
+        !hasCapability(enrollment.tier, targetAssignment.isBnsp ? 'bnsp_exam' : 'class_assignments')) {
       return toast.error("Hak akses tugas pada batch ini tidak tersedia.")
     }
     setUploadingTaskId(taskId)
@@ -247,7 +233,8 @@ export default function SiswaAssignmentsPage() {
       </div>
 
       <div className="space-y-6 mt-6">
-        {assignments.length === 0 && (
+        {assignmentsLocked && <ClassFeatureLockedBanner feature="Tugas Harian" />}
+        {!assignmentsLocked && assignments.length === 0 && (
            <div className="text-center py-12 text-slate-500 bg-white rounded-xl border border-slate-200">Belum ada tugas yang diberikan.</div>
         )}
         
