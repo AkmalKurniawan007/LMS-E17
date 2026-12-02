@@ -129,8 +129,8 @@ for (const [locale, label, status] of [
     const tree = await ready(harness({ locale, cards: cards() }));
     const link = nodes(tree).find(n => n.type === 'a' && n.props.href === `/pembeli/payment/${ORDER}`);
     assert.equal(text(link).trim(), label);
-    const card = nodes(tree).find(n => n.type === 'section' && nodes(n).includes(link));
-    assert.ok(nodes(card).some(n => n.type === 'h2' && text(n) === 'Course A'));
+    const card = nodes(tree).find(n => n.type === 'article' && nodes(n).includes(link));
+    assert.ok(nodes(card).some(n => n.type === 'h3' && text(n) === 'Course A'));
     assert.ok(nodes(card).some(n => n.type === 'p' && text(n) === 'Expert'));
     assert.match(text(card), status);
   });
@@ -252,20 +252,40 @@ test('placed class with unverified payment still merges, without materials', asy
   assert.ok(!hrefs(tree).some(h => h.startsWith('/belajar-mandiri/')));
 });
 
-test('waiting order keeps the top canonical card and no merged card', async () => {
-  const tree = await ready(harness({ cards: cards({ orders: [{ ...row, placement: { state: 'waiting' } }] }) }));
-  assert.equal(nodes(tree).filter(n => n.type === 'h2' && text(n) === 'Course A').length, 1);
-  assert.match(text(tree), /Menunggu jadwal kelas/);
-  assert.ok(!hrefs(tree).includes('/siswa'));
-  assert.equal(nodes(tree).filter(n => n.type === 'h3' && text(n) === 'Course A').length, 0);
-});
-
-test('Paket 1 module purchase keeps the top canonical card', async () => {
-  const paket1 = { ...row, tier_type: 'junior', tier_label: 'Junior', canonicalPayment: { ...dto, tierType: 'junior' } };
-  const tree = await ready(harness({ cards: cards({ orders: [paket1] }) }));
-  assert.equal(nodes(tree).filter(n => n.type === 'h2' && text(n) === 'Course A').length, 1);
-  assert.ok(hrefs(tree).includes(`/belajar-mandiri/${PROGRAM}`));
-  assert.ok(!hrefs(tree).includes('/siswa'));
+test('Kelas Saya counts paid Paket 1 and waiting Paket 2 in Active Classes, not an unpaid order', async () => {
+  const unpaidId = id(79);
+  const paket1 = { ...row, id: OTHER, tier_type: 'junior', tier_label: 'Paket 1',
+    canonicalPayment: { ...dto, orderId: OTHER, tierType: 'junior', placementState: 'not_applicable' } };
+  const paket2 = { ...row, tier_label: 'Paket 2', placement: { state: 'waiting', reason: 'no_open_batch' } };
+  const unpaid = { ...row, id: unpaidId, status: 'pending', tier_label: 'Unpaid',
+    canonicalPayment: { ...dto, orderId: unpaidId, paymentState: 'awaiting_payment', materialState: 'unavailable' } };
+  // Same program, separate purchases: the legacy one-card-per-program rule must not apply.
+  const tree = await ready(harness({ locale: 'en', cards: cards({ orders: [paket1, paket2, unpaid] }) }));
+  const elements = nodes(tree);
+  const active = elements.find(n => n.type === 'section' && nodes(n).some(m =>
+    m.type === 'h2' && text(m) === 'Active Classes & Ready to Learn'));
+  assert.ok(active);
+  assert.ok(nodes(active).some(n => n.type === 'span' && text(n) === '2'), 'both paid orders must count');
+  for (const [order, message] of [
+    [paket1, /Payment received · materials available · class not included in this purchase/],
+    [paket2, /Payment received · materials available · waiting for class placement/],
+  ]) {
+    const details = paymentLink(tree, order.id);
+    const card = nodes(active).find(n => n.type === 'article' && nodes(n).includes(details));
+    assert.ok(card, `${order.tier_label} must be inside Active Classes`);
+    assert.match(text(card), message);
+    assert.ok(nodes(card).some(n => n.type === 'p' && text(n) === order.tier_label));
+    assert.ok(nodes(card).some(n => n.type === 'a' && n.props.href === `/belajar-mandiri/${PROGRAM}`));
+    assert.equal(hrefs(tree).filter(href => href === `/pembeli/payment/${order.id}`).length, 1);
+    assert.equal(nodes(card).some(n => n.props.role === 'status' && text(n) === 'Waiting for class schedule'), order === paket2);
+    assert.ok(!hrefs(card).some(href => href.startsWith('/siswa')));
+  }
+  const unpaidCard = elements.find(n => n.type === 'section' && nodes(n).includes(paymentLink(tree, unpaidId)));
+  assert.ok(unpaidCard);
+  assert.notEqual(unpaidCard, active);
+  assert.ok(elements.indexOf(unpaidCard) < elements.findIndex(n => n.type === 'h1' && text(n) === 'My Classes'));
+  assert.match(text(unpaidCard), /Waiting for payment.*do not make a new payment/);
+  assert.ok(!hrefs(unpaidCard).some(href => href.startsWith('/belajar-mandiri/')));
 });
 
 test('owner mismatch hides the merged placed-class card', async () => {

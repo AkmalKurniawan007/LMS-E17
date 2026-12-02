@@ -183,7 +183,6 @@ test('Kelas Saya shows waiting status and links Masuk Kelas to the exact batch',
 test('Kelas Saya active section lists placed classes from the owner-verified placement, with batch name and exact link',()=>{
   const s=src('src/app/[locale]/(marketing)/pembeli/kelas-saya/page.tsx').replace(/\r/g,'');
   assert.match(s,/placedClasses/);
-  assert.match(s,/placedClasses\.length === 0 && activeOrders\.length === 0/);
   assert.match(s,/batchNames/);
   assert.match(s,/placedClasses\.map/);
   const i=s.indexOf('placedClasses.map((order)');

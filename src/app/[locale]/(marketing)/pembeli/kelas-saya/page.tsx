@@ -307,6 +307,8 @@ export default function KelasSayaPage() {
   ));
   // Placed classes come from the same owner-verified placement as the canonical card; waiting orders are excluded.
   const placedClasses = canonicalOrders.filter(o => o.placement?.state === 'placed');
+  const unplacedCanonicalOrders = canonicalOrders.filter(o => o.placement?.state !== 'placed');
+  const activeCanonicalOrders = unplacedCanonicalOrders.filter(o => o.canonicalPayment?.paymentState === 'received');
   const batchNames = new Map(placedClasses.map(o => [o.id, o.batchName] as const));
   const rawActiveOrders = orders.filter(o => !o.canonical && (o.status === "confirmed" || o.status === "paid"));
   
@@ -325,6 +327,7 @@ export default function KelasSayaPage() {
     }
   }
   const activeOrders = Array.from(activeOrdersMap.values());
+  const activeOrderCount = placedClasses.length + activeCanonicalOrders.length + activeOrders.length;
   const pendingOrders = orders.filter(o => !o.canonical && o.status === "pending");
   const rejectedOrders = orders.filter(o => !o.canonical && o.status === "rejected");
   const cancelledOrders = orders.filter(o => !o.canonical && o.status === "cancelled");
@@ -342,33 +345,49 @@ export default function KelasSayaPage() {
     return "bg-amber-50 text-amber-900 border-amber-200";
   };
 
+  const renderCanonicalOrder = (order: OrderItem, inActiveSection: boolean) => {
+    const Card = inActiveSection ? 'article' : 'section';
+    const Heading = inActiveSection ? 'h3' : 'h2';
+    return (
+      <Card key={order.id} className={inActiveSection
+        ? "min-w-0 bg-white rounded-[20px] p-6 border border-slate-200 shadow-sm flex flex-col justify-between gap-4"
+        : "mb-4 space-y-4 rounded-2xl border border-[var(--color-line-subtle)] bg-white p-4 shadow-sm sm:p-5"}>
+        <div className="space-y-1 break-words">
+          <Heading className={inActiveSection ? "text-lg font-bold leading-snug" : "text-lg font-bold leading-snug sm:text-xl"}>{order.program_name}</Heading>
+          <p className="text-sm font-medium text-[var(--color-ink-muted)]">{order.tier_label}</p>
+        </div>
+        <p className="w-fit max-w-full break-words rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium leading-relaxed text-slate-800">
+          {order.canonicalPayment ? midtransPaymentMessage(order.canonicalPayment, locale) : t("canonical_unverified")}
+        </p>
+        {inActiveSection && order.canonicalPayment?.materialState === 'available' && order.expires_at && (
+          <div className="flex items-center gap-2 text-xs text-amber-800 bg-amber-50/80 border border-amber-200/80 px-3 py-2 rounded-xl font-medium">
+            <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
+            <span>{t("active_until")} <strong>{new Date(order.expires_at).toLocaleDateString(dateLocale, { day: "numeric", month: "long", year: "numeric" })}</strong></span>
+          </div>
+        )}
+        <div className="flex flex-col items-start gap-3 border-t border-[var(--color-line-subtle)] pt-4 sm:flex-row sm:flex-wrap sm:items-center">
+          {order.canonicalPayment?.materialState === 'available' && <Link className="font-semibold underline underline-offset-4" href={`/belajar-mandiri/${encodeURIComponent(order.program_id)}`}>{t("open_material")}</Link>}
+          {order.placement?.state === 'placed' && <NativeLink className="font-semibold underline underline-offset-4" href={`/siswa/courses?batch=${encodeURIComponent(order.placement.batchId)}`}>{t("enter_class")}</NativeLink>}
+          {order.placement?.state !== 'placed' && order.canonicalPayment?.placementState === 'active' && <NativeLink className="font-semibold underline underline-offset-4" href="/siswa/courses">{t("open_active_class")}</NativeLink>}
+          {order.placement?.state === 'waiting' && order.canonicalPayment?.materialState === 'available' && <p role="status" className="font-semibold text-amber-800">{t("waiting_for_schedule")}</p>}
+          <Link
+            href={`/pembeli/payment/${order.id}`}
+            className="inline-flex min-h-11 w-full items-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-900 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-e17-navy focus-visible:ring-offset-2 sm:w-auto"
+          >
+            <span className="min-w-0 break-words">{t("view_payment_details")}</span>
+            <ArrowRight aria-hidden="true" className="ml-auto h-4 w-4 shrink-0" />
+          </Link>
+        </div>
+      </Card>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-ink)] flex flex-col font-sans">
       <MarketingHeader isLoggedIn={!!user} hasLmsAccess={hasLmsEnrollment} />
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-6 py-12 lg:py-24">
-        {canonicalOrders.filter(o => o.placement?.state !== 'placed').map(order => <section key={order.id} className="mb-4 space-y-4 rounded-2xl border border-[var(--color-line-subtle)] bg-white p-4 shadow-sm sm:p-5">
-          <div className="space-y-1 break-words">
-            <h2 className="text-lg font-bold leading-snug sm:text-xl">{order.program_name}</h2>
-            <p className="text-sm font-medium text-[var(--color-ink-muted)]">{order.tier_label}</p>
-          </div>
-          <p className="w-fit max-w-full break-words rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium leading-relaxed text-slate-800">
-            {order.canonicalPayment ? midtransPaymentMessage(order.canonicalPayment, locale) : t("canonical_unverified")}
-          </p>
-          <div className="flex flex-col items-start gap-3 border-t border-[var(--color-line-subtle)] pt-4 sm:flex-row sm:flex-wrap sm:items-center">
-            {order.canonicalPayment?.materialState === 'available' && <Link className="font-semibold underline underline-offset-4" href={`/belajar-mandiri/${encodeURIComponent(order.program_id)}`}>{t("open_material")}</Link>}
-            {order.placement?.state === 'placed' && <NativeLink className="font-semibold underline underline-offset-4" href={`/siswa/courses?batch=${encodeURIComponent(order.placement.batchId)}`}>{t("enter_class")}</NativeLink>}
-            {order.placement?.state !== 'placed' && order.canonicalPayment?.placementState === 'active' && <NativeLink className="font-semibold underline underline-offset-4" href="/siswa/courses">{t("open_active_class")}</NativeLink>}
-            {order.placement?.state === 'waiting' && order.canonicalPayment?.materialState === 'available' && <p role="status" className="font-semibold text-amber-800">{t("waiting_for_schedule")}</p>}
-            <Link
-              href={`/pembeli/payment/${order.id}`}
-              className="inline-flex min-h-11 w-full items-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-900 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-e17-navy focus-visible:ring-offset-2 sm:w-auto"
-            >
-              <span className="min-w-0 break-words">{t("view_payment_details")}</span>
-              <ArrowRight aria-hidden="true" className="ml-auto h-4 w-4 shrink-0" />
-            </Link>
-          </div>
-        </section>)}
+        {unplacedCanonicalOrders.filter(o => o.canonicalPayment?.paymentState !== 'received').map(order => renderCanonicalOrder(order, false))}
         {/* Header Section */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10 pb-6 border-b border-[var(--color-line-subtle)]">
           <div>
@@ -676,11 +695,11 @@ export default function KelasSayaPage() {
                 <CheckCircle className="w-5 h-5 text-emerald-600" />
                 <h2 className="text-xl font-bold">{t("active_section")}</h2>
                 <span className="px-2 py-0.5 text-xs font-bold bg-emerald-100 text-emerald-800 rounded-full">
-                  {placedClasses.length + activeOrders.length}
+                  {activeOrderCount}
                 </span>
               </div>
 
-              {placedClasses.length === 0 && activeOrders.length === 0 ? (
+              {activeOrderCount === 0 ? (
                 <div className="bg-white rounded-2xl p-8 border border-slate-200 text-center text-slate-500">
                   <p className="text-sm">{t("no_active")}</p>
                   {pendingOrders.length > 0 && (
@@ -719,6 +738,7 @@ export default function KelasSayaPage() {
                       </div>
                     </div>
                   ))}
+                  {activeCanonicalOrders.map(order => renderCanonicalOrder(order, true))}
                   {activeOrders.map((order) => {
                     const isVideoOnly = order.tier_type === "junior" || order.tier_type === "self_paced";
                     const isMentoringOrBootcamp = order.tier_type === "expert" || order.tier_type === "complete" || order.tier_type === "bootcamp";
