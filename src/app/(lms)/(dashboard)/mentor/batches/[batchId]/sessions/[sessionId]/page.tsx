@@ -858,7 +858,7 @@ export default function MentorSessionDetailPage({
                           <td className="px-6 py-4 text-center">
                             {isPresent && <span className="px-2 py-1 bg-emerald-100 text-emerald-700 text-xs font-bold rounded">Hadir</span>}
                             {isAlpha && <span className="px-2 py-1 bg-rose-100 text-rose-700 text-xs font-bold rounded">Alpha</span>}
-                            {att && <p className="text-[10px] text-slate-400 mt-1">Via: {att.source}</p>}
+                            {att && <p className="text-[10px] text-slate-400 mt-1">{({ roll_call_online: 'Klik absen siswa', manual_override: 'Diubah mentor', manual: 'Diubah mentor' } as Record<string, string>)[att.source] ?? 'Tercatat'}</p>}
                           </td>
                           <td className="px-6 py-4 text-right">
                             <div className="flex justify-end gap-1">
