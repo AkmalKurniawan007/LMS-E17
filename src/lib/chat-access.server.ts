@@ -79,6 +79,25 @@ export async function verifyChatRoomAccessForSessionUser(
   }
 }
 
+// Call only after room access is granted, with IDs returned by that room's session queries.
+async function getChatDisplayNames(userIds: string[]): Promise<Map<string, string>> {
+  if (userIds.length === 0) return new Map()
+
+  try {
+    const { data, error } = await createAdminClient()
+      .from('users')
+      .select('id, full_name, username')
+      .in('id', [...new Set(userIds)])
+
+    if (!error && data) {
+      return new Map(data.map(user => [user.id, user.full_name || user.username || 'Pengguna']))
+    }
+  } catch {
+    // A profile lookup failure must not hide otherwise readable rooms or messages.
+  }
+  return new Map()
+}
+
 export async function getChatRoomsForSessionUser(): Promise<ChatRoom[]> {
   try {
     const supabase = await createClient()
@@ -162,30 +181,23 @@ export async function getChatRoomsForSessionUser(): Promise<ChatRoom[]> {
 
         let otherUser: ChatRoom['otherUser'] = undefined
 
-        // If direct message, fetch counterpart details using session client
         if (roomInfo.type === 'direct') {
           const { data: otherParticipant, error: otherError } = await supabase
             .from('chat_participants')
-            .select(`
-              user_id,
-              users (
-                full_name,
-                avatar_url
-              )
-            `)
+            .select('user_id, users (avatar_url)')
             .eq('room_id', cleanRoomId)
             .neq('user_id', userId)
             .maybeSingle()
 
-          if (!otherError && otherParticipant && otherParticipant.users) {
+          if (!otherError && otherParticipant) {
+            const id = otherParticipant.user_id
+            const names = await getChatDisplayNames([id])
             const u = Array.isArray(otherParticipant.users) ? otherParticipant.users[0] : otherParticipant.users
-            if (u) {
-              otherUser = {
-                id: otherParticipant.user_id,
-                name: (u as any).full_name || 'User',
-                avatar: (u as any).avatar_url || null,
-                online: false,
-              }
+            otherUser = {
+              id,
+              name: names.get(id) || 'Pengguna',
+              avatar: u?.avatar_url || null,
+              online: false,
             }
           }
         }
@@ -255,10 +267,7 @@ export async function getRoomMessagesForSessionUser(roomId: unknown): Promise<Ch
         room_id,
         sender_id,
         content,
-        created_at,
-        users:sender_id (
-          full_name
-        )
+        created_at
       `)
       .eq('room_id', cleanRoomId)
       .order('created_at', { ascending: true })
@@ -280,18 +289,16 @@ export async function getRoomMessagesForSessionUser(roomId: unknown): Promise<Ch
       // Ignored: failure in updating last_read_at must not prevent reading messages
     }
 
-    return messages.map((m: any) => {
-      const user = Array.isArray(m.users) ? m.users[0] : m.users
-      return {
-        id: m.id,
-        room_id: m.room_id,
-        sender_id: m.sender_id,
-        sender_name: user?.full_name || 'User',
-        content: m.content,
-        created_at: m.created_at,
-        isMe: m.sender_id === userId,
-      }
-    })
+    const names = await getChatDisplayNames(messages.map(m => m.sender_id))
+    return messages.map(m => ({
+      id: m.id,
+      room_id: m.room_id,
+      sender_id: m.sender_id,
+      sender_name: names.get(m.sender_id) || 'Pengguna',
+      content: m.content,
+      created_at: m.created_at,
+      isMe: m.sender_id === userId,
+    }))
   } catch {
     return []
   }

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Search, Send, CheckCircle2, User, Clock, Image as ImageIcon, Paperclip, MoreVertical, Users, MessageSquare, Plus, X } from "lucide-react"
+import { Search, Send, CheckCircle2, User, Clock, Image as ImageIcon, MoreVertical, Users, MessageSquare, Plus, X } from "lucide-react"
 import { createClient } from "@/utils/supabase/client"
 import { messagesRoomFilter, realtimeRoomIds } from "@/lib/chat-realtime"
 import { getChatRooms, getRoomMessages, sendMessage, getAvailableUsersForStudent, createDirectMessageRoom, type ChatRoom, type ChatMessage } from "./actions"
@@ -326,9 +326,6 @@ export default function StudentMessagesPage() {
             {/* Chat Input */}
             <div className="p-4 bg-white border-t border-slate-200">
               <form onSubmit={handleSendMessage} className="flex gap-2">
-                <button type="button" className="p-3 text-slate-400 hover:text-e17-navy hover:bg-blue-50 rounded-lg transition-colors shrink-0 hidden sm:block">
-                  <Paperclip className="w-5 h-5" />
-                </button>
                 <input 
                   type="text" 
                   placeholder="Ketik pesan..."

@@ -10,7 +10,7 @@ const path = require('node:path');
 const Module = require('node:module');
 const ts = require('typescript');
 
-function loadModule(filePath, resolveHook) {
+function loadModule(filePath, resolveHook, createChatAdminClient = () => { throw Error('Unexpected chat profile lookup'); }) {
   const absPath = path.resolve(__dirname, '..', filePath);
   const sourceCode = fs.readFileSync(absPath, 'utf8');
   const result = ts.transpileModule(sourceCode, {
@@ -29,7 +29,7 @@ function loadModule(filePath, resolveHook) {
   mod.filename = absPath;
   mod.require = name => {
     if(require('./enrollment-authority-loader.cjs').names.has(name)) return require('./enrollment-authority-loader.cjs').authorityDependency(name,resolveHook);
-    if(filePath==='src/lib/chat-access.server.ts' && name==='@/utils/supabase/admin') return {createAdminClient:()=>{throw Error('Room/history paths must not elevate');}};
+    if(filePath==='src/lib/chat-access.server.ts' && name==='@/utils/supabase/admin') return {createAdminClient:createChatAdminClient};
     return resolveHook(name);
   };
   mod._compile(result.outputText, absPath);
@@ -668,7 +668,6 @@ describe('SUITE 2: Server Action Read Delegates & Strict Boundary (actions.ts)',
                             sender_id: OTHER_USER_UUID,
                             content: 'Halo teman-teman!',
                             created_at: '2026-10-20T10:00:00Z',
-                            users: { full_name: 'Mentor Budi' },
                           },
                           {
                             id: 'msg-own',
@@ -676,7 +675,6 @@ describe('SUITE 2: Server Action Read Delegates & Strict Boundary (actions.ts)',
                             sender_id: CALLER_UUID,
                             content: 'Siap mentor!',
                             created_at: '2026-10-20T10:05:00Z',
-                            users: { full_name: 'Saya' },
                           },
                         ],
                         error: null,
@@ -710,7 +708,16 @@ describe('SUITE 2: Server Action Read Delegates & Strict Boundary (actions.ts)',
         if (dep === '@/utils/supabase/server') return { createClient: async () => mockSupabase };
         if (dep === '@/lib/access-tier') return tierModule;
         throw new Error(`Unexpected helper dependency: ${dep}`);
-      }
+      },
+      () => ({
+        from: () => ({ select: () => ({ in: async () => ({
+          data: [
+            { id: OTHER_USER_UUID, full_name: 'Mentor Budi', username: 'budi' },
+            { id: CALLER_UUID, full_name: 'Saya', username: 'saya' },
+          ],
+          error: null,
+        }) }) }),
+      })
     );
 
     const actionsModule = loadModule(

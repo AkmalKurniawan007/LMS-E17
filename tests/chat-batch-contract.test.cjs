@@ -40,15 +40,21 @@ function setup({ user, session = {}, admin = {}, active = [], ensure, blockedRoo
       from(table) {
         let rows = tables[table] ?? []
         const query = {
-          select() {
+          select(fields) {
             if (table === 'chat_participants') calls.push({ kind, table, select: true })
+            if (table === 'users') calls.push({ kind, table, fields })
             return query
           },
           eq(key, value) { rows = rows.filter(row => row[key] === value); return query },
+          neq(key, value) { rows = rows.filter(row => row[key] !== value); return query },
           order() { return query },
           limit() { return query },
           gt() { return query },
-          in(key, values) { rows = rows.filter(row => values.includes(row[key])); return query },
+          in(key, values) {
+            if (table === 'users') calls.push({ kind, table, key, ids: plain(values) })
+            rows = rows.filter(row => values.includes(row[key]))
+            return query
+          },
           insert(value) { calls.push({ kind, table, insert: plain(value) }); rows = [{ ...value, id: room }]; return query },
           update(value) { calls.push({ kind, table, update: Object.keys(value) }); return query },
           async single() { return { data: rows[0], error: null } },
@@ -151,6 +157,66 @@ for (const [mode, ensure] of [
     const rooms = await load(chatAccess).getChatRoomsForSessionUser()
     assert.deepEqual(calls[0], ensureCall)
     assert.deepEqual(plain(rooms.map(r => r.id)), [room])
+  })
+}
+
+const directParticipation = (id, user_id) => ({
+  ...participation(id, null), user_id, chat_rooms: { id, type: 'direct', name: null, batch_id: null }, users: null,
+})
+const readGate = id => ({ kind: 'session', name: 'app_can_access_chat_room', args: { p_room_id: id, p_for_write: false } })
+const profileSelect = { kind: 'admin', table: 'users', fields: 'id, full_name, username' }
+const profileFilter = (...ids) => ({ kind: 'admin', table: 'users', key: 'id', ids })
+
+test('chat contract: after the room gate, sender names use only scoped admin profiles in fallback order', async () => {
+  const senderIds = [mentor, student, graduate, buyer, mentor]
+  const { load, calls } = setup({ user: student, session: {
+    messages: senderIds.map((sender_id, i) => ({
+      id: `msg-${i}`, room_id: room, sender_id, content: 'Halo', created_at: '2026-10-20T10:00:00Z', users: null,
+    })),
+  }, admin: { users: [
+    { id: mentor, full_name: 'Budi Santoso', username: 'budi', email: 'private@example.test' },
+    { id: student, full_name: '', username: 'siswa' },
+    { id: graduate, full_name: null, username: null },
+  ] } })
+  const messages = await load(chatAccess).getRoomMessagesForSessionUser(room)
+  assert.deepEqual(plain(messages.map(m => m.sender_name)), ['Budi Santoso', 'siswa', 'Pengguna', 'Pengguna', 'Budi Santoso'])
+  assert.deepEqual(Object.keys(messages[0]).sort(), ['content', 'created_at', 'id', 'isMe', 'room_id', 'sender_id', 'sender_name'])
+  assert.deepEqual(calls.filter(call => call.name || call.table === 'users'), [
+    readGate(room), profileSelect, profileFilter(mentor, student, graduate, buyer),
+  ])
+})
+
+test('chat contract: direct room name resolves through scoped admin lookup after its gate despite a null session join', async () => {
+  const { load, calls } = setup({ user: student, session: {
+    chat_participants: [directParticipation(room, student), directParticipation(room, mentor)],
+  }, admin: { users: [{ id: mentor, full_name: null, username: 'budi' }] } })
+  const rooms = await load(chatAccess).getChatRoomsForSessionUser()
+  assert.deepEqual(plain(rooms.map(r => [r.name, r.otherUser])), [
+    ['budi', { id: mentor, name: 'budi', avatar: null, online: false }],
+  ])
+  assert.deepEqual(calls.filter(call => call.name === 'app_can_access_chat_room' || call.table === 'users'), [
+    readGate(room), profileSelect, profileFilter(mentor),
+  ])
+})
+
+test('chat contract: denied room never triggers sender or direct counterpart name lookup', async () => {
+  const { load, calls } = setup({ user: student, blockedRoom: room, session: {
+    chat_participants: [directParticipation(room, student), directParticipation(room, mentor)],
+    messages: [{ room_id: room, sender_id: mentor }],
+  }, admin: { users: [{ id: mentor, full_name: 'Tidak boleh dibaca', username: 'privat' }] } })
+  const { getChatRoomsForSessionUser, getRoomMessagesForSessionUser } = load(chatAccess)
+  assert.deepEqual(plain(await getChatRoomsForSessionUser()), [])
+  assert.deepEqual(plain(await getRoomMessagesForSessionUser(room)), [])
+  assert.deepEqual(calls.filter(call => call.name === 'app_can_access_chat_room' || call.table === 'users'), [readGate(room), readGate(room)])
+})
+
+for (const role of ['siswa', 'mentor']) {
+  test(`chat contract: ${role} message composer has no Paperclip or attachment button`, () => {
+    const page = readFileSync(resolve(__dirname, `../src/app/(lms)/(dashboard)/${role}/messages/page.tsx`), 'utf8')
+    assert.equal(/\bPaperclip\b/.test(page), false, 'Paperclip is still present')
+    const composer = page.match(/<form onSubmit={handleSendMessage}[\s\S]*?<\/form>/)?.[0]
+    assert.ok(composer)
+    assert.doesNotMatch(composer, /<button\s+type="button"/)
   })
 }
 

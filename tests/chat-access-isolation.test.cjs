@@ -452,6 +452,7 @@ describe('SUITE 2: Strict RPC Access Denial on Actual Public Wrappers & Security
       const msgQueries = h.queries.filter(q => q.table === 'messages');
       assert.equal(msgQueries.length, 0);
       assert.equal(h.writes.length, 0);
+      assert.equal(h.adminCreated, 0);
     }
   });
 
@@ -483,8 +484,9 @@ describe('SUITE 3: getChatRooms & getRoomMessages Authorized Flows, DTO Parity &
     h.tableData['chat_participants'] = [
       { room_id: ROOM_ID_1, user_id: CALLER_UUID, last_read_at: '2026-10-20T10:00:00Z', chat_rooms: { id: ROOM_ID_1, type: 'direct', name: null, batch_id: null } },
       { room_id: ROOM_ID_2, user_id: CALLER_UUID, last_read_at: '2026-10-20T11:00:00Z', chat_rooms: { id: ROOM_ID_2, type: 'group', name: 'Grup Kelas A', batch_id: BATCH_ID_A } },
-      { room_id: ROOM_ID_1, user_id: OTHER_USER_UUID, users: { full_name: 'Budi Santoso', avatar_url: 'https://example.com/budi.png' } },
+      { room_id: ROOM_ID_1, user_id: OTHER_USER_UUID, users: { avatar_url: 'https://example.com/budi.png' } },
     ];
+    h.tableData['admin.users'] = [{ id: OTHER_USER_UUID, full_name: 'Budi Santoso', username: 'budi' }];
 
     h.tableData['messages'] = [
       { id: 'm1', room_id: ROOM_ID_1, sender_id: OTHER_USER_UUID, content: 'Pesan direct lama', created_at: '2026-10-20T10:05:00Z' },
@@ -507,19 +509,21 @@ describe('SUITE 3: getChatRooms & getRoomMessages Authorized Flows, DTO Parity &
     assert.equal(rooms[1].otherUser.online, false);
   });
 
-  test('getChatRooms: sender profile fallback to "User" if profile join is missing', async () => {
+  test('getRoomMessages: profile lookup error+data preserves messages and falls back to "Pengguna"', async () => {
     const h = harness();
     h.rpcHandler = async () => ({ data: true, error: null });
 
     h.tableData['messages'] = [
-      { id: 'msg-1', room_id: ROOM_ID_1, sender_id: OTHER_USER_UUID, content: 'Halo', created_at: '2026-10-20T10:00:00Z', users: null },
+      { id: 'msg-1', room_id: ROOM_ID_1, sender_id: OTHER_USER_UUID, content: 'Halo', created_at: '2026-10-20T10:00:00Z' },
     ];
+    h.tableData['admin.users'] = [{ id: OTHER_USER_UUID, full_name: 'Failed source', username: 'failed' }];
+    h.tableErrors['admin.users'] = { message: 'Profile query failed' };
 
     const { getRoomMessagesForSessionUser } = h.load('accessHelper');
     const messages = await getRoomMessagesForSessionUser(ROOM_ID_1);
 
     assert.equal(messages.length, 1);
-    assert.equal(messages[0].sender_name, 'User');
+    assert.equal(messages[0].sender_name, 'Pengguna');
   });
 
   test('getChatRooms: last message query error+data is discarded; safe room kept without exposing failed-source preview', async () => {
@@ -587,8 +591,12 @@ describe('SUITE 3: getChatRooms & getRoomMessages Authorized Flows, DTO Parity &
     h.rpcHandler = async () => ({ data: true, error: null });
 
     h.tableData['messages'] = [
-      { id: 'msg-1', room_id: ROOM_ID_1, sender_id: OTHER_USER_UUID, content: 'Halo kawan', created_at: '2026-10-20T10:00:00Z', users: { full_name: 'Budi' } },
-      { id: 'msg-2', room_id: ROOM_ID_1, sender_id: CALLER_UUID, content: 'Halo juga', created_at: '2026-10-20T10:01:00Z', users: { full_name: 'Saya' } },
+      { id: 'msg-1', room_id: ROOM_ID_1, sender_id: OTHER_USER_UUID, content: 'Halo kawan', created_at: '2026-10-20T10:00:00Z' },
+      { id: 'msg-2', room_id: ROOM_ID_1, sender_id: CALLER_UUID, content: 'Halo juga', created_at: '2026-10-20T10:01:00Z' },
+    ];
+    h.tableData['admin.users'] = [
+      { id: OTHER_USER_UUID, full_name: 'Budi', username: 'budi' },
+      { id: CALLER_UUID, full_name: 'Saya', username: 'saya' },
     ];
 
     h.tableErrors['chat_participants'] = { message: 'Update timeout' };
