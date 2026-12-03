@@ -118,4 +118,5 @@ Prosedur:
 - Jangan klik/menjalankan **Tarik dari LMS / Dorong ke LMS** tanpa izin; jangan membayar ulang pesanan Sandbox yang sudah lunas.
 - Rilis pertama: hosting **Vercel** + domain milik pengguna; Asisten AI **disembunyikan**; metode bayar **QRIS saja**; masa akses video bawaan **2 bulan** untuk semua paket.
 - Pengguna mengizinkan commit, pembuatan file migrasi di `supabase/migrations/`, `npm install`/`npm ci`, dan `next build` (push/deploy tetap perlu izin terpisah).
+- Pesan commit memakai **Bahasa Indonesia yang mudah dipahami** (jelaskan perubahan dari sisi pengguna). Setelah tes lulus dan aman, koordinator boleh langsung commit + push ke `rilis-vercel` untuk perubahan aplikasi; perubahan database tetap minta izin.
 - Branch kerja dan branch Vercel: **`rilis-vercel`**. Commit/push tanpa trailer `Co-Authored-By`/`Claude-Session` dan tanpa nama branch berisi `claude`.

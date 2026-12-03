@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { LayoutDashboard, BookOpen, Users, Folder, Settings, FileText, CheckSquare, Award, Scan, Trophy, PieChart, ShieldAlert, Megaphone, Ticket, MessageSquare, Globe, ShoppingCart, Wallet, Video, Lock } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Tier, getCapabilityAccess } from "@/lib/access-tier"
+import { getSidebarCounts } from "@/app/(lms)/sidebar-counts"
 
 export type UserRole = "Super Admin" | "Mentor" | "Siswa"
 
@@ -22,6 +23,32 @@ export function Sidebar({ role, tier, classAssignmentTier = 'junior', className,
   const pathname = usePathname()
   const router = useRouter()
   const [adminMode, setAdminMode] = React.useState<"lms" | "marketing">("lms")
+  const [counts, setCounts] = React.useState<Record<string, number>>({})
+
+  React.useEffect(() => {
+    let active = true
+    let loading = false
+    function refreshCounts() {
+      if (loading) return
+      loading = true
+      React.startTransition(async () => {
+        try {
+          const fresh = await getSidebarCounts()
+          if (active) setCounts(fresh)
+        } catch {
+          if (active) setCounts({})
+        } finally {
+          loading = false
+        }
+      })
+    }
+    refreshCounts()
+    const interval = window.setInterval(refreshCounts, 30_000)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+    }
+  }, [pathname, role])
 
   React.useEffect(() => {
     if (role === "Super Admin") {
@@ -182,6 +209,7 @@ export function Sidebar({ role, tier, classAssignmentTier = 'junior', className,
             const isActive = isDashboardRoot 
               ? pathname === item.href 
               : pathname === item.href || pathname.startsWith(`${item.href}/`)
+            const count = item.icon === Lock ? 0 : counts[item.href] ?? 0
             return (
               <Link
                 key={item.name}
@@ -202,6 +230,12 @@ export function Sidebar({ role, tier, classAssignmentTier = 'junior', className,
                   aria-hidden="true"
                 />
                 {item.name}
+                {count > 0 && (
+                  <span className="ml-auto shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold tabular-nums text-blue-100">
+                    <span aria-hidden="true">{count > 99 ? "99+" : count}</span>
+                    <span className="sr-only">{`${count} ${item.href.endsWith("/messages") ? "belum dibaca" : "menunggu"}`}</span>
+                  </span>
+                )}
               </Link>
             )
           })}

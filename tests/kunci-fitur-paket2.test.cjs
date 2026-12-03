@@ -31,6 +31,7 @@ test('sidebar changes only the assignment and portfolio links; upgraded access o
     'lucide-react': new Proxy({}, { get: (_, name) => name }),
     '@/lib/utils': { cn: () => '' },
     '@/lib/access-tier': tier,
+    '@/app/(lms)/sidebar-counts': { getSidebarCounts: async () => ({}) },
   })
   const links = (classAssignmentTier) => {
     const found = []
