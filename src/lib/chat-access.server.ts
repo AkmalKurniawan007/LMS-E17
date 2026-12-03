@@ -93,6 +93,13 @@ export async function getChatRoomsForSessionUser(): Promise<ChatRoom[]> {
     }
     const userId = authData.user.id.trim().toLowerCase()
 
+    // Provision missing group memberships for this session. Existing rooms remain listable on failure.
+    try {
+      await supabase.rpc('chat_ensure_my_rooms_v1')
+    } catch {
+      // The access RPC below remains authoritative; do not log provisioning errors.
+    }
+
     // Fetch candidate rooms where this user has a membership using the session client
     const { data: participations, error: pError } = await supabase
       .from('chat_participants')
@@ -432,7 +439,7 @@ export async function getAvailableStudentsForMentorSession(): Promise<StudentCon
       return []
     }
 
-    // 3. Get active enrollments with canonical tier for these batches via session client (RLS-authorized)
+    // 3. Read active and graduated enrollments for assigned batches via the session client.
     const { data: enrollments, error: enrollError } = await supabase
       .from('enrollments')
       .select(`
@@ -447,11 +454,12 @@ export async function getAvailableStudentsForMentorSession(): Promise<StudentCon
           id,
           full_name,
           email,
-          avatar_url
+          avatar_url,
+          role
         )
       `)
       .in('batch_id', assignedBatchIds)
-      .eq('status', 'aktif')
+      .in('status', ['aktif', 'lulus'])
 
     if (enrollError || !enrollments) {
       return []
@@ -473,13 +481,10 @@ export async function getAvailableStudentsForMentorSession(): Promise<StudentCon
       if (typeof e.user_id !== 'string' || !UUID_REGEX.test(e.user_id.trim())) continue
       const cleanEnrollUserId = e.user_id.trim().toLowerCase()
 
-      if (e.status !== 'aktif') continue
-      if (!isEnrollmentTier(e.tier)) continue
-      const batch = Array.isArray(e.batches) ? e.batches[0] : e.batches
-      if (!await serviceEffectiveEnrollmentTier(authorityClient,e,batch?.program_id)) continue
+      if (e.status !== 'aktif' && e.status !== 'lulus') continue
 
       const u = Array.isArray(e.users) ? e.users[0] : e.users
-      if (!u || typeof u !== 'object') continue
+      if (!u || u.role !== 'siswa') continue
       if (typeof u.id !== 'string' || !UUID_REGEX.test(u.id.trim())) continue
       const studentId = u.id.trim().toLowerCase()
 
@@ -487,6 +492,13 @@ export async function getAvailableStudentsForMentorSession(): Promise<StudentCon
       if (studentId !== cleanEnrollUserId) continue
       if (studentId === userId) continue // Self exclusion
       if (contacts.has(studentId)) continue // Deduplicate
+
+      // Keep current enrollment-tier authority for active students; the chat RPC admits alumni by status.
+      if (e.status === 'aktif') {
+        if (!isEnrollmentTier(e.tier)) continue
+        const batch = Array.isArray(e.batches) ? e.batches[0] : e.batches
+        if (!await serviceEffectiveEnrollmentTier(authorityClient, e, batch?.program_id)) continue
+      }
 
       // Minimal DTO only: id, name, email, avatar
       contacts.set(studentId, {

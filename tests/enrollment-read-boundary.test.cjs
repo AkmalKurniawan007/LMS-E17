@@ -87,6 +87,7 @@ function harness() {
 const enrollment = (user_id = 'u', batch_id = 'A', tier = 'expert') => ({ id:`fixture-${user_id}-${batch_id}`, checkout_order_id:null, batches:{program_id:'fixture-native-program'}, user_id, batch_id, tier, status: 'aktif' });
 const profile = (id, role = 'siswa') => ({ id, role, full_name: id, email: `${id}@example.invalid`, avatar_url: null, private_field: 'NOT_A_DTO_FIELD' });
 function contacts(h) {
+  h.tables['session.users'] = [profile('u')];
   h.tables['session.enrollments'] = [enrollment()];
   h.tables['admin.batch_mentors'] = [{ batch_id: 'A', mentor_id: 'm', users: profile('m', 'mentor') }];
   h.tables['admin.enrollments'] = [{ ...enrollment('peer'), users: profile('peer') }];
@@ -104,31 +105,35 @@ test('contacts: error+own data denies before creating admin client', async () =>
   const h = harness(); contacts(h); h.tables['session.enrollments'] = { rows: [enrollment()], error: { message: 'failed' } };
   assert.deepEqual(plain(await h.contacts()), []); assert.equal(h.adminCreated, 0);
 });
-test('contacts: valid enrollment preserves mentor/peer DTO, never raw enrollment/profile extras', async () => {
-  const h = harness(); contacts(h); const result = plain(await h.contacts()); assert.deepEqual(result.map(x => x.id), ['m', 'peer']);
+test('contacts: valid enrollment returns only mentor DTO, never peers or raw enrollment/profile extras', async () => {
+  const h = harness(); contacts(h); const result = plain(await h.contacts()); assert.deepEqual(result.map(x => x.id), ['m']);
   assert.deepEqual(Object.keys(result[0]).sort(), ['avatar', 'email', 'id', 'name', 'role']);
   assert.ok(!JSON.stringify(result).includes('NOT_A_DTO_FIELD')); assert.equal(h.adminCreated, 1);
 });
-test('contacts: mixed NULL B/verified A limits BOTH elevated reads to A', async () => {
+test('contacts: mixed NULL B/verified A limits the elevated mentor read to A', async () => {
   const h = harness(); contacts(h); h.tables['session.enrollments'].unshift(enrollment('u', 'B', null));
-  const result = plain(await h.contacts()); assert.equal(result.length, 2);
-  for (const q of h.queries.filter(q => q.kind === 'admin')) assert.ok(q.filters.some(([op, col, vals]) => op === 'in' && col === 'batch_id' && vals.length === 1 && vals[0] === 'A'));
+  h.tables['admin.batch_mentors'].push({ batch_id: 'B', mentor_id: 'm2', users: profile('m2', 'mentor') });
+  const result = plain(await h.contacts()); assert.deepEqual(result.map(x => x.id), ['m']);
+  const reads = h.queries.filter(q => q.kind === 'admin');
+  assert.deepEqual(reads.map(q => q.table), ['batch_mentors']);
+  assert.ok(reads[0].filters.some(([op, col, vals]) => op === 'in' && col === 'batch_id' && vals.length === 1 && vals[0] === 'A'));
 });
-test('contacts: failed mentor source ignored while legitimate peer remains', async () => {
+test('contacts: failed mentor source with data returns no contacts', async () => {
   const h = harness(); contacts(h); h.tables['admin.batch_mentors'] = { rows: h.tables['admin.batch_mentors'], error: { message: 'failed' } };
-  assert.deepEqual(plain(await h.contacts()).map(x => x.id), ['peer']);
+  assert.deepEqual(plain(await h.contacts()), []);
 });
-test('contacts: failed peer source ignored while legitimate mentor remains', async () => {
+test('contacts: peer source is not read; legitimate mentor remains', async () => {
   const h = harness(); contacts(h); h.tables['admin.enrollments'] = { rows: h.tables['admin.enrollments'], error: { message: 'failed' } };
   assert.deepEqual(plain(await h.contacts()).map(x => x.id), ['m']);
+  assert.ok(!h.queries.some(q => q.kind === 'admin' && q.table === 'enrollments'));
 });
-test('contacts: NULL-tier peers and revoked mentor role are excluded', async () => {
-  const h = harness(); contacts(h); h.tables['admin.enrollments'][0].tier = null; h.tables['admin.batch_mentors'][0].users.role = 'siswa';
+test('contacts: revoked mentor role is excluded', async () => {
+  const h = harness(); contacts(h); h.tables['admin.batch_mentors'][0].users.role = 'siswa';
   assert.deepEqual(plain(await h.contacts()), []);
 });
 test('contacts: legitimate expert/complete/bootcamp sources stay accessible', async () => {
   for (const tier of ['expert', 'complete', 'bootcamp']) { const h = harness(); contacts(h); h.tables['session.enrollments'][0].tier = tier;
-    assert.equal((await h.contacts()).length, 2); }
+    assert.deepEqual(plain(await h.contacts()).map(x => x.id), ['m']); }
 });
 test('contacts: session owner filter prevents using someone else enrollment', async () => {
   const h = harness(); contacts(h); h.tables['session.enrollments'] = [enrollment('other')]; await h.contacts(); assert.equal(h.adminCreated, 0);

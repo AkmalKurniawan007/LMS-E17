@@ -26,6 +26,7 @@ File berikut diekspor apa adanya dari riwayat Produksi (baris kedua tiap file be
 | 20261201145005 | storage_hardening_v1 |
 | 20261202151231 | mentoring_batch_date_cutoff_v1 (penempatan otomatis berhenti 00.00 tanggal mulai batch) |
 | 20261202151241 | kunci_fitur_paket2_v1 (tugas semua butuh Paket 3; helper + kebijakan portofolio) |
+| 20261203053204 | chat_batch_v1 (izin chat aman, grup per batch via chat_ensure_my_rooms_v1, chat personal mentor-siswa, realtime messages INSERT) |
 | (1 Des) | cleanup_orphan_user_profiles_20261201 — data saja, lihat `20261201_cleanup_orphan_user_profiles_note.md` |
 
 ## Ada di repo tetapi BELUM diterapkan ke Produksi

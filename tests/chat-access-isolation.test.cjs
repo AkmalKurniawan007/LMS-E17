@@ -799,7 +799,7 @@ describe('SUITE 5: Mentor Directory Caller Identity, Defensive Filters & Malform
         return {
           data: [
             // Valid complete student in assigned batch
-            { id:ROOM_ID_1, checkout_order_id:null, batches:{program_id:MSG_ID_1}, user_id: validStudentId, batch_id: BATCH_ID_A, status: 'aktif', tier: 'complete', users: { id: validStudentId, full_name: 'Valid Student', email: 'v@example.com', avatar_url: null } },
+            { id:ROOM_ID_1, checkout_order_id:null, batches:{program_id:MSG_ID_1}, user_id: validStudentId, batch_id: BATCH_ID_A, status: 'aktif', tier: 'complete', users: { id: validStudentId, full_name: 'Valid Student', email: 'v@example.com', avatar_url: null, role: 'siswa' } },
             // Malformed row: batch_id is null / non-string (must NOT throw or terminate loop)
             { user_id: '33333333-3333-4333-8333-333333333333', batch_id: null, status: 'aktif', tier: 'complete' },
             { user_id: '44444444-4444-4444-8444-444444444444', batch_id: 12345, status: 'aktif', tier: 'complete' },
@@ -832,7 +832,7 @@ describe('SUITE 5: Mentor Directory Caller Identity, Defensive Filters & Malform
     });
   });
 
-  test('getAvailableStudentsForMentor: student with NULL users.role is INCLUDED and deduplicated across multiple batches', async () => {
+  test('getAvailableStudentsForMentor: siswa is deduplicated across multiple assigned batches', async () => {
     const h = harness();
     h.tableData['users'] = [{ id: CALLER_UUID, role: 'mentor' }];
     h.tableData['batch_mentors'] = [
@@ -842,9 +842,9 @@ describe('SUITE 5: Mentor Directory Caller Identity, Defensive Filters & Malform
 
     const studentId = '88888888-8888-4888-8888-888888888888';
     h.tableData['enrollments'] = [
-      { id:ROOM_ID_1, checkout_order_id:null, batches:{program_id:MSG_ID_1}, user_id: studentId, batch_id: BATCH_ID_A, status: 'aktif', tier: 'bootcamp', users: { id: studentId, full_name: 'Buyer Role Null', email: 'b@ex.com', avatar_url: null, role: null } },
+      { id:ROOM_ID_1, checkout_order_id:null, batches:{program_id:MSG_ID_1}, user_id: studentId, batch_id: BATCH_ID_A, status: 'aktif', tier: 'bootcamp', users: { id: studentId, full_name: 'Student', email: 'b@ex.com', avatar_url: null, role: 'siswa' } },
       // Duplicate in batch B
-      { id:ROOM_ID_2, checkout_order_id:null, batches:{program_id:MSG_ID_1}, user_id: studentId, batch_id: BATCH_ID_B, status: 'aktif', tier: 'expert', users: { id: studentId, full_name: 'Buyer Role Null', email: 'b@ex.com', avatar_url: null, role: null } },
+      { id:ROOM_ID_2, checkout_order_id:null, batches:{program_id:MSG_ID_1}, user_id: studentId, batch_id: BATCH_ID_B, status: 'aktif', tier: 'expert', users: { id: studentId, full_name: 'Student', email: 'b@ex.com', avatar_url: null, role: 'siswa' } },
     ];
 
     const { getAvailableStudentsForMentorSession } = h.load('accessHelper');
@@ -852,7 +852,7 @@ describe('SUITE 5: Mentor Directory Caller Identity, Defensive Filters & Malform
 
     assert.equal(students.length, 1);
     assert.equal(students[0].id, studentId);
-    assert.equal(students[0].name, 'Buyer Role Null');
+    assert.equal(students[0].name, 'Student');
   });
 
   test('getAvailableStudentsForMentor: returns minimal DTO with exact expected fields only', async () => {
