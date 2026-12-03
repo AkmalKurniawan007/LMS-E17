@@ -223,8 +223,8 @@ const BATCH = '00000000-0000-4000-8000-0000000000b1';
 const placedRow = { ...row, placement: { state: 'placed', batchId: BATCH }, batchName: 'Batch 7', canonicalPayment: { ...dto, placementState: 'active' } };
 const hrefs = tree => nodes(tree).filter(n => n.type === 'a').map(n => n.props.href);
 for (const [locale, enter, material, details, status] of [
-  ['id', 'Masuk Kelas', 'Buka materi sesuai hak tervalidasi', 'Lihat detail pembayaran', /Pembayaran diterima · materi tersedia · kelas aktif/],
-  ['en', 'Enter class', 'Open materials per verified access', 'View payment details', /Payment received · materials available · class active/],
+  ['id', 'Masuk Kelas', 'Tonton Video', 'Lihat detail pembayaran', /Pembayaran diterima · materi tersedia · kelas aktif/],
+  ['en', 'Enter class', 'Watch Videos', 'View payment details', /Payment received · materials available · class active/],
 ]) test(`placed class renders exactly one merged card with all four actions (${locale})`, async () => {
   const tree = await ready(harness({ locale, cards: cards({ orders: [placedRow] }) }));
   const sections = nodes(tree).filter(n => n.type === 'section' && /Course A/.test(text(n)) && nodes(n).some(m => m.type === 'a' && m.props.href === `/pembeli/payment/${ORDER}`));
@@ -237,7 +237,7 @@ for (const [locale, enter, material, details, status] of [
   assert.ok(card);
   assert.match(text(card), status);
   assert.ok(nodes(card).some(n => n.type === 'a' && text(n).trim() === details && n.props.href === `/pembeli/payment/${ORDER}`));
-  assert.ok(nodes(card).some(n => n.type === 'a' && n.props.href === `/belajar-mandiri/${PROGRAM}`));
+  assert.ok(nodes(card).some(n => n.type === 'a' && n.props.href === `/belajar-mandiri/${PROGRAM}` && text(n).trim() === material));
   const enterLinks = nodes(card).filter(n => n.type === 'a' && text(n).trim() === enter);
   assert.equal(enterLinks.length, 1);
   assert.equal(enterLinks[0].props.href, '/siswa');
@@ -275,7 +275,7 @@ test('Kelas Saya counts paid Paket 1 and waiting Paket 2 in Active Classes, not 
     assert.ok(card, `${order.tier_label} must be inside Active Classes`);
     assert.match(text(card), message);
     assert.ok(nodes(card).some(n => n.type === 'p' && text(n) === order.tier_label));
-    assert.ok(nodes(card).some(n => n.type === 'a' && n.props.href === `/belajar-mandiri/${PROGRAM}`));
+    assert.ok(nodes(card).some(n => n.type === 'a' && n.props.href === `/belajar-mandiri/${PROGRAM}` && text(n).trim() === 'Watch Videos'));
     assert.equal(hrefs(tree).filter(href => href === `/pembeli/payment/${order.id}`).length, 1);
     assert.equal(nodes(card).some(n => n.props.role === 'status' && text(n) === 'Waiting for class schedule'), order === paket2);
     assert.ok(!hrefs(card).some(href => href.startsWith('/siswa')));
