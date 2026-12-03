@@ -92,7 +92,7 @@ export function Sidebar({ role, tier, classAssignmentTier = 'junior', className,
         studentItems.push(
           { name: "Pesan & Diskusi", href: "/siswa/messages", icon: MessageSquare },
           assignmentsLocked ? { name: "Tugas Harian", href: "/siswa/courses?locked=assignments", icon: Lock } : { name: "Tugas Harian", href: "/siswa/assignments", icon: CheckSquare },
-          { name: "Proyek Akhir", href: "/siswa/projects", icon: Trophy },
+          { name: "Proyek Akhir", href: "/siswa/projects", icon: assignmentsLocked ? Lock : Trophy },
           assignmentsLocked ? { name: "Portofolio", href: "/siswa/courses?locked=portfolio", icon: Lock } : { name: "Portofolio", href: "/siswa/portfolio", icon: FileText },
           { name: "Sertifikat", href: "/siswa/certificates", icon: Award },
           { name: "Tiket Bantuan", href: "/siswa/helpdesk", icon: Ticket },

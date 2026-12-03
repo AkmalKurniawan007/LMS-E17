@@ -51,10 +51,10 @@ Keterangan kolom **Siapa**: **P** = pengguna (keputusan/akses/dashboard), **A** 
 |---|---|---|
 | D1 | Daftar, OTP, login Google, reset password di domain asli | **Lulus (dikonfirmasi pengguna)** |
 | D2 | Bayar Paket 2 dengan tab pembeli ditutup → status lunas lewat notifikasi Midtrans → email konfirmasi pembeli/Admin terkirim | **Lulus fungsi di Sandbox**: webhook mencatat Lunas; email pembeli diterima, email Admin diterima di Spam |
-| D3 | Paket 3: bayar → masuk batch → kirim proyek akhir → dinilai mentor | Belum |
-| D4 | Paket 1: beli modul → video sesuai modul → masa akses tampil | Belum |
+| D3 | Paket 3: bayar → masuk batch → kirim proyek akhir → dinilai mentor | **Lulus 3 Des** (Batch BNSP Frontend Bulan Desember): buka pendaftaran menempatkan otomatis 2 pembeli Paket 2 yang menunggu; pembeli Paket 3 uji masuk otomatis; 2 proyek akhir terkirim (1 baris per tugas) dan dinilai mentor, nilai+catatan tampil di siswa. Catatan: satu toast "Gagal menyimpan pengumpulan tugas" pada Test 2 — data menunjukkan Test 2 sudah tersimpan sekali (teks tersimpan = awalan teks di form), jadi itu kiriman kedua yang ditolak aturan 1 kiriman per tugas; pesan error bisa diperjelas |
+| D4 | Paket 1: beli modul → video sesuai modul → masa akses tampil | Sebagian: pembelian modul lunas, kartu tampil di Kelas Aktif (commit 2814d3b, dicek pengguna "aman") |
 | D5 | Chat batch dan tautan live (Gabung Meeting, Mulai Sesi sesuai jadwal, absen) | Belum |
-| D6 | Tampilan HP (Kelas Saya, Akses Video, Materi Belajar, checkout) | Belum |
+| D6 | Tampilan HP (Kelas Saya, Akses Video, Materi Belajar, checkout) | Belum — pengguna menemukan beberapa bagian UI mobile (selain Kelas Saya) bermasalah 2 Des; ditunda, kumpulkan screenshot |
 | D7 | Satu pembayaran produksi nominal kecil sebelum dibuka untuk umum | Belum |
 
 ## E. Bisa menyusul setelah rilis

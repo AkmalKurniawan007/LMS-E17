@@ -49,6 +49,24 @@ test('sidebar changes only the assignment and portfolio links; upgraded access o
   assert.ok(locked.includes('/siswa/courses?locked=portfolio'))
   assert.deepEqual(upgraded, locked.map(href => href === '/siswa/courses?locked=assignments' ? '/siswa/assignments' : href === '/siswa/courses?locked=portfolio' ? '/siswa/portfolio' : href))
   assert.ok(upgraded.includes('/siswa/courses?locked=bnsp'))
+  const icon = (classAssignmentTier, name) => {
+    let found
+    function walk(node) {
+      if (Array.isArray(node)) return node.forEach(walk)
+      if (!node?.props) return
+      if (node.type === 'link' && node.props.href === '/siswa/projects') found = node
+      walk(node.props.children)
+    }
+    walk(Sidebar({ role: 'Siswa', tier: 'expert', classAssignmentTier }))
+    return JSON.stringify(found).includes(`"${name}"`)
+  }
+  assert.ok(icon('expert', 'Lock'), 'Paket 2 sees a locked Proyek Akhir menu')
+  assert.ok(icon('complete', 'Trophy') && !icon('complete', 'Lock'))
+})
+
+test('duplicate submission explains the answer was already sent', () => {
+  assert.match(read(siswa + 'assignments/bnsp-actions.ts'),
+    /subError\?\.code === '23505'[\s\S]{0,80}Jawaban untuk tugas ini sudah terkirim/)
 })
 
 test('regular task and both regular quiz actions require class_assignments for the item batch', () => {

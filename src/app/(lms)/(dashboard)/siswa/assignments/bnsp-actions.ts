@@ -81,6 +81,8 @@ async function submitTask(taskId: string, fileUrl: string, submissionType: Submi
     .select('id')
     .single()
 
+  // Unique (task_id, user_id): a second send of the same task, e.g. a double click.
+  if (subError?.code === '23505') throw new Error('Jawaban untuk tugas ini sudah terkirim. Muat ulang halaman untuk melihatnya.')
   if (subError || !submission?.id) throw new Error('Gagal menyimpan pengumpulan tugas.')
   if (!isBnsp) return { success: true, submissionId: submission.id } as const
 
