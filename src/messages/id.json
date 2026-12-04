@@ -1051,6 +1051,8 @@
     "tier_access": "Akses {tier}",
     "locked_desc": "Materi ini belum termasuk dalam hak akses paket atau modul yang Anda miliki.",
     "video_title": "Video Pembelajaran",
+    "read_more": "Baca selengkapnya",
+    "show_less": "Ringkas",
     "locked": "Terkunci",
     "access_status": "Status Akses",
     "year": "Tahun {year}",

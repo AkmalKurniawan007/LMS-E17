@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useTransition } from "react";
+import React, { useState, useEffect, useId, useRef, useTransition } from "react";
 import { 
   PlayCircle, 
   ArrowLeft, 
@@ -93,6 +93,34 @@ export default function ClassVideoPlayer({
 
   const activeItem = playlist.find(i => i.id === activeItemId) || null;
   const activeIndex = playlist.findIndex(i => i.id === activeItemId);
+  const description = activeItem?.description || program.description;
+  const descriptionId = useId();
+  const descriptionRef = useRef<HTMLParagraphElement>(null);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [descriptionOverflows, setDescriptionOverflows] = useState(false);
+
+  useEffect(() => {
+    const paragraph = descriptionRef.current;
+    if (!paragraph) {
+      setDescriptionOverflows(false);
+      return;
+    }
+
+    const measure = () => {
+      const previewHeight = 3 * parseFloat(getComputedStyle(paragraph).lineHeight);
+      setDescriptionOverflows(paragraph.scrollHeight > Math.ceil(previewHeight));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(paragraph);
+    return () => observer.disconnect();
+  }, [description]);
+
+  const selectLesson = (id: string) => {
+    if (id === activeItemId) return;
+    setDescriptionExpanded(false);
+    setActiveItemId(id);
+  };
 
   const activeModuleId = activeItem?.type === 'modular' && !activeItem.isLocked
     ? activeItem.moduleId?.toLowerCase()
@@ -174,6 +202,28 @@ export default function ClassVideoPlayer({
   };
 
   const embedUrl = videoUrl ? getEmbedUrl(videoUrl) : "";
+  const lessonHeading = (
+    <>
+      <div className="flex flex-wrap items-center gap-3 mb-3">
+        <span className="bg-[var(--color-signal)] text-[var(--color-ink)] text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full">
+          {activeItem?.moduleTitle ? `${activeItem.moduleTitle} • ` : ''}Sesi {activeIndex >= 0 ? activeIndex + 1 : 1}
+        </span>
+        {activeItem?.duration && (
+          <span className="text-white/60 text-sm font-medium flex items-center gap-1.5">
+            <Clock className="w-4 h-4" /> {activeItem.duration}
+          </span>
+        )}
+        {activeItem?.isLocked && (
+          <span className="bg-white/10 text-white/70 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full flex items-center gap-1 border border-white/10">
+            <Lock className="w-3 h-3 text-[var(--color-signal)]" /> {t("locked")}
+          </span>
+        )}
+      </div>
+      <h1 className="text-3xl md:text-4xl font-extrabold text-white leading-tight mb-4 tracking-tight">
+        {activeItem?.title || program.name}
+      </h1>
+    </>
+  );
 
   return (
     <div className="min-h-screen bg-[var(--color-ink)] flex flex-col font-sans selection:bg-[var(--color-signal)] selection:text-[var(--color-ink)]">
@@ -205,7 +255,8 @@ export default function ClassVideoPlayer({
       <div className="w-full bg-black relative pt-20 pb-8 lg:pt-24 lg:pb-12 shadow-2xl">
         <div className="absolute inset-0 bg-gradient-to-b from-[var(--color-ink)]/20 via-transparent to-[var(--color-ink)] pointer-events-none" />
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          
+          <div className="lg:hidden">{lessonHeading}</div>
+
           {/* Main Player Container */}
           <div className="w-full bg-[#0a0f1c] aspect-video rounded-2xl overflow-hidden border border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.5)] relative group">
             {videoLoading || isPending ? (
@@ -258,28 +309,30 @@ export default function ClassVideoPlayer({
           
           {/* Video Metadata Panel */}
           <div className="mt-8 flex flex-col lg:flex-row gap-8 items-start justify-between">
-            <div className="flex-1">
-              <div className="flex flex-wrap items-center gap-3 mb-3">
-                <span className="bg-[var(--color-signal)] text-[var(--color-ink)] text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full">
-                  {activeItem?.moduleTitle ? `${activeItem.moduleTitle} • ` : ''}Sesi {activeIndex >= 0 ? activeIndex + 1 : 1}
-                </span>
-                {activeItem?.duration && (
-                  <span className="text-white/60 text-sm font-medium flex items-center gap-1.5">
-                    <Clock className="w-4 h-4" /> {activeItem.duration}
-                  </span>
-                )}
-                {activeItem?.isLocked && (
-                  <span className="bg-white/10 text-white/70 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full flex items-center gap-1 border border-white/10">
-                    <Lock className="w-3 h-3 text-[var(--color-signal)]" /> {t("locked")}
-                  </span>
-                )}
-              </div>
-              <h1 className="text-3xl md:text-4xl font-extrabold text-white leading-tight mb-4 tracking-tight">
-                {activeItem?.title || program.name}
-              </h1>
-              <p className="text-lg text-white/70 leading-relaxed max-w-3xl font-light">
-                {activeItem?.description || program.description}
-              </p>
+            <div className="w-full lg:w-auto flex-1">
+              <div className="hidden lg:block">{lessonHeading}</div>
+              {description?.trim() && (
+                <>
+                  <p
+                    id={descriptionId}
+                    ref={descriptionRef}
+                    className={`text-lg text-white/70 leading-relaxed max-w-3xl font-light${descriptionExpanded ? "" : " max-lg:line-clamp-3"}`}
+                  >
+                    {description}
+                  </p>
+                  {descriptionOverflows && (
+                    <button
+                      type="button"
+                      className="min-h-11 text-sm font-semibold text-[var(--color-signal)] underline focus-visible:outline-2 focus-visible:outline-offset-2 lg:hidden"
+                      aria-expanded={descriptionExpanded}
+                      aria-controls={descriptionId}
+                      onClick={() => setDescriptionExpanded(expanded => !expanded)}
+                    >
+                      {t(descriptionExpanded ? "show_less" : "read_more")}
+                    </button>
+                  )}
+                </>
+              )}
             </div>
             
             {/* Action / Expiry Card */}
@@ -349,7 +402,7 @@ export default function ClassVideoPlayer({
               variant="outline"
               className="bg-transparent border-white/20 text-white hover:bg-white/10 w-10 h-10 p-0 rounded-full disabled:opacity-30"
               onClick={() => {
-                if (activeIndex > 0) setActiveItemId(playlist[activeIndex - 1].id);
+                if (activeIndex > 0) selectLesson(playlist[activeIndex - 1].id);
               }}
               disabled={activeIndex <= 0}
               title={t("prev")}
@@ -360,7 +413,7 @@ export default function ClassVideoPlayer({
               variant="outline"
               className="bg-transparent border-white/20 text-white hover:bg-white/10 w-10 h-10 p-0 rounded-full disabled:opacity-30"
               onClick={() => {
-                if (activeIndex < playlist.length - 1) setActiveItemId(playlist[activeIndex + 1].id);
+                if (activeIndex < playlist.length - 1) selectLesson(playlist[activeIndex + 1].id);
               }}
               disabled={activeIndex >= playlist.length - 1}
               title={t("next")}
@@ -383,7 +436,7 @@ export default function ClassVideoPlayer({
             return (
               <button 
                 key={item.id}
-                onClick={() => setActiveItemId(item.id)}
+                onClick={() => selectLesson(item.id)}
                 className={`group text-left relative bg-[#131936] rounded-2xl border p-5 flex flex-col h-[190px] transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-[var(--color-signal)]/10 overflow-hidden cursor-pointer ${
                   isActive 
                     ? "border-[var(--color-signal)] ring-1 ring-[var(--color-signal)]" 

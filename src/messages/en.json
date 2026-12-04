@@ -1051,6 +1051,8 @@
     "tier_access": "{tier} Access",
     "locked_desc": "This lesson is not included in your package or module access yet.",
     "video_title": "Lesson Video",
+    "read_more": "Read more",
+    "show_less": "Show less",
     "locked": "Locked",
     "access_status": "Access Status",
     "year": "Year {year}",
