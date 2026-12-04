@@ -149,8 +149,9 @@ const videoPackageOf = (tierType: string): VideoAccessPackage => (tierType === "
 function TiersEditor({ tiers, programId, onRefresh }: { tiers: MarketingProgramTier[]; programId: string; onRefresh: () => void }) {
   const [localTiers, setLocalTiers] = React.useState(tiers)
   const [status, setStatus] = React.useState<SaveStatus>("idle")
-  // Months as typed text; empty = "Selamanya". Applies to NEW purchases only.
+  // Empty selection = "Selamanya". Keep saved values so a legacy duration can be reselected before saving.
   const [months, setMonths] = React.useState<Record<VideoAccessPackage, string> | null>(null)
+  const [savedMonths, setSavedMonths] = React.useState<typeof months>(null)
   const [monthsError, setMonthsError] = React.useState("")
 
   React.useEffect(() => {
@@ -164,7 +165,9 @@ function TiersEditor({ tiers, programId, onRefresh }: { tiers: MarketingProgramT
       if (cancelled) return
       if (!res.success) { setMonthsError(res.error); return }
       const text = (v: number | null) => (v === null ? "" : String(v))
-      setMonths({ module: text(res.durations.module), expert: text(res.durations.expert), complete: text(res.durations.complete) })
+      const loaded = { module: text(res.durations.module), expert: text(res.durations.expert), complete: text(res.durations.complete) }
+      setMonths(loaded)
+      setSavedMonths(loaded)
     }).catch(() => { if (!cancelled) setMonthsError("Gagal memuat masa akses video.") })
     return () => { cancelled = true }
   }, [programId])
@@ -233,6 +236,7 @@ function TiersEditor({ tiers, programId, onRefresh }: { tiers: MarketingProgramT
         for (const { pkg, raw } of parsed) {
           const res = await setVideoAccessDuration({ programId, package: pkg, months: raw === "" ? null : Number(raw) })
           if (!res.success) { hasError = true; setMonthsError(res.error || "Gagal menyimpan masa akses video.") }
+          else setSavedMonths(prev => prev && { ...prev, [pkg]: raw })
         }
       }
     }
@@ -267,6 +271,8 @@ function TiersEditor({ tiers, programId, onRefresh }: { tiers: MarketingProgramT
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {localTiers.map((local, idx) => {
+          const videoPackage = videoPackageOf(local.tier_type)
+          const saved = savedMonths?.[videoPackage] ?? ""
           const colorClass = TIER_COLORS[local.tier_type] ?? "bg-slate-50 border-slate-200 text-slate-700"
           const featuresArr = Array.isArray(local.features) ? local.features : (typeof local.features === 'string' ? (local.features as any).split('\n').filter(Boolean) : [])
           const excludesArr = Array.isArray(local.excludes) ? local.excludes : (typeof local.excludes === 'string' ? (local.excludes as any).split('\n').filter(Boolean) : [])
@@ -344,21 +350,23 @@ function TiersEditor({ tiers, programId, onRefresh }: { tiers: MarketingProgramT
 
               <div className="space-y-1.5">
                 <label htmlFor={`video-months-${local.tier_type}`} className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block flex items-center gap-1.5"><Clock className="w-3 h-3 text-blue-500" /> Masa akses video (bulan)</label>
-                <input
+                <select
                   id={`video-months-${local.tier_type}`}
-                  type="text"
-                  inputMode="numeric"
-                  disabled={!months}
-                  placeholder="Selamanya"
+                  disabled={!months || status === "saving"}
                   aria-describedby={`video-months-help-${local.tier_type}`}
-                  value={months ? months[videoPackageOf(local.tier_type)] : ""}
+                  value={months?.[videoPackage] ?? "unavailable"}
                   onChange={e => {
-                    const raw = e.target.value.replace(/\D/g, "").slice(0, 3)
-                    setMonths(prev => (prev ? { ...prev, [videoPackageOf(local.tier_type)]: raw } : prev))
+                    const value = e.target.value
+                    setMonths(prev => prev && { ...prev, [videoPackage]: value })
                   }}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white font-mono font-semibold shadow-sm focus:ring-2 focus:ring-blue-400 focus:border-blue-400 focus:outline-none transition-all disabled:opacity-60"
-                />
-                <p id={`video-months-help-${local.tier_type}`} className="text-[11px] text-slate-500">Kosong = Selamanya. Dihitung dari waktu pembayaran lunas; hanya berlaku untuk pembelian baru.</p>
+                >
+                  {!months && <option value="unavailable" disabled>Belum tersedia</option>}
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map(n => <option key={n} value={String(n)}>{n} bulan</option>)}
+                  {months && Number(saved) > 12 && <option value={saved}>{saved} bulan</option>}
+                  <option value="">Selamanya</option>
+                </select>
+                <p id={`video-months-help-${local.tier_type}`} className="text-[11px] text-slate-500">Dihitung dari waktu pembayaran lunas; hanya berlaku untuk pembelian baru.</p>
               </div>
 
               <div className="space-y-5 pt-1">
