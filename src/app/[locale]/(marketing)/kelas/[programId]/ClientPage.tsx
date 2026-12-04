@@ -94,6 +94,14 @@ export default function ClassVideoPlayer({
   const activeItem = playlist.find(i => i.id === activeItemId) || null;
   const activeIndex = playlist.findIndex(i => i.id === activeItemId);
 
+  const activeModuleId = activeItem?.type === 'modular' && !activeItem.isLocked
+    ? activeItem.moduleId?.toLowerCase()
+    : undefined;
+  const accessExpiresAt = userAccess.isFullAccess
+    ? userAccess.expiresAt
+    : activeModuleId ? userAccess.moduleExpiries[activeModuleId] : undefined;
+  const showAccessStatus = userAccess.role === 'admin' || userAccess.role === 'mentor' || accessExpiresAt !== undefined;
+
   // Video playback state
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoLoading, setVideoLoading] = useState(false);
@@ -275,7 +283,7 @@ export default function ClassVideoPlayer({
             </div>
             
             {/* Action / Expiry Card */}
-            <div className="w-full lg:w-[320px] shrink-0 flex flex-col gap-4">
+            {showAccessStatus && <div className="w-full lg:w-[320px] shrink-0 flex flex-col gap-4">
               <div className="bg-white/5 border border-white/10 rounded-2xl p-5 backdrop-blur-xl relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-24 h-24 bg-[var(--color-signal)]/10 blur-[30px] rounded-full translate-x-1/2 -translate-y-1/2" />
                 
@@ -303,16 +311,16 @@ export default function ClassVideoPlayer({
                       <div className="text-sky-400 text-xs font-semibold">{t("related_batch")}</div>
                     </div>
                   </div>
-                ) : userAccess.expiresAt ? (
+                ) : accessExpiresAt ? (
                   <div>
                     <div className="text-3xl font-black text-white tracking-tighter mb-1">
-                      {new Date(userAccess.expiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                      {new Date(accessExpiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
                     </div>
                     <div className="text-[var(--color-signal)] text-sm font-semibold">
-                      {t("year", { year: new Date(userAccess.expiresAt).getFullYear() })}
+                      {t("year", { year: new Date(accessExpiresAt).getFullYear() })}
                     </div>
                   </div>
-                ) : (
+                ) : accessExpiresAt === null && (
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-[var(--color-signal)]/20 flex items-center justify-center">
                       <Sparkles className="w-5 h-5 text-[var(--color-signal)]" />
@@ -324,7 +332,7 @@ export default function ClassVideoPlayer({
                   </div>
                 )}
               </div>
-            </div>
+            </div>}
           </div>
         </div>
       </div>
