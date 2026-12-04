@@ -141,7 +141,7 @@ test('canonical card never infers payment or learning access from an unverified 
   assert.match(text(tree), /belum terverifikasi.*jangan membayar ulang/);
   const links = nodes(tree).filter(n => n.type === 'a').map(n => n.props.href);
   assert.ok(links.includes(`/pembeli/payment/${ORDER}`));
-  assert.ok(!links.some(href => href.startsWith('/belajar-mandiri/') || href === '/siswa/courses'));
+  assert.ok(!links.some(href => /^\/(?:kelas|belajar-mandiri)\//.test(href) || href === '/siswa/courses'));
 });
 
 const closedPayment = { ...dto, paymentState: 'closed', materialState: 'unavailable' };
@@ -152,7 +152,7 @@ for (const status of ['expired', 'cancelled']) {
     const oldOrder = { ...row, id: OTHER, tier_label: 'Old QRIS', status, canonicalPayment: { ...closedPayment, orderId: OTHER } };
     const tree = await ready(harness({ cards: cards({ orders: [oldOrder, row] }) }));
     assert.ok(paymentLink(tree, ORDER));
-    assert.ok(nodes(tree).some(n => n.type === 'a' && n.props.href === `/belajar-mandiri/${PROGRAM}`));
+    assert.ok(nodes(tree).some(n => n.type === 'a' && n.props.href === `/kelas/${PROGRAM}`));
     assert.doesNotMatch(text(tree), /Old QRIS/);
     assert.equal(paymentLink(tree, OTHER), undefined);
   });
@@ -173,7 +173,7 @@ for (const [scenario, status, canonicalPayment] of [
     const tree = await ready(harness({ cards: cards({ orders: [{ ...row, status, canonicalPayment }] }) }));
     assert.match(text(tree), /Course A/);
     assert.ok(paymentLink(tree, ORDER));
-    if (canonicalPayment === dto) assert.ok(nodes(tree).some(n => n.type === 'a' && n.props.href === `/belajar-mandiri/${PROGRAM}`));
+    if (canonicalPayment === dto) assert.ok(nodes(tree).some(n => n.type === 'a' && n.props.href === `/kelas/${PROGRAM}`));
   });
 }
 
@@ -203,11 +203,11 @@ for (const tier of ['junior', 'expert', 'complete']) {
   test(`canonical paid ${tier} without placement offers materials, not LMS`, async () => {
     const h = harness({ cards: cards({ orders: [{ ...row, tier_type: tier, canonicalPayment: { ...dto, tierType: tier } }] }) });
     const hrefs = nodes(await ready(h)).filter(n => n.type === 'a').map(n => n.props.href);
-    assert.ok(hrefs.includes(`/belajar-mandiri/${PROGRAM}`));
-    assert.ok(!hrefs.some(href => /\/(?:dashboard|siswa)(?:\/|$)/.test(href)));
+    assert.ok(hrefs.includes(`/kelas/${PROGRAM}`));
+    assert.ok(!hrefs.some(href => /\/(?:dashboard|siswa|belajar-mandiri)(?:\/|$)/.test(href)));
   });
 }
-for(const material of ['available','unavailable'])test('actual learner canonical '+material+' separates materials from placement',async()=>{const h=harness({cards:cards({orders:[{...row,canonicalPayment:{...dto,materialState:material}}]})});const tree=await ready(h);assert.match(text(tree),material==='available'?/materi tersedia · menunggu penempatan/:/materi belum tersedia/);assert.equal(nodes(tree).some(n=>n.type==='a'&&n.props.href===`/belajar-mandiri/${PROGRAM}`),material==='available');assert.equal(nodes(tree).some(n=>n.type==='a'&&['/dashboard','/siswa/courses'].includes(n.props.href)),false);});
+for(const material of ['available','unavailable'])test('actual learner canonical '+material+' separates materials from placement',async()=>{const h=harness({cards:cards({orders:[{...row,canonicalPayment:{...dto,materialState:material}}]})});const tree=await ready(h);assert.match(text(tree),material==='available'?/materi tersedia · menunggu penempatan/:/materi belum tersedia/);assert.equal(nodes(tree).some(n=>n.type==='a'&&n.props.href===`/kelas/${PROGRAM}`),material==='available');assert.equal(nodes(tree).some(n=>n.type==='a'&&['/dashboard','/siswa/courses'].includes(n.props.href)),false);});
 test('actual learner independent video survives canonical withheld order',async()=>{const h=harness({cards:cards({orders:[{...row,canonicalPayment:{...dto,materialState:'unavailable'}}],videos:[{program_id:PROGRAM,tier:'junior',granted_at:'2026-01-01',expires_at:null}]})});assert.match(text(await ready(h)),/Self Paced/);});
 test('actual learner delayed owner projection cannot restore header/cards after auth flip',async()=>{let resolve;const h=harness({cards:()=>new Promise(r=>resolve=r)});h.render(page);await h.settle();h.emitAuth('SIGNED_IN',OTHER);h.emitAuth('TOKEN_REFRESHED',USER);resolve(cards({enrollments:[{tier:'expert',batches:{program_id:OTHER}}]}));await h.settle();const tree=h.render(page);assert.doesNotMatch(text(tree),/Course A/);const header=nodes(tree).find(n=>n.type==='header');assert.equal(header.props.hasLmsAccess,false);assert.equal(header.props.isLoggedIn,false);});
 test('actual parent payment delayed A instructions cannot mount after logout and same-owner sign-in',async()=>{let resolve;const h=harness({order:()=>new Promise(r=>resolve=r)});h.render(paymentPage,{params:{orderId:ORDER}});await h.settle();h.emitAuth('SIGNED_OUT',null);h.emitAuth('SIGNED_IN',USER);resolve({success:true,order:{id:ORDER,status:'awaiting_payment',amount:200000,payment_method:'midtrans',midtransPayment:{...dto,paymentState:'awaiting_payment',canPay:true,instructions:{mode:'snap',token:'owner-A',clientKey:'SB-Mid-client-test',redirectUrl:'https://app.sandbox.midtrans.com/snap/v2/vtweb/owner-A'}}}});await h.settle();const tree=h.render(paymentPage,{params:{orderId:ORDER}});assert.match(text(tree),/Sesi berubah/);assert.doesNotMatch(JSON.stringify(tree),/owner-A/);});
@@ -232,12 +232,12 @@ for (const [locale, enter, material, details, status] of [
   assert.equal(nodes(tree).filter(n => n.type === 'h2' && text(n) === 'Course A').length, 0);
   assert.equal(nodes(tree).filter(n => n.type === 'h3' && text(n) === 'Course A').length, 1);
   assert.equal(hrefs(tree).filter(h => h === `/pembeli/payment/${ORDER}`).length, 1);
-  assert.equal(hrefs(tree).filter(h => h === `/belajar-mandiri/${PROGRAM}`).length, 1);
+  assert.equal(hrefs(tree).filter(h => h === `/kelas/${PROGRAM}`).length, 1);
   const card = nodes(tree).find(n => n.type === 'div' && nodes(n).some(m => m.type === 'h3' && text(m) === 'Course A') && nodes(n).some(m => m.type === 'a' && m.props.href === '/siswa'));
   assert.ok(card);
   assert.match(text(card), status);
   assert.ok(nodes(card).some(n => n.type === 'a' && text(n).trim() === details && n.props.href === `/pembeli/payment/${ORDER}`));
-  assert.ok(nodes(card).some(n => n.type === 'a' && n.props.href === `/belajar-mandiri/${PROGRAM}` && text(n).trim() === material));
+  assert.ok(nodes(card).some(n => n.type === 'a' && n.props.href === `/kelas/${PROGRAM}` && text(n).trim() === material));
   const enterLinks = nodes(card).filter(n => n.type === 'a' && text(n).trim() === enter);
   assert.equal(enterLinks.length, 1);
   assert.equal(enterLinks[0].props.href, '/siswa');
@@ -249,7 +249,7 @@ test('placed class with unverified payment still merges, without materials', asy
   const tree = await ready(harness({ cards: cards({ orders: [{ ...placedRow, canonicalPayment: undefined }] }) }));
   assert.equal(nodes(tree).filter(n => n.type === 'h2' && text(n) === 'Course A').length, 0);
   assert.match(text(tree), /belum terverifikasi/);
-  assert.ok(!hrefs(tree).some(h => h.startsWith('/belajar-mandiri/')));
+  assert.ok(!hrefs(tree).some(h => /^\/(?:kelas|belajar-mandiri)\//.test(h)));
 });
 
 test('Kelas Saya counts paid Paket 1 and waiting Paket 2 in Active Classes, not an unpaid order', async () => {
@@ -275,7 +275,7 @@ test('Kelas Saya counts paid Paket 1 and waiting Paket 2 in Active Classes, not 
     assert.ok(card, `${order.tier_label} must be inside Active Classes`);
     assert.match(text(card), message);
     assert.ok(nodes(card).some(n => n.type === 'p' && text(n) === order.tier_label));
-    assert.ok(nodes(card).some(n => n.type === 'a' && n.props.href === `/belajar-mandiri/${PROGRAM}` && text(n).trim() === 'Watch Videos'));
+    assert.ok(nodes(card).some(n => n.type === 'a' && n.props.href === `/kelas/${PROGRAM}` && text(n).trim() === 'Watch Videos'));
     assert.equal(hrefs(tree).filter(href => href === `/pembeli/payment/${order.id}`).length, 1);
     assert.equal(nodes(card).some(n => n.props.role === 'status' && text(n) === 'Waiting for class schedule'), order === paket2);
     assert.ok(!hrefs(card).some(href => href.startsWith('/siswa')));
@@ -285,7 +285,7 @@ test('Kelas Saya counts paid Paket 1 and waiting Paket 2 in Active Classes, not 
   assert.notEqual(unpaidCard, active);
   assert.ok(elements.indexOf(unpaidCard) < elements.findIndex(n => n.type === 'h1' && text(n) === 'My Classes'));
   assert.match(text(unpaidCard), /Waiting for payment.*do not make a new payment/);
-  assert.ok(!hrefs(unpaidCard).some(href => href.startsWith('/belajar-mandiri/')));
+  assert.ok(!hrefs(unpaidCard).some(href => /^\/(?:kelas|belajar-mandiri)\//.test(href)));
 });
 
 test('owner mismatch hides the merged placed-class card', async () => {
