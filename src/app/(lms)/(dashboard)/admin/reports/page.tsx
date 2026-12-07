@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx'
 import { formatAdminCertificateDateShort } from "@/lib/admin-certificate-date"
 import { getBatchGradeReport } from "../grades/actions"
 import { gradeReportToSheetRows } from "@/lib/grade-report"
+import { getAverageAttendance } from "./attendance/actions"
 
 // Stat Card Component
 function StatCard({ icon: Icon, label, value, subtext, color }: any) {
@@ -42,7 +43,7 @@ export default function AdminReportsPage() {
   // Stats state
   const [stats, setStats] = React.useState({
     totalStudents: 0,
-    avgAttendance: 0,
+    avgAttendance: 'Tidak tersedia' as number | string,
     graduationRate: 0,
     certificatesIssued: 0
   })
@@ -81,13 +82,7 @@ export default function AdminReportsPage() {
         .select('*', { count: 'exact', head: true })
         .eq('status', 'aktif')
 
-      // Average attendance
-      const { data: enrollments } = await supabase
-        .from('enrollments')
-        .select('attendance_percentage')
-      const avgAtt = enrollments && enrollments.length > 0
-        ? Math.round(enrollments.reduce((sum: any, e: any) => sum + (e.attendance_percentage || 0), 0) / enrollments.length)
-        : 0
+      const attendance = await getAverageAttendance().catch(() => null)
 
       // Graduation rate
       const { count: graduated } = await supabase
@@ -109,7 +104,7 @@ export default function AdminReportsPage() {
 
       setStats({
         totalStudents: totalStudents || 0,
-        avgAttendance: avgAtt,
+        avgAttendance: attendance?.error === null ? attendance.data ?? 'Belum ada data' : 'Tidak tersedia',
         graduationRate: gradRate,
         certificatesIssued: certs || 0
       })
@@ -278,7 +273,9 @@ export default function AdminReportsPage() {
           <StatCard
             icon={Activity}
             label="Rata-rata Kehadiran"
-            value={`${stats.avgAttendance}%`}
+            value={typeof stats.avgAttendance === 'number'
+              ? `${stats.avgAttendance}%`
+              : <span className="block text-base">{stats.avgAttendance}</span>}
             subtext="Persentase global"
             color="emerald"
           />

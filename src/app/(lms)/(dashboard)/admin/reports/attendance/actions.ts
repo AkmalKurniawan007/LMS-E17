@@ -12,6 +12,24 @@ import {
 
 const ADMIN_ONLY = 'Akses ditolak: rekap presensi hanya untuk admin.'
 
+export async function getAverageAttendance(): Promise<{ data: number | null; error: string | null }> {
+  const auth = await verifyAdminSensitiveRead()
+  if (!auth.ok) return { data: null, error: ADMIN_ONLY }
+
+  try {
+    const result = await auth.sessionClient.rpc('admin_average_attendance_v1')
+    if (result?.status === 200 && result.error === null) {
+      const { data } = result
+      if (data === null || (typeof data === 'number' && Number.isInteger(data) && data >= 0 && data <= 100)) {
+        return { data, error: null }
+      }
+    }
+  } catch {
+    // Kegagalan transport memakai pesan yang sama dengan respons RPC yang gagal.
+  }
+  return { data: null, error: 'Rata-rata kehadiran belum dapat dimuat.' }
+}
+
 export type AttendanceBatchOption = {
   id: string
   name: string

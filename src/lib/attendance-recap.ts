@@ -36,7 +36,7 @@ export type AttendanceRecap = {
     statusLabel: string
     cells: RecapCell[]
     attended: number
-    /** Nilai enrollments.attendance_percentage di DB (diisi trigger), null bila belum ada. */
+    /** Nilai enrollments.attendance_percentage yang sah, null bila kosong atau di luar rentang. */
     storedPercentage: number | null
     /** Hitungan ulang dari data presensi, null bila belum ada sesi yang berlangsung. */
     computedPercentage: number | null
@@ -58,10 +58,10 @@ export function attendancePercentage(attended: number, held: number): number | n
   return Math.round((attended * 10000) / held) / 100
 }
 
-function toNumber(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return value
-  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value)
-  return null
+function toStoredPercentage(value: unknown): number | null {
+  // shortcut: Number bisa membulatkan nilai di luar rentang ke 0/100; pakai desimal presisi jika batas subpresisi perlu dibedakan.
+  const number = typeof value === 'string' && value.trim() !== '' ? Number(value) : value
+  return typeof number === 'number' && number >= 0 && number <= 100 ? number : null
 }
 
 export function summarizeAttendance(
@@ -94,7 +94,7 @@ export function summarizeAttendance(
     )
     const attended = cells.filter(c => c === 'present').length
     const computedPercentage = attendancePercentage(attended, heldCount)
-    const storedPercentage = toNumber(e.attendance_percentage)
+    const storedPercentage = toStoredPercentage(e.attendance_percentage)
     const status = normalizeEnrollmentStatus(e.status)
     return {
       enrollmentId: e.id,
