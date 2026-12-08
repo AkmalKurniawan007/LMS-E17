@@ -21,7 +21,7 @@ test('class_assignments: video-only hidden, mentoring locked, Pro Bootcamp grant
     ['hidden', 'locked', 'granted', 'granted'])
 })
 
-test('sidebar changes only the assignment and portfolio links; upgraded access overrides physical expert', () => {
+test('sidebar hides Paket 2 locked menus; upgraded access overrides physical expert', () => {
   const jsx = (type, props) => ({ type, props })
   const { Sidebar } = load('src/components/layout/sidebar.tsx', {
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
@@ -46,10 +46,13 @@ test('sidebar changes only the assignment and portfolio links; upgraded access o
   }
   const locked = links('expert')
   const upgraded = links('complete')
-  assert.ok(locked.includes('/siswa/courses?locked=assignments'))
-  assert.ok(locked.includes('/siswa/courses?locked=portfolio'))
-  assert.deepEqual(upgraded, locked.map(href => href === '/siswa/courses?locked=assignments' ? '/siswa/assignments' : href === '/siswa/courses?locked=portfolio' ? '/siswa/portfolio' : href))
-  assert.ok(upgraded.includes('/siswa/courses?locked=bnsp'))
+  for (const href of ['/siswa/assignments', '/siswa/projects', '/siswa/portfolio', '/siswa/bnsp']) {
+    assert.ok(!locked.includes(href), `Paket 2 tidak melihat ${href}`)
+    assert.ok(upgraded.includes(href), `Paket 3 melihat ${href}`)
+  }
+  assert.ok(!locked.some(href => href.includes('locked=')), 'Paket 2 tidak melihat menu bergembok')
+  assert.ok(!upgraded.some(href => href.includes('locked=')))
+  assert.deepEqual(locked, upgraded.filter(href => !['/siswa/assignments', '/siswa/projects', '/siswa/portfolio', '/siswa/bnsp'].includes(href)))
   const icon = (classAssignmentTier, name) => {
     let found
     function walk(node) {
@@ -59,9 +62,9 @@ test('sidebar changes only the assignment and portfolio links; upgraded access o
       walk(node.props.children)
     }
     walk(Sidebar({ role: 'Siswa', tier: 'expert', classAssignmentTier }))
-    return JSON.stringify(found).includes(`"${name}"`)
+    return JSON.stringify(found ?? null).includes(`"${name}"`)
   }
-  assert.ok(icon('expert', 'Lock'), 'Paket 2 sees a locked Proyek Akhir menu')
+  assert.ok(!icon('expert', 'Lock') && !icon('expert', 'Trophy'), 'Paket 2 tidak melihat Proyek Akhir')
   assert.ok(icon('complete', 'Trophy') && !icon('complete', 'Lock'))
 })
 

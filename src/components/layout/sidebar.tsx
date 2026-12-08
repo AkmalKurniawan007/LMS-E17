@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { LayoutDashboard, BookOpen, Users, Folder, Settings, FileText, CheckSquare, Award, Scan, Trophy, PieChart, ShieldAlert, Megaphone, Ticket, MessageSquare, Globe, ShoppingCart, Wallet, Video, Lock } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { Tier, getCapabilityAccess } from "@/lib/access-tier"
+import { Capability, Tier, getCapabilityAccess } from "@/lib/access-tier"
 import { getSidebarCounts } from "@/app/(lms)/sidebar-counts"
 
 export type UserRole = "Super Admin" | "Mentor" | "Siswa"
@@ -108,19 +108,18 @@ export function Sidebar({ role, tier, classAssignmentTier = 'junior', className,
           { name: "Materi Belajar", href: "/siswa/courses", icon: BookOpen },
         ]
 
-        const bnspAccess = getCapabilityAccess(tier || 'junior', 'bnsp_exam')
-        if (bnspAccess === 'granted') {
-          studentItems.push({ name: "Sertifikasi BNSP", href: "/siswa/bnsp", icon: Award })
-        } else if (bnspAccess === 'locked') {
-          studentItems.push({ name: "Sertifikasi BNSP", href: "/siswa/courses?locked=bnsp", icon: Lock })
-        }
+        // Menu yang tidak termasuk paket disembunyikan; halaman tetap dijaga server. Tier efektif (upgrade) ikut dihitung.
+        const granted = (cap: Capability) => [tier || 'junior', classAssignmentTier].some(t => getCapabilityAccess(t, cap) === 'granted')
+        if (granted('bnsp_exam')) studentItems.push({ name: "Sertifikasi BNSP", href: "/siswa/bnsp", icon: Award })
 
-        const assignmentsLocked = getCapabilityAccess(classAssignmentTier, 'class_assignments') === 'locked'
+        const classWork = getCapabilityAccess(classAssignmentTier, 'class_assignments') === 'granted'
+        studentItems.push({ name: "Pesan & Diskusi", href: "/siswa/messages", icon: MessageSquare })
+        if (classWork) studentItems.push(
+          { name: "Tugas Harian", href: "/siswa/assignments", icon: CheckSquare },
+          { name: "Proyek Akhir", href: "/siswa/projects", icon: Trophy },
+          { name: "Portofolio", href: "/siswa/portfolio", icon: FileText },
+        )
         studentItems.push(
-          { name: "Pesan & Diskusi", href: "/siswa/messages", icon: MessageSquare },
-          assignmentsLocked ? { name: "Tugas Harian", href: "/siswa/courses?locked=assignments", icon: Lock } : { name: "Tugas Harian", href: "/siswa/assignments", icon: CheckSquare },
-          { name: "Proyek Akhir", href: "/siswa/projects", icon: assignmentsLocked ? Lock : Trophy },
-          assignmentsLocked ? { name: "Portofolio", href: "/siswa/courses?locked=portfolio", icon: Lock } : { name: "Portofolio", href: "/siswa/portfolio", icon: FileText },
           { name: "Sertifikat", href: "/siswa/certificates", icon: Award },
           { name: "Tiket Bantuan", href: "/siswa/helpdesk", icon: Ticket },
         )
