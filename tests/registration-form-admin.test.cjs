@@ -213,11 +213,8 @@ test('POST menerima JPG/PNG saat tepat 2 MiB, path unik terikat form, tidak over
   assert.equal(new Set(calls.filter((call) => call.upload).map((call) => call.upload[0].split('/')[1].split('.')[0])).size, 2);
 });
 
-test('menu Form Pendaftaran ada tepat sekali di navigasi Admin LMS, bukan Marketing/Mentor/Siswa', () => {
+// Fitur ditunda atas keputusan pengguna (8 Des 2026): menu disembunyikan, kode dan data tetap ada.
+test('menu Form Pendaftaran disembunyikan dari semua navigasi selama fitur ditunda', () => {
   const sidebar = fs.readFileSync(sidebarPath, 'utf8');
-  assert.equal(sidebar.match(/href: "\/admin\/forms"/g)?.length, 1, 'Item sidebar belum ada atau digandakan');
-  assert.match(sidebar.split('const lmsAdminItems = [')[1].split('const marketingAdminItems')[0],
-    /name: "Form Pendaftaran", href: "\/admin\/forms"/);
-  assert.match(sidebar, /case "Super Admin":\s*const lmsAdminItems/);
-  assert.match(sidebar, /return adminMode === "lms" \? lmsAdminItems : marketingAdminItems/);
+  assert.equal(sidebar.match(/href: "\/admin\/forms"/g), null, 'Menu Form Pendaftaran masih tampil');
 });
