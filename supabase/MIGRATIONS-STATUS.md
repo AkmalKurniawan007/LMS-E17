@@ -28,6 +28,9 @@ File berikut diekspor apa adanya dari riwayat Produksi (baris kedua tiap file be
 | 20261202151241 | kunci_fitur_paket2_v1 (tugas semua butuh Paket 3; helper + kebijakan portofolio) |
 | 20261203053204 | chat_batch_v1 (izin chat aman, grup per batch via chat_ensure_my_rooms_v1, chat personal mentor-siswa, realtime messages INSERT) |
 | 20261207061408 | lms_attendance_consistency_v1 (absen mandiri hanya saat sesi berlangsung; ringkasan kehadiran baca-saja untuk Admin) |
+| 20261208032559 | data_koreksi_tier_paket2_akmalikhsan — data saja (1 enrollment ke `expert` + audit) |
+| 20261208094211 | data_perpanjang_persetujuan_qris_sandbox_30_hari — data saja (1 baris persetujuan QRIS Sandbox, berlaku s.d. 7 Jan 2027) |
+| 20261208153829 | registration_forms_v1 (Form Pendaftaran Tahap 1: 9 tabel RLS baca Admin, 19 RPC khusus service_role, bucket privat `registration-files`/`registration-headers`) |
 | (1 Des) | cleanup_orphan_user_profiles_20261201 — data saja, lihat `20261201_cleanup_orphan_user_profiles_note.md` |
 
 ## Ada di repo tetapi BELUM diterapkan ke Produksi
