@@ -52,15 +52,18 @@ export async function getForm(id: unknown) {
   return withAdmin(async ({ sessionClient }) => {
     if (!isStrictUuid(id)) return fail('Form tidak ditemukan.')
     const formId = id.toLowerCase()
-    // Embed both active relations so all editor props come from one database snapshot.
-    const { data, error } = await sessionClient.from('registration_forms')
+    // One request = one snapshot. Questions only reference sections (form_id, section_id), so embed them there.
+    const { data: row, error } = await sessionClient.from('registration_forms')
       .select(`id,slug,title,description,theme_color,header_image_path,is_open,definition_version,
-        sections:registration_form_sections(id,position,title,description,archived_at),
-        questions:registration_form_questions(id,section_id,position,type,label,help_text,required,options,system_key,archived_at)`)
-      .eq('id', formId).is('sections.archived_at', null).is('questions.archived_at', null)
-      .maybeSingle().overrideTypes<RegistrationForm, { merge: false }>()
+        sections:registration_form_sections(id,position,title,description,archived_at,
+          questions:registration_form_questions(id,section_id,position,type,label,help_text,required,options,system_key,archived_at))`)
+      .eq('id', formId).is('sections.archived_at', null).is('sections.questions.archived_at', null)
+      .maybeSingle().overrideTypes<Omit<RegistrationForm, 'sections' | 'questions'> & {
+        sections: (RegistrationForm['sections'][number] & { questions: RegistrationForm['questions'] })[] }, { merge: false }>()
     if (error) return fail(LOAD_ERROR)
-    if (!data || data.id !== formId) return fail('Form tidak ditemukan.')
+    if (!row || row.id !== formId) return fail('Form tidak ditemukan.')
+    const { sections, ...form } = row
+    const data: RegistrationForm = { ...form, sections: sections.map(({ id, position, title, description, archived_at }) => ({ id, position, title, description, archived_at })), questions: sections.flatMap((s) => s.questions) }
     if (!validateFormDefinition(data).ok) return fail(LOAD_ERROR)
     let headerImageUrl: string | null = null
     if (data.header_image_path && validHeaderPath(formId, data.header_image_path)) {

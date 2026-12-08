@@ -50,7 +50,10 @@ function fixture({ role = 'admin', exists = true, rpcError = null } = {}) {
       const select = url.searchParams.get('select');
       assert.doesNotMatch(select, /created_by|reviewed_by|answers|\*/);
       const { id, slug, title, is_open } = definition;
-      const rows = select.includes('registration_form_sections(') ? [definition]
+      // Real schema: questions only reference sections (form_id, section_id), so they must be embedded under sections.
+      const { sections, questions, ...formRow } = definition;
+      const nested = { ...formRow, sections: sections.map((s) => ({ ...s, questions: questions.filter((q) => q.section_id === s.id) })) };
+      const rows = select.includes('registration_form_sections(') ? [nested]
         : select.includes('registration_responses(count)') ? [{ id, slug, title, is_open, registration_responses: [{ count: 7 }] }]
         : [{ id }];
       return Response.json(exists && url.searchParams.get('id') !== `eq.${other}` ? rows : [], {
@@ -120,7 +123,9 @@ test('daftar menghitung jawaban lewat relasi RLS dan editor hanya memuat bagian/
   assert.match(list.get('select'), /registration_responses\(count\)/);
   assert.equal(detail.get('id'), `eq.${form}`);
   assert.equal(detail.get('sections.archived_at'), 'is.null');
-  assert.equal(detail.get('questions.archived_at'), 'is.null');
+  assert.match(detail.get('select'), /registration_form_sections\([^)]*registration_form_questions\(/);
+  assert.equal(detail.get('sections.questions.archived_at'), 'is.null');
+  assert.equal(detail.get('questions.archived_at'), null);
   assert.deepEqual(calls.find((call) => call.sign), { bucket: 'registration-headers', sign: [header, 60] });
 });
 
