@@ -220,7 +220,10 @@ export default function AdminStudentsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-e17-dark">Manajemen Siswa</h1>
           <p className="text-sm text-slate-500 mt-1">Kelola data peserta pelatihan di seluruh program.</p>
         </div>
-        <div className="mt-4 md:mt-0 flex gap-2">
+        <div className="mt-4 md:mt-0 flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href="/admin/students/import-bootcamp">Impor Peserta Bootcamp</Link>
+          </Button>
           <Link href="/admin/students/import">
             <Button variant="outline" className="border-slate-200 bg-white text-slate-700">
               <FileUp className="mr-2 h-4 w-4" /> Import CSV

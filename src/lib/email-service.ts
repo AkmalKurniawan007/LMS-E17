@@ -5,6 +5,7 @@ export interface SendEmailOptions {
   subject: string
   html: string
   text?: string
+  logSafe?: boolean
 }
 
 export interface EmailSendResult {
@@ -64,8 +65,10 @@ export async function sendEmail(options: SendEmailOptions): Promise<EmailSendRes
   if (!transporter) {
     // Mode simulasi/fallback jika kredensial SMTP belum dipasang di .env.local
     console.log('[EMAIL SERVICE - SIMULASI] SMTP belum dikonfigurasi di .env.local.')
-    console.log(`[EMAIL SERVICE - SIMULASI] Kepada: ${Array.isArray(options.to) ? options.to.join(', ') : options.to}`)
-    console.log(`[EMAIL SERVICE - SIMULASI] Subjek: ${options.subject}`)
+    if (!options.logSafe) {
+      console.log(`[EMAIL SERVICE - SIMULASI] Kepada: ${Array.isArray(options.to) ? options.to.join(', ') : options.to}`)
+      console.log(`[EMAIL SERVICE - SIMULASI] Subjek: ${options.subject}`)
+    }
     return {
       success: true,
       simulated: true,
@@ -88,10 +91,11 @@ export async function sendEmail(options: SendEmailOptions): Promise<EmailSendRes
       simulated: false,
     }
   } catch (err: any) {
-    console.error('[EMAIL SERVICE] Gagal mengirim email:', err)
+    if (options.logSafe) console.error('[EMAIL SERVICE] Gagal mengirim email.')
+    else console.error('[EMAIL SERVICE] Gagal mengirim email:', err)
     return {
       success: false,
-      error: err?.message || 'Gagal mengirim email.',
+      error: options.logSafe ? 'Gagal mengirim email.' : err?.message || 'Gagal mengirim email.',
     }
   }
 }

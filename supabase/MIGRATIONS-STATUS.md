@@ -31,6 +31,8 @@ File berikut diekspor apa adanya dari riwayat Produksi (baris kedua tiap file be
 | 20261208032559 | data_koreksi_tier_paket2_akmalikhsan — data saja (1 enrollment ke `expert` + audit) |
 | 20261208094211 | data_perpanjang_persetujuan_qris_sandbox_30_hari — data saja (1 baris persetujuan QRIS Sandbox, berlaku s.d. 7 Jan 2027) |
 | 20261208153829 | registration_forms_v1 (Form Pendaftaran Tahap 1: 9 tabel RLS baca Admin, 19 RPC khusus service_role, bucket privat `registration-files`/`registration-headers`) |
+| 20261209121225 | impor_peserta_bootcamp_profil_privat_v1 (profil tambahan privat dan penanda dokumen untuk pendaftaran dari impor, tanpa backfill) |
+| 20261209121255 | dokumen_peserta_bootcamp_privat_v1 (bucket privat, konfirmasi dokumen, dan pengecekan dokumen sebelum masuk kelas) |
 | (1 Des) | cleanup_orphan_user_profiles_20261201 — data saja, lihat `20261201_cleanup_orphan_user_profiles_note.md` |
 
 ## Ada di repo tetapi BELUM diterapkan ke Produksi

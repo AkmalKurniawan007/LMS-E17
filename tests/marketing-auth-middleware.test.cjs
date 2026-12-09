@@ -217,6 +217,39 @@ test('localized buyer reset is public and passes GET and POST through proxy with
   assert.equal(signOuts, 4, 'existing idle sign-out still applies');
 });
 
+test('idle LMS recovery clears stale cookies and bypasses login only for the exact path', async () => {
+  const { SESSION_ACTIVITY_COOKIE_NAME } = loadTsModule('src/lib/session-idle.ts');
+  const stale = String(Date.now() - 86_400_000);
+  let signOuts = 0;
+  const mw = loadTsModule('src/utils/supabase/middleware.ts', {
+    '@supabase/ssr': { createServerClient: (_url, _key, opts) => ({ auth: {
+      getUser: async () => ({ data: { user: { id: 'synthetic-buyer' } }, error: null }),
+      signOut: async () => {
+        signOuts++;
+        opts.cookies.setAll([{ name: 'sb-session', value: '', options: { maxAge: 0 } },
+          { name: SESSION_ACTIVITY_COOKIE_NAME, value: stale }]);
+      },
+    } }) },
+    'next/server': { NextResponse: NextResponseMock },
+  });
+  const origin = 'https://course.test';
+  const request = (pathname, query) => createMockRequest(origin + pathname + query, {}, { [SESSION_ACTIVITY_COOKIE_NAME]: stale });
+  const result = await mw.updateSession(request('/update-password', '?type=recovery&token_hash=fixture-proof'));
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get('location'), null);
+  assert.equal(result.cookies.get('sb-session')?.maxAge, 0);
+  assert.equal(result.cookies.has(SESSION_ACTIVITY_COOKIE_NAME), false);
+  for (const [pathname, destination] of [['/admin/students', '/login'], ['/update-password-extra', '/pembeli/login'], ['/id/update-password', '/id/pembeli/login']]) {
+    const other = await mw.updateSession(request(pathname, '?fixture=1'));
+    assert.equal(other.status, 307);
+    const target = new URL(other.headers.get('location'));
+    assert.equal(target.pathname, destination);
+    assert.equal(target.searchParams.get('reason'), 'idle');
+    assert.equal(target.searchParams.get('next'), `${pathname}?fixture=1`);
+  }
+  assert.equal(signOuts, 4);
+});
+
 // Original outer query must be reconciled before middleware bypasses the auth page.
 for (const prefix of ['', '/en', '/id']) {
   for (const entry of ['login', 'register']) {

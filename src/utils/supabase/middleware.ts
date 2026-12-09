@@ -38,8 +38,8 @@ export async function updateSession(request: NextRequest) {
   /**
    * Helper ensuring all Supabase and idle session cookies survive redirects.
    */
-  function redirectWithCookies(url: URL | string): NextResponse {
-    const redirectRes = NextResponse.redirect(url)
+  function redirectWithCookies(url: URL | string, status?: 303): NextResponse {
+    const redirectRes = NextResponse.redirect(url, status)
     supabaseResponse.cookies.getAll().forEach((c) => {
       redirectRes.cookies.set(c)
     })
@@ -79,7 +79,7 @@ export async function updateSession(request: NextRequest) {
     strippedPath.startsWith('/profile')
 
   const isBuyerRoute = strippedPath.startsWith('/checkout')
-  const isBuyerReset = /^\/pembeli\/atur-ulang-password\/?$/.test(strippedPath)
+  const isRecoveryPage = request.nextUrl.pathname === '/update-password' || /^\/pembeli\/atur-ulang-password\/?$/.test(strippedPath)
 
   // Enforce 12-hour inactivity timeout for authenticated users
   if (user) {
@@ -91,7 +91,7 @@ export async function updateSession(request: NextRequest) {
       if (isSessionIdleExpired(lastActivity, now)) {
         // Inactivity timeout exceeded (> 12 hours) -> Sign out and redirect
         await supabase.auth.signOut()
-        if (isBuyerReset) {
+        if (isRecoveryPage) {
           // Public recovery must remain reachable, without copying the one-time proof into a login redirect.
           supabaseResponse.cookies.delete(SESSION_ACTIVITY_COOKIE_NAME)
           return supabaseResponse
@@ -244,6 +244,26 @@ export async function updateSession(request: NextRequest) {
     }
     if (path.startsWith('/siswa') && role !== 'siswa') {
       return redirectWithCookies(new URL(`/${role}`, request.url))
+    }
+
+    const pathname = request.nextUrl.pathname
+    if (pathname === '/siswa' || pathname.startsWith('/siswa/')) {
+      let missing: unknown
+      try {
+        const { data, error } = await supabase.rpc('my_bootcamp_missing_documents_v1')
+        if (!error) missing = data
+      } catch {
+        // A transport failure is treated the same as an RPC error.
+      }
+      if (!Array.isArray(missing) || !missing.every(kind => kind === 'pas_foto' || kind === 'ijazah')) {
+        console.warn('[bootcamp-documents] missing_read_failed')
+      } else if (missing.length) {
+        // Use the same redirect for HTML and Flight; Proxy may strip Flight headers.
+        const response = redirectWithCookies(new URL('/profile/lengkapi-dokumen', request.url),
+          request.method === 'GET' || request.method === 'HEAD' ? undefined : 303)
+        response.headers.set('Cache-Control', 'private, no-store')
+        return response
+      }
     }
   }
 

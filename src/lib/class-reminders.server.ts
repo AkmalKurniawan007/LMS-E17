@@ -90,12 +90,30 @@ export async function sendDailyClassReminders(options?: ReminderOptions): Promis
           actionUrl: `/mentor/batches/${session.batch_id}/sessions/${session.id}` })
         mentorEmails.push(user.email); totalEmailsSent++
       }
+      const students = []
       for (const row of enrollmentRows || []) {
         if (row.batch_id !== session.batch_id || !await serviceEffectiveEnrollmentTier(admin, row, batch?.program_id)) continue
         const user = Array.isArray(row.users) ? row.users[0] : row.users
         if (!user?.email || user.id !== row.user_id) continue
+        students.push(user)
+      }
+      const sessionType = session.session_type || 'online'
+      let blockedStudents: Set<string> | null = null
+      if (students.length && session.meeting_link && ['online', 'hybrid'].includes(sessionType.toLowerCase())) {
+        // The gate is per user: a marker can belong to a different batch than this session.
+        const studentIds = new Set<string>(students.map(user => user.id))
+        try {
+          const { data, error } = await admin.rpc('bootcamp_reminder_blocked_users_v1', { p_user_ids: [...studentIds] })
+          if (error === null && Array.isArray(data) && data.every(id => studentIds.has(id))) {
+            blockedStudents = new Set(data)
+          }
+        } catch { /* Keep the dashboard-only fallback on transport failure. */ }
+        if (!blockedStudents) console.error('[CLASS REMINDER] Status dokumen tidak diketahui; hanya tautan Dashboard LMS dikirim ke siswa.')
+      }
+      for (const user of students) {
         const html = generateClassReminderEmailHtml({ recipientName: user.full_name || 'Siswa', role: 'siswa', programName, batchName,
-          sessionNumber: session.order_number, sessionTitle: session.title, dateFormatted, timeFormatted, sessionType: session.session_type || 'online', meetingLink: session.meeting_link })
+          sessionNumber: session.order_number, sessionTitle: session.title, dateFormatted, timeFormatted, sessionType,
+          meetingLink: blockedStudents && !blockedStudents.has(user.id) ? session.meeting_link : null })
         await sendEmail({ to: user.email, subject: `[Pengingat Kelas] Sesi ${session.order_number}: ${session.title} - ${batchName}`, html })
         await sendInAppNotification({ userId: user.id, title: `Kelas Hari Ini: Sesi ${session.order_number}`,
           message: `Sesi "${session.title}" (${batchName}) akan dimulai pada pukul ${timeFormatted}. Siapkan diri Anda!`, actionUrl: `/siswa/learn/${session.id}` })
