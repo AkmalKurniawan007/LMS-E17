@@ -8,5 +8,13 @@
       "path": "/api/cron/midtrans-reconcile",
       "schedule": "30 17 * * *"
     }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": { "eq": "bootcamp.jarvis-project.my.id" } }],
+      "destination": "https://www.jarvis-project.my.id/login",
+      "permanent": false
+    }
   ]
 }
