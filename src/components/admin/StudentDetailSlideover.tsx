@@ -6,6 +6,7 @@ type EnrollmentStatus = "Aktif" | "Lulus" | "Tidak Lulus" | "Mengundurkan Diri"
 
 interface Student {
   id: string
+  userId?: string
   name: string
   email: string
   phone: string
@@ -146,6 +147,9 @@ export function StudentDetailSlideover({
                       <p className="text-sm font-medium text-slate-900">
                         {documents[kind] ? `Sudah diunggah (${new Date(documents[kind]!).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })})` : 'Belum diunggah'}
                       </p>
+                      {documents[kind] && student?.userId && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(student.userId) && (
+                        <a href={`/api/admin/participant-documents/${encodeURIComponent(student.userId)}/${kind}`} target="_blank" rel="noopener noreferrer" aria-label={`Lihat ${label}`} className="text-sm font-medium text-blue-600 hover:underline">Lihat</a>
+                      )}
                     </div>
                   </div>
                 ))}

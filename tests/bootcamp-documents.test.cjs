@@ -42,6 +42,32 @@ function loader(mocks) {
   }
 }
 
+function dataClient(options, calls, onRole) {
+  return table => {
+    const steps = []
+    const result = () => {
+      if (options.throwQuery && steps[0]?.[1] !== 'role') throw new Error(raw)
+      if (steps[0]?.[0] === 'update') return options.updateError ? fail() : ok(options.updateRows ?? [{ id: uid }])
+      if (table === 'bootcamp_document_requirements') return options.markerError ? fail() : ok(options.markers ?? [])
+      if (steps[0]?.[1] === 'birth_date') return options.birthError ? fail() : ok({ birth_date: options.birth ?? null })
+      onRole?.()
+      return ok({ role: options.role ?? 'siswa' })
+    }
+    const b = new Proxy({}, { get: (_, m) => m === 'then' ? (a, r) => new Promise(res => res(result())).then(a, r)
+      : (...args) => { steps.push([m, ...args]); calls.push({ q: [table, m, ...args] }); return b } })
+    return b
+  }
+}
+const queries = calls => calls.filter(c => c?.q).map(c => c.q)
+const scopeQueries = [
+  ['bootcamp_document_requirements', 'select', 'enrollment_id, enrollments!inner(id)'],
+  ['bootcamp_document_requirements', 'eq', 'user_id', uid],
+  ['bootcamp_document_requirements', 'eq', 'enrollments.status', 'aktif'],
+  ['bootcamp_document_requirements', 'eq', 'enrollments.tier', 'bootcamp'],
+  ['bootcamp_document_requirements', 'eq', 'enrollments.enrollment_source', 'bulk_import'],
+  ['bootcamp_document_requirements', 'limit', 1],
+]
+
 function fixture(options = {}) {
   const calls = []
   const logs = []
@@ -50,6 +76,7 @@ function fixture(options = {}) {
   let winner
   const session = {
     auth: { async getUser() { calls.push('auth'); return options.anon ? fail() : ok({ user: { id: uid } }) } },
+    from: dataClient(options, calls),
     async rpc(name, ...args) {
       calls.push(['session-rpc', name, ...args])
       if (options.throwRead) throw new Error(raw)
@@ -119,8 +146,69 @@ test('document page redirects when complete and renders for a missing document',
     const render = () => f.load(`${docs}/page.tsx`).default()
     if (!missing.length) await assert.rejects(render, { message: 'redirect:/siswa' })
     else assert.ok(await render())
-    assert.deepEqual(f.calls, ['auth', missingCall])
+    assert.deepEqual(f.calls.filter(c => !c?.q), ['auth', missingCall])
   }
+})
+
+test('document page redirects only when documents are complete and birth date is not missing', async () => {
+  for (const [options, redirects, birthMissing] of [
+    [{ missing: [] }, true],
+    [{ missing: [], markers: [{ enrollment_id: 'e' }], birth: '2000-01-02' }, true],
+    [{ missing: [], markers: [{ enrollment_id: 'e' }], birth: null }, false, true],
+    [{ missing: [], markerError: true }, false, true],
+    [{ missing: ['ijazah'], markers: [{ enrollment_id: 'e' }], birth: '2000-01-02' }, false, false],
+  ]) {
+    const f = fixture(options)
+    const render = () => f.load(`${docs}/page.tsx`).default()
+    if (redirects) await assert.rejects(render, { message: 'redirect:/siswa' })
+    else {
+      const page = await render()
+      assert.equal(page.props.children[1].props.initialBirthDateMissing, birthMissing)
+      assert.match(JSON.stringify(page.props.children[0]), /Tanggal Lahir/)
+    }
+  }
+})
+
+test('readBirthDateMissing needs an active bulk_import Bootcamp marker and an empty own birth date', async () => {
+  for (const [options, expected] of [
+    [{ markers: [] }, false],
+    [{ markers: [{ enrollment_id: 'e' }], birth: '2000-01-02' }, false],
+    [{ markers: [{ enrollment_id: 'e' }], birth: null }, true],
+    [{ markerError: true }, null], [{ throwQuery: true }, null],
+    [{ markers: [{ enrollment_id: 'e' }], birthError: true }, null],
+  ]) {
+    const f = fixture(options)
+    const { readBirthDateMissing } = f.load('src/lib/bootcamp-documents.server.ts')
+    assert.equal(await readBirthDateMissing((await f.load('src/lib/bootcamp-documents.server.ts').getDocumentSession()).client, uid), expected)
+    assert.deepEqual(queries(f.calls).slice(0, scopeQueries.length), scopeQueries)
+    if (expected === false && !options.markers.length) assert.equal(queries(f.calls).length, scopeQueries.length)
+    else if (options.markers?.length) assert.deepEqual(queries(f.calls).slice(scopeQueries.length), [
+      ['users', 'select', 'birth_date'], ['users', 'eq', 'id', uid], ['users', 'single']])
+    assert.doesNotMatch(JSON.stringify(f.logs), /private fixture/)
+  }
+})
+
+test('saveBirthDate validates strictly and updates only own birth_date', async () => {
+  const f = fixture()
+  const { saveBirthDate } = f.actions()
+  for (const bad of [undefined, 20000101, '2000-1-01', '2000-01-01 ', '2000-02-30', '2001-02-29', '2999-01-01', '1899-12-31', '2000-13-01'])
+    assert.equal((await saveBirthDate(bad)).ok, false, String(bad))
+  assert.deepEqual(queries(f.calls), [])
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
+  for (const good of ['1900-01-01', '2000-02-29', today]) {
+    f.calls.length = 0
+    assert.deepEqual(await saveBirthDate(good), { ok: true })
+    assert.deepEqual(queries(f.calls), [['users', 'update', { birth_date: good }], ['users', 'eq', 'id', uid], ['users', 'select', 'id']])
+  }
+  for (const options of [{ updateError: true }, { throwQuery: true }, { updateRows: [] }]) {
+    const g = fixture(options)
+    const result = await g.actions().saveBirthDate('2000-01-01')
+    assert.equal(result.ok, false)
+    assert.doesNotMatch(JSON.stringify([result, g.logs]), /private fixture/)
+  }
+  const anon = fixture({ anon: true })
+  assert.equal((await anon.actions().saveBirthDate('2000-01-01')).ok, false)
+  assert.deepEqual(queries(anon.calls), [])
 })
 
 test('both actions require a fresh authenticated user before storage or RPC access', async () => {
@@ -266,7 +354,7 @@ test('first-wins RPC: A commits and loses response, B and retry A never remove t
   assert.ok(!f.calls.some(c => c[0] === 'remove'))
 })
 
-function uploadView({ confirmations, statuses, gates = {}, missing = ['pas_foto'] }) {
+function uploadView({ confirmations, statuses, gates = {}, missing = ['pas_foto'], birthMissing = false, saves = [] }) {
   const states = [], calls = [], file = new File(['synthetic'], 'test.jpg', { type: 'image/jpeg' })
   let index = 0
   const { default: UploadDocuments } = loader({
@@ -293,6 +381,7 @@ function uploadView({ confirmations, statuses, gates = {}, missing = ['pas_foto'
         if (result instanceof Error) throw result
         return result
       },
+      async saveBirthDate(...args) { calls.push(['save', ...args]); return saves.shift() },
       async readDocumentUploadStatus() { calls.push(['status']); await gates.status; return statuses.shift() },
     },
     FormData: class { get() { return file } },
@@ -301,16 +390,36 @@ function uploadView({ confirmations, statuses, gates = {}, missing = ['pas_foto'
     if (Array.isArray(node)) return node.flatMap(descendants)
     return [node, ...(node?.props ? descendants(node.props.children) : [])]
   }
-  const view = () => { index = 0; return descendants(UploadDocuments({ initialMissing: missing })) }
+  const view = () => { index = 0; return descendants(UploadDocuments({ initialMissing: missing, initialBirthDateMissing: birthMissing })) }
   const node = (type, text) => view().find(element => element?.type === type && (text === undefined || element.props.children === text))
   const flush = () => new Promise(setImmediate)
   const spinner = kind => descendants(view().find(e => e?.props?.['aria-labelledby'] === `${kind}-title`)).filter(e => e?.type === 'Loader2')
   return {
-    calls, node, spinner, flush,
+    calls, node, spinner, flush, view,
     async submit() { node('form').props.onSubmit({ preventDefault() {}, currentTarget: {} }); await flush() },
     async retry() { await node('button', 'Coba Konfirmasi Lagi').props.onClick(); await flush() },
   }
 }
+
+test('birth date card gates the dashboard button until saved', async () => {
+  const f = uploadView({ confirmations: [], statuses: [], missing: [], birthMissing: true, saves: [{ ok: false, error: 'Gagal.' }, { ok: true }] })
+  const form = () => f.view().find(e => e?.type === 'form' && e.props.id === 'birth-date-form')
+  const input = () => f.view().find(e => e?.type === 'input' && e.props.type === 'date')
+  assert.equal(f.node('a', 'Lanjut ke Dashboard'), undefined)
+  assert.equal(input().props.min, '1900-01-01')
+  assert.equal(input().props.max, new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()))
+  assert.ok(f.view().find(e => e?.type === 'label' && e.props.children === 'Tanggal Lahir'))
+  input().props.onChange({ target: { value: '2000-01-02' } })
+  await form().props.onSubmit({ preventDefault() {} }); await f.flush()
+  assert.deepEqual(f.calls.at(-1), ['save', '2000-01-02'])
+  assert.equal(f.view().find(e => e?.type === 'p' && e.props.role === 'alert' && e.props.children === 'Gagal.') !== undefined, true)
+  assert.equal(f.node('a', 'Lanjut ke Dashboard'), undefined)
+  await form().props.onSubmit({ preventDefault() {} }); await f.flush()
+  assert.ok(f.node('a', 'Lanjut ke Dashboard'))
+  assert.equal(form(), undefined)
+  const docsMissing = uploadView({ confirmations: [], statuses: [], missing: ['ijazah'], birthMissing: false })
+  assert.equal(docsMissing.node('a', 'Lanjut ke Dashboard'), undefined)
+})
 
 test('lost action response after commit re-reads status and unlocks without another upload', async () => {
   const f = uploadView({ confirmations: [new Error(raw)], statuses: [[]] })
@@ -379,7 +488,7 @@ test('spinner shows during status recheck and clears after unknown status or inv
   assert.equal(bad.spinner('pas_foto').length, 0)
 })
 
-function routeFixture({ missing = ['pas_foto'], readError, throwRead, role = 'siswa', loggedIn = true } = {}) {
+function routeFixture({ missing = ['pas_foto'], readError, throwRead, role = 'siswa', loggedIn = true, ...data } = {}) {
   const { NextRequest } = require('next/server')
   const calls = [], logs = []
   const load = loader({
@@ -392,9 +501,7 @@ function routeFixture({ missing = ['pas_foto'], readError, throwRead, role = 'si
         if (loggedIn) cookies.setAll([{ name: 'sb-refreshed', value: 'synthetic', options: { path: '/', httpOnly: true } }])
         return ok({ user: loggedIn ? { id: uid } : null })
       } },
-      from(table) { assert.equal(table, 'users'); return {
-        select: () => ({ eq: () => ({ single: async () => { calls.push('role'); return ok({ role }) } }) }),
-      } },
+      from: dataClient({ ...data, role }, calls, () => calls.push('role')),
       async rpc(name, ...args) {
         calls.push(['session-rpc', name, ...args])
         if (throwRead) throw new Error(raw)
@@ -424,7 +531,7 @@ test('installed Next adapter preserves the Location and cookies for real Flight 
     assert.equal(response.status, 307)
     assert.equal(new URL(response.headers.get('location'), 'https://course.test').href, `https://course.test${route}`)
     assert.match(response.headers.get('set-cookie'), /sb-refreshed=synthetic/)
-    assert.deepEqual(f.calls, ['auth', 'role', missingCall])
+    assert.deepEqual(f.calls.filter(c => !c?.q), ['auth', 'role', missingCall])
   }
 })
 
@@ -443,7 +550,7 @@ test('actual proxy gates the sidebar Materi Belajar RSC route, prefetch and hard
     assert.match(response.headers.get('cache-control'), /private, no-store/)
     assert.equal(response.cookies.get('sb-refreshed').value, 'synthetic')
     assert.ok(response.cookies.getAll().length > 1, 'idle activity cookie preserved')
-    assert.deepEqual(f.calls, ['auth', 'role', missingCall])
+    assert.deepEqual(f.calls.filter(c => !c?.q), ['auth', 'role', missingCall])
   }
 })
 
@@ -460,8 +567,42 @@ test('gate fails open on RPC error or rejection without logging details', async 
   for (const options of [{ readError: true }, { throwRead: true }]) {
     const f = routeFixture(options)
     assert.equal((await f.get('/siswa/courses')).headers.get('location'), null)
-    assert.deepEqual(f.calls, ['auth', 'role', missingCall])
+    assert.deepEqual(f.calls.filter(c => !c?.q), ['auth', 'role', missingCall])
     assert.deepEqual(f.logs, [['[bootcamp-documents] missing_read_failed']])
+  }
+})
+
+test('birth date gate: redirects only when documents are complete and a marked user has no birth date', async () => {
+  for (const [url, method, status] of [['/siswa', 'GET', 307], ['/siswa/courses?_rsc=x', 'GET', 307], ['/siswa/courses', 'POST', 303]]) {
+    const f = routeFixture({ missing: [], markers: [{ enrollment_id: 'e' }], birth: null })
+    const response = await f.get(url, {}, method)
+    assert.equal(response.status, status)
+    assert.equal(response.headers.get('location'), `https://course.test${route}`)
+    assert.match(response.headers.get('cache-control'), /private, no-store/)
+    assert.equal(response.cookies.get('sb-refreshed').value, 'synthetic')
+    assert.deepEqual(queries(f.calls).filter(q => q[0] !== 'users').slice(0, scopeQueries.length), scopeQueries)
+  }
+  for (const data of [{ markers: [] }, { markers: [{ enrollment_id: 'e' }], birth: '2000-01-02' }]) {
+    const f = routeFixture({ missing: [], ...data })
+    const response = await f.get('/siswa')
+    assert.equal(response.headers.get('location'), null)
+    assert.equal(response.status, 200)
+  }
+})
+
+test('birth date gate fails open without details and is skipped when documents are missing or unreadable', async () => {
+  for (const data of [{ markerError: true }, { throwQuery: true }, { markers: [{ enrollment_id: 'e' }], birthError: true }]) {
+    const f = routeFixture({ missing: [], ...data })
+    const response = await f.get('/siswa')
+    assert.equal(response.headers.get('location'), null)
+    assert.equal(response.status, 200)
+    assert.equal(JSON.stringify(f.logs).includes('private fixture'), false)
+    assert.deepEqual(f.logs, [['[bootcamp-documents] birth_date_read_failed']])
+  }
+  for (const options of [{ missing: ['pas_foto'] }, { readError: true }, { throwRead: true }]) {
+    const f = routeFixture({ ...options, markers: [{ enrollment_id: 'e' }] })
+    await f.get('/siswa')
+    assert.deepEqual(queries(f.calls).filter(q => q[0] !== 'users'), [])
   }
 })
 

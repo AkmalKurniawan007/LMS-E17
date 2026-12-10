@@ -9,6 +9,25 @@ import { parseMarketingQueryParams, sanitizeMarketingReturnPath } from '@/lib/ma
 import { buildMarketingAuthTarget } from '@/lib/marketing-auth-flow'
 import { isLmsProfileReceiptValid, resolveLmsPostLoginDestination, sanitizeLmsAreaNextPath } from '@/lib/lms-auth-redirect'
 
+// Same scope as the document marker; a failed read is fail-open (false).
+async function birthDateIsMissing(supabase: ReturnType<typeof createServerClient>, userId: string) {
+  try {
+    const { data: markers, error } = await supabase.from('bootcamp_document_requirements')
+      .select('enrollment_id, enrollments!inner(id)').eq('user_id', userId)
+      .eq('enrollments.status', 'aktif').eq('enrollments.tier', 'bootcamp')
+      .eq('enrollments.enrollment_source', 'bulk_import').limit(1)
+    if (!error && Array.isArray(markers)) {
+      if (!markers.length) return false
+      const { data: profile, error: profileError } = await supabase.from('users').select('birth_date').eq('id', userId).single()
+      if (!profileError && profile) return profile.birth_date == null
+    }
+  } catch {
+    // Same outcome as a read error.
+  }
+  console.warn('[bootcamp-documents] birth_date_read_failed')
+  return false
+}
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
@@ -257,7 +276,7 @@ export async function updateSession(request: NextRequest) {
       }
       if (!Array.isArray(missing) || !missing.every(kind => kind === 'pas_foto' || kind === 'ijazah')) {
         console.warn('[bootcamp-documents] missing_read_failed')
-      } else if (missing.length) {
+      } else if (missing.length || await birthDateIsMissing(supabase, user.id)) {
         // Use the same redirect for HTML and Flight; Proxy may strip Flight headers.
         const response = redirectWithCookies(new URL('/profile/lengkapi-dokumen', request.url),
           request.method === 'GET' || request.method === 'HEAD' ? undefined : 303)

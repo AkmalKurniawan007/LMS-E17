@@ -1,6 +1,6 @@
 'use server'
 
-import { confirmUpload, getDocumentSession, prepareUpload, readMissingDocuments } from '@/lib/bootcamp-documents.server'
+import { confirmUpload, getDocumentSession, prepareUpload, readMissingDocuments, saveOwnBirthDate } from '@/lib/bootcamp-documents.server'
 
 export async function prepareDocumentUpload(kind: unknown, mime: unknown, size: unknown) {
   return prepareUpload(kind, mime, size)
@@ -8,6 +8,10 @@ export async function prepareDocumentUpload(kind: unknown, mime: unknown, size: 
 
 export async function confirmDocumentUpload(kind: unknown, path: unknown) {
   return confirmUpload(kind, path)
+}
+
+export async function saveBirthDate(value: unknown) {
+  return saveOwnBirthDate(value)
 }
 
 export async function readDocumentUploadStatus() {

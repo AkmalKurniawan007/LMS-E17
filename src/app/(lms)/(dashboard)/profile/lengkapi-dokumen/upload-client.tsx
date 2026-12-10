@@ -7,15 +7,21 @@ import { clearSessionActivity } from '@/app/actions/session-actions'
 import { SESSION_STORAGE_KEY } from '@/lib/session-idle'
 import { createClient } from '@/utils/supabase/client'
 import type { DocumentKind } from '@/lib/bootcamp-documents.server'
-import { confirmDocumentUpload, prepareDocumentUpload, readDocumentUploadStatus } from './actions'
+import { confirmDocumentUpload, prepareDocumentUpload, readDocumentUploadStatus, saveBirthDate } from './actions'
 
 const documents = [
   { kind: 'pas_foto', title: 'Pas Foto', formats: 'JPG atau PNG, maksimal 2 MB.', accept: 'image/jpeg,image/png' },
   { kind: 'ijazah', title: 'Ijazah Terakhir', formats: 'PDF, JPG, atau PNG, maksimal 5 MB.', accept: 'application/pdf,image/jpeg,image/png' },
 ] as const
 
-export default function UploadDocuments({ initialMissing }: { initialMissing: DocumentKind[] | null }) {
+const MIN_BIRTH_DATE = '1900-01-01'
+
+export default function UploadDocuments({ initialMissing, initialBirthDateMissing }: { initialMissing: DocumentKind[] | null; initialBirthDateMissing: boolean }) {
   const [missing, setMissing] = useState(initialMissing)
+  const [birthMissing, setBirthMissing] = useState(initialBirthDateMissing)
+  const [birthDate, setBirthDate] = useState('')
+  const [birthError, setBirthError] = useState('')
+  const [savingBirth, setSavingBirth] = useState(false)
   const [active, setActive] = useState<DocumentKind | null>(null)
   const [progress, setProgress] = useState('')
   const [errors, setErrors] = useState<Partial<Record<DocumentKind, string>>>({})
@@ -23,7 +29,8 @@ export default function UploadDocuments({ initialMissing }: { initialMissing: Do
   const [checkingStatus, setCheckingStatus] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
-  const busy = !!active || loggingOut || checkingStatus
+  const busy = !!active || loggingOut || checkingStatus || savingBirth
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
 
   function setError(kind: DocumentKind, message: string) {
     setErrors(current => ({ ...current, [kind]: message }))
@@ -100,6 +107,22 @@ export default function UploadDocuments({ initialMissing }: { initialMissing: Do
     startTransition(() => runUpload(kind, file))
   }
 
+  async function submitBirthDate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    setSavingBirth(true)
+    setBirthError('')
+    try {
+      const result = await saveBirthDate(birthDate)
+      if (result.ok) setBirthMissing(false)
+      else setBirthError(result.error)
+    } catch {
+      setBirthError('Tanggal lahir belum bisa disimpan. Silakan coba lagi.')
+    } finally {
+      setSavingBirth(false)
+    }
+  }
+
   async function logout() {
     setLoggingOut(true)
     setLogoutError('')
@@ -164,8 +187,28 @@ export default function UploadDocuments({ initialMissing }: { initialMissing: Do
           })}
         </div>
       )}
+      {initialBirthDateMissing && (
+        <section aria-labelledby="birth-date-title" className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 id="birth-date-title" className="text-lg font-semibold text-e17-navy">Tanggal Lahir</h2>
+          {birthMissing ? (
+            <form id="birth-date-form" onSubmit={submitBirthDate} className="space-y-3">
+              <label htmlFor="birth-date" className="block text-sm font-medium text-slate-900">Tanggal Lahir</label>
+              <input id="birth-date" type="date" required min={MIN_BIRTH_DATE} max={today} value={birthDate} disabled={busy}
+                aria-invalid={!!birthError} aria-describedby={birthError ? 'birth-date-error' : undefined}
+                onChange={event => { setBirthDate(event.target.value); setBirthError('') }}
+                className="block min-h-11 w-full max-w-xs rounded-md border border-slate-300 px-3 text-sm text-slate-900 focus-visible:ring-2 focus-visible:ring-e17-navy" />
+              <div className="flex items-center gap-2">
+                {savingBirth && <Loader2 aria-hidden="true" className="size-4 shrink-0 text-e17-navy motion-safe:animate-spin" />}
+                <p role="status" className="text-sm text-slate-700">{savingBirth ? 'Menyimpan…' : 'Belum diisi'}</p>
+              </div>
+              <Button type="submit" variant="orange" className="min-h-11" disabled={busy}>Simpan</Button>
+              {birthError && <p id="birth-date-error" role="alert" className="text-sm text-red-700">{birthError}</p>}
+            </form>
+          ) : <p role="status" className="text-sm font-medium text-emerald-700">✓ Sudah disimpan</p>}
+        </section>
+      )}
       <div className="flex flex-wrap items-center gap-3">
-        {missing?.length === 0 && (
+        {missing?.length === 0 && !birthMissing && (
           <Button asChild variant="orange" className="min-h-11">
             {/* A full navigation bypasses any earlier prefetched redirect. */}
             <a href="/siswa">Lanjut ke Dashboard</a>
