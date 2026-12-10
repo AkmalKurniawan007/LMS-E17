@@ -4,10 +4,17 @@ const fs = require('node:fs')
 const path = require('node:path')
 const ts = require('typescript')
 
-const source = fs.readFileSync(path.join(__dirname, '../src/lib/email-service.ts'), 'utf8')
-const { outputText } = ts.transpileModule(source, { compilerOptions: {
-  module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true,
-} })
+function compile(file) {
+  const source = fs.readFileSync(path.join(__dirname, '../src/lib', file), 'utf8')
+  const { outputText } = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true,
+  } })
+  return new Function('require', 'exports', 'process', 'console', outputText)
+}
+
+const emailService = compile('email-service.ts')
+const bootcampInvite = compile('bootcamp-invite.server.ts')
+const recovery = compile('password-recovery.ts')
 
 function fixture(configured) {
   const logs = []
@@ -26,7 +33,7 @@ function fixture(configured) {
   const env = configured ? { SMTP_HOST: 'smtp.example.invalid', SMTP_USER: 'fixture', SMTP_PASS: 'fixture' } : {}
   const mod = { exports: {} }
   const capture = (...args) => logs.push(args.map(String).join(' '))
-  new Function('require', 'exports', 'process', 'console', outputText)(fakeRequire, mod.exports, { env }, { log: capture, error: capture })
+  emailService(fakeRequire, mod.exports, { env }, { log: capture, error: capture })
   return { logs, send: (attributes) => mod.exports.sendEmail({ ...payload, ...attributes }), payload }
 }
 
@@ -49,4 +56,80 @@ test('pemanggil lama mempertahankan perilaku simulasi tanpa logSafe', async () =
   assert.equal((await f.send()).simulated, true)
   assert.ok(f.logs.some((line) => line.includes(f.payload.to)))
   assert.ok(f.logs.some((line) => line.includes(f.payload.subject)))
+})
+
+function invitation({ origin = 'https://e17.example.invalid', token = 'synthetic_proof', receipt = { success: true } } = {}) {
+  const userId = '00000000-0000-4000-8000-000000000001'
+  const email = 'test@example.invalid'
+  const messages = [], requests = [], states = []
+  const admin = {
+    getUserById: async () => ({ error: null, data: { user: { id: userId, email, app_metadata: { e17_bootcamp_invite: 'pending' } } } }),
+    generateLink: async (request) => {
+      requests.push(request)
+      return { error: null, data: { user: { id: userId }, properties: { hashed_token: token, action_link: 'https://unused.invalid' } } }
+    },
+    updateUserById: async (id, { app_metadata }) => {
+      states.push(app_metadata.e17_bootcamp_invite)
+      return { error: null, data: { user: { id, app_metadata } } }
+    },
+  }
+  const helpers = {}
+  recovery((key) => { assert.equal(key, '@/lib/marketing-auth-flow'); return {} }, helpers)
+  const mocks = {
+    'server-only': {},
+    '@/lib/password-recovery': helpers,
+    '@/lib/email-service': { sendEmail: async (message) => { messages.push(message); return receipt } },
+    '@/lib/sensitive-read-auth.server': { isStrictUuid: (value) => value === userId },
+    '@/utils/supabase/admin': { createAdminClient: () => ({ auth: { admin } }) },
+  }
+  const exports = {}
+  bootcampInvite((key) => { assert.ok(Object.hasOwn(mocks, key), key); return mocks[key] }, exports,
+    { env: { NEXT_PUBLIC_SITE_URL: origin, NODE_ENV: 'production' } })
+  const query = {
+    select: () => query, eq: () => query, limit: () => query,
+    maybeSingle: async () => ({ error: null, data: { enrollment_id: userId } }),
+  }
+  return { run: () => exports.sendBootcampPasswordInvite({ from: () => query }, userId), messages, requests, states }
+}
+
+test('undangan Bootcamp punya identitas, satu tombol, teks biasa, dan tautan LMS recovery bertanda', async () => {
+  const f = invitation()
+  assert.equal(await f.run(), 'sent')
+  assert.deepEqual(f.requests, [{ type: 'recovery', email: 'test@example.invalid' }])
+  assert.deepEqual(f.states, ['sent'])
+  assert.equal(f.messages.length, 1)
+  const { subject, logSafe, text, html } = f.messages[0]
+  assert.match(subject, /Bootcamp/)
+  assert.equal(logSafe, true)
+  assert.match(html, /E17 Course\s*\/\s*Bootcamp/)
+  const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)]
+  assert.equal(links.length, 1)
+  assert.equal(links[0][2], 'Buat Kata Sandi')
+  const url = new URL(links[0][1].replaceAll('&amp;', '&'))
+  assert.equal(url.origin + url.pathname, 'https://e17.example.invalid/update-password')
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    token_hash: 'synthetic_proof', type: 'recovery', context: 'lms', locale: 'id', flow: 'bootcamp',
+  })
+  assert.equal(url.searchParams.getAll('flow').length, 1)
+  assert.equal(links[0][1], url.href.replaceAll('&', '&amp;'))
+  for (const body of [html, text]) {
+    assert.match(body, /Akun peserta Bootcamp Anda di E17 Course sudah dibuat/)
+    assert.match(body, /sebelum masa berlakunya habis/)
+    assert.doesNotMatch(body, /unused\.invalid|<(?:img|link|script)\b|url\(/i)
+  }
+  assert.ok(text.includes(url.href))
+})
+
+test('undangan gagal tertutup untuk konfigurasi/token tidak sah atau simulasi SMTP', async () => {
+  for (const [options, generated, emailed] of [
+    [{ origin: 'https://bad.example.invalid/path' }, 0, 0],
+    [{ token: '" bad proof' }, 1, 0],
+    [{ receipt: { success: true, simulated: true } }, 1, 1],
+  ]) {
+    const f = invitation(options)
+    assert.equal(await f.run(), 'failed')
+    assert.equal(f.requests.length, generated)
+    assert.equal(f.messages.length, emailed)
+    assert.deepEqual(f.states, ['failed'])
+  }
 })

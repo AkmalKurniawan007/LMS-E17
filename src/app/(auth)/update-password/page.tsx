@@ -7,15 +7,8 @@ export const metadata: Metadata = { referrer: 'no-referrer', robots: { index: fa
 
 export default function UpdatePasswordPage() {
   return (
-    <>
-      <div className="text-center mb-6">
-        <h2 className="text-2xl font-extrabold text-slate-900 drop-shadow-sm">
-          Perbarui Kata Sandi
-        </h2>
-      </div>
-      <Suspense fallback={<div className="text-center text-sm mt-8 text-slate-500">Memuat...</div>}>
-        <UpdatePasswordForm />
-      </Suspense>
-    </>
+    <Suspense fallback={<div className="text-center text-sm mt-8 text-slate-500">Memuat...</div>}>
+      <UpdatePasswordForm />
+    </Suspense>
   )
 }

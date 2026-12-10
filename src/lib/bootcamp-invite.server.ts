@@ -36,15 +36,27 @@ async function deliverInvite(admin: AuthAdmin, userId: string, email: string): P
     if (generated.error !== null || generated.data.user?.id !== userId || !validRecoveryProof(token)) return false
 
     const link = new URL('/update-password', origin)
-    link.search = new URLSearchParams({ token_hash: token, type: 'recovery', context: 'lms', locale: 'id' }).toString()
+    link.search = new URLSearchParams({ token_hash: token, type: 'recovery', context: 'lms', locale: 'id', flow: 'bootcamp' }).toString()
+    const header = 'E17 Course / Bootcamp'
     const intro = 'Akun peserta Bootcamp Anda di E17 Course sudah dibuat. Buat kata sandi Anda agar dapat masuk.'
     const expiry = 'Segera gunakan tautan ini sebelum masa berlakunya habis.'
     const receipt = await sendEmail({
       to: email,
-      subject: 'Buat kata sandi akun E17 Course',
+      subject: 'Buat kata sandi akun Bootcamp E17 Course',
       logSafe: true,
-      text: `${intro}\n\nBuat kata sandi: ${link}\n\n${expiry}`,
-      html: `<p>${intro}</p><p><a href="${link.href.replaceAll('&', '&amp;')}">Buat Kata Sandi</a></p><p>${expiry}</p>`,
+      text: `${header}\n\n${intro}\n\nBuat Kata Sandi: ${link}\n\n${expiry}`,
+      html: `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" lang="id" style="background:#F3F4F6;color:#0F172A;font-family:Arial,sans-serif">
+  <tr><td align="center" style="padding:24px 12px">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#FFFFFF;text-align:left">
+      <tr><td style="padding:20px 24px;background:#0F172A;color:#FFFFFF;font-size:20px;font-weight:bold">${header}</td></tr>
+      <tr><td style="padding:24px;font-size:16px;line-height:1.5">
+        <p style="margin:0 0 20px">${intro}</p>
+        <p style="margin:0 0 20px"><a href="${link.href.replaceAll('&', '&amp;')}" style="display:inline-block;padding:12px 20px;border-radius:6px;background:#DCA204;color:#0F172A;font-weight:bold;text-decoration:none">Buat Kata Sandi</a></p>
+        <p style="margin:0;color:#475569;font-size:14px">${expiry}</p>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>`,
     })
     return receipt.success && receipt.simulated !== true
   } catch {

@@ -174,8 +174,8 @@ test('akun baru tanpa sandi, RPC terverifikasi, email pemulihan LMS, audit seles
   } })
   assert.deepEqual(f.byKind('generateLink')[0].attrs, { type: 'recovery', email: 'peserta@example.invalid' })
   const message = f.byKind('email')[0].message
-  const link = `https://e17.example.invalid/update-password?token_hash=${token}&type=recovery&context=lms&locale=id`
-  assert.equal(message.subject, 'Buat kata sandi akun E17 Course')
+  const link = `https://e17.example.invalid/update-password?token_hash=${token}&type=recovery&context=lms&locale=id&flow=bootcamp`
+  assert.equal(message.subject, 'Buat kata sandi akun Bootcamp E17 Course')
   assert.equal(message.logSafe, true)
   assert.equal(f.byKind('updateUserById')[0].attrs.app_metadata.e17_bootcamp_invite, 'sent')
   assert.equal((await f.resendBootcampInvite(userId)).ok, false)
