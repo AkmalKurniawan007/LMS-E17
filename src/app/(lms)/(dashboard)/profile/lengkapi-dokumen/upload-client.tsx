@@ -1,6 +1,7 @@
 'use client'
 
 import { startTransition, useState, type FormEvent } from 'react'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { clearSessionActivity } from '@/app/actions/session-actions'
 import { SESSION_STORAGE_KEY } from '@/lib/session-idle'
@@ -138,9 +139,12 @@ export default function UploadDocuments({ initialMissing }: { initialMissing: Do
               <section key={kind} aria-labelledby={`${kind}-title`} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                 <h2 id={`${kind}-title`} className="text-lg font-semibold text-e17-navy">{title}</h2>
                 <p id={`${kind}-help`} className="text-sm text-slate-700">{formats}</p>
-                <p role="status" className={required ? 'text-sm text-slate-700' : 'text-sm font-medium text-emerald-700'}>
-                  {active === kind ? progress : !required ? '✓ Sudah diunggah' : path ? 'Status unggahan belum pasti' : 'Belum diunggah'}
-                </p>
+                <div className="flex items-center gap-2">
+                  {active === kind && <Loader2 aria-hidden="true" className="size-4 shrink-0 text-e17-navy motion-safe:animate-spin" />}
+                  <p role="status" className={required ? 'text-sm text-slate-700' : 'text-sm font-medium text-emerald-700'}>
+                    {active === kind ? progress : !required ? '✓ Sudah diunggah' : path ? 'Status unggahan belum pasti' : 'Belum diunggah'}
+                  </p>
+                </div>
                 {required && (path ? (
                   <Button type="button" variant="outline" className="min-h-11" disabled={busy} aria-describedby={errorId}
                     onClick={() => startTransition(() => runUpload(kind, null, path))}>Coba Konfirmasi Lagi</Button>

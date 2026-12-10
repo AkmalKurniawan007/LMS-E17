@@ -266,7 +266,7 @@ test('first-wins RPC: A commits and loses response, B and retry A never remove t
   assert.ok(!f.calls.some(c => c[0] === 'remove'))
 })
 
-function uploadView({ confirmations, statuses }) {
+function uploadView({ confirmations, statuses, gates = {}, missing = ['pas_foto'] }) {
   const states = [], calls = [], file = new File(['synthetic'], 'test.jpg', { type: 'image/jpeg' })
   let index = 0
   const { default: UploadDocuments } = loader({
@@ -279,19 +279,21 @@ function uploadView({ confirmations, statuses }) {
       startTransition: callback => callback(),
     },
     '@/components/ui/button': { Button: 'button' },
+    'lucide-react': { Loader2: 'Loader2' },
     '@/app/actions/session-actions': {},
     '@/utils/supabase/client': { createClient: () => ({ storage: { from: () => ({
-      uploadToSignedUrl: async (path, proof, body) => { calls.push(['upload', path, proof, body]); return ok(null) },
+      uploadToSignedUrl: async (path, proof, body) => { calls.push(['upload', path, proof, body]); await gates.upload; return ok(null) },
     }) } }) },
     './actions': {
-      async prepareDocumentUpload(...args) { calls.push(['prepare', ...args]); return { ok: true, path: photo, token } },
+      async prepareDocumentUpload(...args) { calls.push(['prepare', ...args]); await gates.prepare; return { ok: true, path: photo, token } },
       async confirmDocumentUpload(...args) {
         calls.push(['confirm', ...args])
+        await gates.confirm
         const result = confirmations.shift()
         if (result instanceof Error) throw result
         return result
       },
-      async readDocumentUploadStatus() { calls.push(['status']); return statuses.shift() },
+      async readDocumentUploadStatus() { calls.push(['status']); await gates.status; return statuses.shift() },
     },
     FormData: class { get() { return file } },
   })(`${docs}/upload-client.tsx`)
@@ -299,11 +301,12 @@ function uploadView({ confirmations, statuses }) {
     if (Array.isArray(node)) return node.flatMap(descendants)
     return [node, ...(node?.props ? descendants(node.props.children) : [])]
   }
-  const view = () => { index = 0; return descendants(UploadDocuments({ initialMissing: ['pas_foto'] })) }
+  const view = () => { index = 0; return descendants(UploadDocuments({ initialMissing: missing })) }
   const node = (type, text) => view().find(element => element?.type === type && (text === undefined || element.props.children === text))
   const flush = () => new Promise(setImmediate)
+  const spinner = kind => descendants(view().find(e => e?.props?.['aria-labelledby'] === `${kind}-title`)).filter(e => e?.type === 'Loader2')
   return {
-    calls, node,
+    calls, node, spinner, flush,
     async submit() { node('form').props.onSubmit({ preventDefault() {}, currentTarget: {} }); await flush() },
     async retry() { await node('button', 'Coba Konfirmasi Lagi').props.onClick(); await flush() },
   }
@@ -335,6 +338,45 @@ test('definitively invalid upload clears retry path and allows picking a differe
   assert.ok(f.node('form'))
   assert.equal(f.node('button', 'Coba Konfirmasi Lagi'), undefined)
   assert.deepEqual(f.calls.map(([method]) => method), ['prepare', 'upload', 'confirm'])
+})
+
+const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r }); return { promise, resolve } }
+
+test('spinner shows only in the active card while each real step is pending, then disappears on success', async () => {
+  const g = { prepare: deferred(), upload: deferred(), confirm: deferred() }
+  const f = uploadView({ confirmations: [{ ok: true, missing: ['ijazah'] }], statuses: [], missing: ['pas_foto', 'ijazah'],
+    gates: { prepare: g.prepare.promise, upload: g.upload.promise, confirm: g.confirm.promise } })
+  assert.equal(f.spinner('pas_foto').length + f.spinner('ijazah').length, 0)
+  const done = f.submit()
+  await f.flush()
+  for (const [gate, text] of [[g.prepare, 'Menyiapkan unggahan…'], [g.upload, 'Mengunggah file…'], [g.confirm, 'Memeriksa file…']]) {
+    assert.ok(f.node('p', text))
+    assert.equal(f.spinner('pas_foto').length, 1)
+    assert.equal(f.spinner('pas_foto')[0].props['aria-hidden'], 'true')
+    assert.match(f.spinner('pas_foto')[0].props.className, /motion-safe:animate-spin/)
+    assert.equal(f.spinner('ijazah').length, 0)
+    gate.resolve(); await f.flush()
+  }
+  await done
+  assert.equal(f.spinner('pas_foto').length, 0)
+  assert.ok(f.node('p', '✓ Sudah diunggah'))
+  assert.equal(f.node('a', 'Lanjut ke Dashboard'), undefined)
+})
+
+test('spinner shows during status recheck and clears after unknown status or invalid file', async () => {
+  const status = deferred()
+  const f = uploadView({ confirmations: [new Error(raw)], statuses: [null], gates: { status: status.promise } })
+  f.submit()
+  await f.flush()
+  assert.ok(f.node('p', 'Memeriksa status unggahan…'))
+  assert.equal(f.spinner('pas_foto').length, 1)
+  status.resolve(); await f.flush()
+  assert.equal(f.spinner('pas_foto').length, 0)
+  assert.ok(f.node('p', 'Status unggahan belum pasti'))
+  assert.equal(f.node('a', 'Lanjut ke Dashboard'), undefined)
+  const bad = uploadView({ confirmations: [{ ok: false, reason: 'invalid', error: 'File tidak valid.' }], statuses: [] })
+  await bad.submit()
+  assert.equal(bad.spinner('pas_foto').length, 0)
 })
 
 function routeFixture({ missing = ['pas_foto'], readError, throwRead, role = 'siswa', loggedIn = true } = {}) {
