@@ -69,6 +69,7 @@ function editor(kind, status = 'pending', timezone = 'WITA') {
     '@/lib/access-tier': { ENROLLMENT_TIERS: [], isEnrollmentTier: () => false, TIER_LABELS: {} },
     '@/lib/enrollment-status': { normalizeEnrollmentStatus: () => 'aktif' },
     './certificate-manager': 'certificate-manager', './mentoring-registration': 'mentoring-registration',
+    '@/components/SessionLocation': { SessionLocation: 'session-location', SessionLocationFields: 'session-location-fields' },
     '../tier-actions': {}, sonner: { toast: { success() {}, error: message => { throw Error(message); } } },
   };
   function load(file) {
@@ -79,6 +80,7 @@ function editor(kind, status = 'pending', timezone = 'WITA') {
     const mod = { exports: {} };
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
+      if (name === '@/lib/session-location') return load(path.resolve(__dirname, '../src/lib/session-location.ts'));
       if (name.endsWith('/session-schedule')) return load(path.resolve(path.dirname(file), `${name}.ts`));
       throw Error(`Unexpected import: ${name}`);
     }, mod, mod.exports);

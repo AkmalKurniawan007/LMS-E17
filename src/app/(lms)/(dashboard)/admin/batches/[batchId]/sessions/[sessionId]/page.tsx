@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
 import { adminMeetingLinkUpdate, formatSessionDate, sessionDateToStorage, sessionDateToken } from "../../session-schedule"
+import { SessionLocation, SessionLocationFields } from "@/components/SessionLocation"
+import { buildLocationPayload } from "@/lib/session-location"
 
 export default function AdminSessionDetailPage({
   params,
@@ -28,7 +30,10 @@ export default function AdminSessionDetailPage({
     start_time: "",
     end_time: "",
     session_type: "online",
-    meeting_link: ""
+    meeting_link: "",
+    location_type: "",
+    location_name: "",
+    location_maps_url: ""
   })
 
   React.useEffect(() => {
@@ -60,7 +65,10 @@ export default function AdminSessionDetailPage({
         start_time: data.start_time || "",
         end_time: data.end_time || "",
         session_type: data.session_type || "online",
-        meeting_link: data.meeting_link || ""
+        meeting_link: data.meeting_link || "",
+        location_type: data.location_type || "",
+        location_name: data.location_name || "",
+        location_maps_url: data.location_maps_url || ""
       })
     }
     setIsLoading(false)
@@ -90,6 +98,8 @@ export default function AdminSessionDetailPage({
   }
 
   const handleSaveInfo = async () => {
+    const loc = buildLocationPayload(editForm.session_type, editForm)
+    if (!loc.ok) { toast.error(loc.error); return }
     setIsUpdatingStatus(true)
     const { error } = await supabase
       .from('sessions')
@@ -99,6 +109,7 @@ export default function AdminSessionDetailPage({
         start_time: editForm.start_time || null,
         end_time: editForm.end_time || null,
         session_type: editForm.session_type,
+        ...loc.payload,
         ...adminMeetingLinkUpdate(session.meeting_link, editForm.meeting_link)
       })
       .eq('id', sessionId)
@@ -309,6 +320,12 @@ export default function AdminSessionDetailPage({
                       </span>
                     </div>
                     
+                    {session.session_type === 'offline' && (
+                      <div className="pt-3 border-t border-slate-100">
+                        <p className="text-xs text-slate-500 mb-1">Lokasi</p>
+                        <SessionLocation session={session} />
+                      </div>
+                    )}
                     {session.session_type === 'online' && (
                       <div className="pt-3 border-t border-slate-100">
                         <p className="text-xs text-slate-500 mb-1">Link Pertemuan</p>
@@ -382,6 +399,9 @@ export default function AdminSessionDetailPage({
                     </select>
                   </div>
                   
+                  {editForm.session_type === 'offline' && (
+                    <SessionLocationFields form={editForm} onChange={setEditForm} />
+                  )}
                   {editForm.session_type === 'online' && (
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1 uppercase tracking-wider">Link Pertemuan</label>

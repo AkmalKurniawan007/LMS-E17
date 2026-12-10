@@ -26,11 +26,11 @@ const link = 'https://meeting.example.invalid/room';
 const targetDate = '2026-12-09';
 const { generateClassReminderEmailHtml } = load('email-service.ts', { nodemailer: {} });
 
-async function remind({ lookup, sessionType = 'online', meetingLink = link, students = [blocked, complete, unmarked, noEmail, ineligible] }) {
+async function remind({ lookup, sessionType = 'online', meetingLink = link, sessionExtra = {}, students = [blocked, complete, unmarked, noEmail, ineligible] }) {
   const mails = new Map(), rpcCalls = [], notifications = [];
   const session = { id: uid(7), batch_id: uid(8), scheduled_at: `${targetDate}T08:00:00Z`,
     session_type: sessionType, meeting_link: meetingLink, order_number: 1, title: 'Sesi sintetis',
-    batches: { name: 'Batch lama sintetis', program_id: uid(9) } };
+    batches: { name: 'Batch lama sintetis', program_id: uid(9) }, ...sessionExtra };
   const tables = {
     sessions: [session],
     batch_mentors: [{ mentor_id: mentor, users: { id: mentor, email: email(mentor), role: 'mentor' } }],
@@ -39,12 +39,14 @@ async function remind({ lookup, sessionType = 'online', meetingLink = link, stud
       tier: user_id === complete ? 'bootcamp' : 'expert',
       users: { id: user_id, email: user_id === noEmail ? null : email(user_id) } })),
     class_reminder_logs: [],
+    global_settings: { officeName: 'Kantor <E17>', officeAddress: 'Jl. A & B', officeMapsUrl: 'https://maps.app.goo.gl/abc' },
   };
   const admin = {
     from(table) {
       assert.ok(Object.hasOwn(tables, table), `Unexpected table ${table}`);
       const q = { select: () => q, eq: () => q, gte: () => q, lte: () => q, neq: () => q,
         upsert: async () => ({ error: null }),
+        maybeSingle: async () => ({ data: tables[table], error: null }),
         then: resolve => Promise.resolve({ data: tables[table], error: null }).then(resolve) };
       return q;
     },
@@ -58,6 +60,7 @@ async function remind({ lookup, sessionType = 'online', meetingLink = link, stud
     '@/utils/supabase/admin': { createAdminClient: () => admin },
     '@/lib/email-service': { generateClassReminderEmailHtml, sendEmail: async ({ to, html }) => mails.set(to, html) },
     '@/lib/notifications.server': { sendInAppNotification: async value => notifications.push(value) },
+    '@/lib/session-location': load('session-location.ts', {}),
     '@/lib/enrollment-authority.server': { serviceEffectiveEnrollmentTier: async (_admin, row) => row.user_id === ineligible ? null : row.tier },
   });
   const result = await sendDailyClassReminders({ targetDate, forceResend: true });
@@ -113,3 +116,17 @@ for (const [reason, options] of Object.entries({
     assert.deepEqual(rpcCalls, []);
   });
 }
+
+test('offline reminder shows escaped location and Maps link; invalid URL has no button', async () => {
+  const luar = { session_type: 'offline', location_type: 'luar', location_name: '<b>Aula</b> & "Co"', location_maps_url: 'https://maps.app.goo.gl/x?a=1&b="2' };
+  const { mails } = await remind({ lookup: async () => ({ data: [], error: null }), sessionType: 'offline', meetingLink: null, sessionExtra: luar });
+  const html = mails.get(email(complete));
+  assert.ok(html.includes('&lt;b&gt;Aula&lt;/b&gt; &amp; &quot;Co&quot;') && !html.includes('<b>Aula'));
+  assert.ok(html.includes('href="https://maps.app.goo.gl/x?a=1&amp;b=&quot;2"'));
+  const bad = await remind({ lookup: async () => ({ data: [], error: null }), sessionType: 'offline', meetingLink: null,
+    sessionExtra: { ...luar, location_maps_url: 'javascript:alert(1)' } });
+  assert.ok(!bad.mails.get(email(complete)).includes('Buka Google Maps'));
+  const kantor = await remind({ lookup: async () => ({ data: [], error: null }), sessionType: 'offline', meetingLink: null, sessionExtra: { session_type: 'offline', location_type: 'kantor' } });
+  const k = kantor.mails.get(email(complete));
+  assert.ok(k.includes('Kantor &lt;E17&gt;') && k.includes('Jl. A &amp; B') && k.includes('href="https://maps.app.goo.gl/abc"'));
+});

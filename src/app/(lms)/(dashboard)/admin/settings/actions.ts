@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
+import { isValidMapsUrl } from '@/lib/session-location'
 
 export type SystemSettings = {
   institutionName: string
@@ -25,6 +26,9 @@ export type SystemSettings = {
   maxQuizRetries: number
   defaultCertificateUrl: string
   requirePortfolioValidation: boolean
+  officeName?: string
+  officeAddress?: string
+  officeMapsUrl?: string
 }
 
 const defaultSettings: SystemSettings = {
@@ -48,7 +52,10 @@ const defaultSettings: SystemSettings = {
   weightProject: 50,
   maxQuizRetries: 3,
   defaultCertificateUrl: '',
-  requirePortfolioValidation: true
+  requirePortfolioValidation: true,
+  officeName: '',
+  officeAddress: '',
+  officeMapsUrl: ''
 }
 
 export async function getSettings(): Promise<SystemSettings> {
@@ -75,10 +82,14 @@ export async function getSettings(): Promise<SystemSettings> {
 
 export async function updateSettings(data: SystemSettings) {
   try {
+    const officeMapsUrl = (data.officeMapsUrl ?? '').trim()
+    if (officeMapsUrl && !isValidMapsUrl(officeMapsUrl)) return { success: false, error: 'Link Google Maps kantor tidak valid.' }
     const supabase = await createClient()
+    // Merge into the stored object so keys this form does not know about are kept.
+    const { data: existing } = await supabase.from('global_settings').select('data').eq('id', 1).maybeSingle()
     const { error } = await supabase
       .from('global_settings')
-      .upsert({ id: 1, data: data, updated_at: new Date().toISOString() })
+      .upsert({ id: 1, data: { ...(existing?.data as object | null), ...data, officeMapsUrl }, updated_at: new Date().toISOString() })
 
     if (error) {
       console.error('Supabase error updating settings:', error)

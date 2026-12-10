@@ -12,6 +12,7 @@ import { BnspLockedBanner, UPGRADE_URL } from "@/components/bnsp/BnspLockedBanne
 import { ClassFeatureLockedBanner } from '../assignments/locked-banner'
 import { getOwnedClassEnrollments, getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 import { getBatchMentorNames } from './actions'
+import { SessionLocation } from '@/components/SessionLocation'
 import { formatSessionTimeRange } from '@/lib/session-schedule-window'
 
 function CoursesContent() {
@@ -330,6 +331,8 @@ function CoursesContent() {
                 {/* Actions */}
                 <div className="flex flex-col sm:flex-row flex-wrap gap-3 mt-2">
                   
+                  {sessionMode === 'Offline' && <div className="w-full"><SessionLocation session={session} /></div>}
+
                   {/* Gabung Meeting */}
                   {sessionMode === 'Online' && session.meeting_link && (
                     <a href={session.meeting_link} target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto">

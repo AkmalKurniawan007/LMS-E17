@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Settings as SettingsIcon, Bell, Shield, Palette, Save, Loader2, Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { isValidMapsUrl } from "@/lib/session-location"
 import { getSettings, updateSettings, SystemSettings } from "./actions"
 
 type Tab = 'umum' | 'keamanan' | 'notifikasi' | 'tema'
@@ -33,7 +34,10 @@ export default function AdminSettingsPage() {
     weightProject: 50,
     maxQuizRetries: 3,
     defaultCertificateUrl: '',
-    requirePortfolioValidation: true
+    requirePortfolioValidation: true,
+    officeName: '',
+    officeAddress: '',
+    officeMapsUrl: ''
   })
 
   React.useEffect(() => {
@@ -46,6 +50,8 @@ export default function AdminSettingsPage() {
   }, [])
 
   const handleSave = async () => {
+    const mapsUrl = (settings.officeMapsUrl ?? '').trim()
+    if (mapsUrl && !isValidMapsUrl(mapsUrl)) { alert("Link Google Maps kantor tidak valid (harus https dari Google Maps)."); return }
     setIsSaving(true)
     const sanitized = {
       ...settings,
@@ -153,6 +159,22 @@ export default function AdminSettingsPage() {
                           onChange={(e) => setSettings({...settings, contactEmail: e.target.value})}
                           className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
                         />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Nama Kantor</label>
+                        <input type="text" value={settings.officeName ?? ''} onChange={(e) => setSettings({...settings, officeName: e.target.value})}
+                          className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Alamat Kantor</label>
+                        <input type="text" value={settings.officeAddress ?? ''} onChange={(e) => setSettings({...settings, officeAddress: e.target.value})}
+                          className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Link Google Maps Kantor</label>
+                        <input type="url" value={settings.officeMapsUrl ?? ''} onChange={(e) => setSettings({...settings, officeMapsUrl: e.target.value})} placeholder="https://maps.app.goo.gl/..."
+                          className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" />
+                        {settings.officeMapsUrl && !isValidMapsUrl(settings.officeMapsUrl.trim()) && <p className="text-xs text-red-600 mt-1">Link harus https dari Google Maps.</p>}
                       </div>
                     </div>
 

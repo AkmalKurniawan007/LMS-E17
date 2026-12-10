@@ -137,7 +137,7 @@ export default async function SiswaDashboardPage() {
       // 2. Fetch Sessions for Progress and Calendar
       const { data: sessions } = await supabase
         .from('sessions')
-        .select('id, title, scheduled_at, session_type, status, batches(name)')
+        .select('id, title, scheduled_at, session_type, location_type, location_name, location_maps_url, status, batches(name)')
         .eq('batch_id', batchId)
         .order('order_number', { ascending: true })
 
@@ -165,6 +165,10 @@ export default async function SiswaDashboardPage() {
             title: upcomingSession.title,
             date: dateObj.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
             mode: upcomingSession.session_type === 'online' ? 'Online' : 'Offline',
+            session_type: upcomingSession.session_type,
+            location_type: upcomingSession.location_type,
+            location_name: upcomingSession.location_name,
+            location_maps_url: upcomingSession.location_maps_url,
             link: "Menunggu link...", 
             passcode: "Menunggu..."
           }

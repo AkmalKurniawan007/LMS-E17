@@ -12,6 +12,7 @@ import { logAction } from "@/utils/logger-actions"
 import { getMentorBatchStudents } from '../../actions'
 import { startSession } from './actions'
 import { sessionStartState, formatSessionTimeRange } from '@/lib/session-schedule-window'
+import { SessionLocation } from "@/components/SessionLocation"
 import { MentoringPackageFilter, type PackageFilter } from '@/components/ui/mentoring-package-filter'
 
 export default function MentorSessionDetailPage({
@@ -492,6 +493,12 @@ export default function MentorSessionDetailPage({
                         {session.session_type === 'online' ? 'Daring (Online)' : 'Tatap Muka (Offline)'}
                       </span>
                     </div>
+                    {session.session_type === 'offline' && (
+                      <div className="pt-3 border-t border-slate-100">
+                        <p className="text-xs text-slate-500 mb-1">Lokasi</p>
+                        <SessionLocation session={session} />
+                      </div>
+                    )}
                     {session.session_type === 'online' && (
                       <div className="pt-3 border-t border-slate-100">
                         <p className="text-xs text-slate-500 mb-1">Link Pertemuan</p>

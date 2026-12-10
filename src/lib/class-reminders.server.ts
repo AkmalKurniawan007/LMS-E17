@@ -3,6 +3,7 @@ import { createAdminClient } from '@/utils/supabase/admin'
 import { sendEmail, generateClassReminderEmailHtml } from '@/lib/email-service'
 import { sendInAppNotification } from '@/lib/notifications.server'
 import { serviceEffectiveEnrollmentTier } from '@/lib/enrollment-authority.server'
+import { describeSessionLocation, OFFICE_SELECT, type Office } from '@/lib/session-location'
 
 // Internal worker, NOT a Server Action. Only verified admin/cron entry points may call it.
 export interface ClassReminderResult {
@@ -48,9 +49,14 @@ export async function sendDailyClassReminders(options?: ReminderOptions): Promis
   const admin = createAdminClient()
   try {
     const { data: sessions, error: sessionError } = await admin.from('sessions')
-      .select('id, order_number, title, description, format, scheduled_at, start_time, end_time, session_type, meeting_link, status, batch_id, batches(id, name, status, program_id, programs(id, name))')
+      .select('id, order_number, title, description, format, scheduled_at, start_time, end_time, session_type, location_type, location_name, location_maps_url, meeting_link, status, batch_id, batches(id, name, status, program_id, programs(id, name))')
       .gte('scheduled_at', `${targetDate}T00:00:00+07:00`).lte('scheduled_at', `${targetDate}T23:59:59+07:00`).neq('status', 'cancelled')
     if (sessionError) throw sessionError
+    let office: Office | null = null
+    if ((sessions || []).some(s => s.session_type === 'offline' && s.location_type === 'kantor')) {
+      const { data } = await admin.from('global_settings').select(OFFICE_SELECT).eq('id', 1).maybeSingle()
+      office = data as Office | null
+    }
     const results: ClassReminderResult[] = []
     let totalEmailsSent = 0
     for (const session of sessions || []) {
@@ -83,7 +89,7 @@ export async function sendDailyClassReminders(options?: ReminderOptions): Promis
         const user = Array.isArray(row.users) ? row.users[0] : row.users
         if (!user?.email || user.id !== row.mentor_id || user.role !== 'mentor') continue
         const html = generateClassReminderEmailHtml({ recipientName: user.full_name || 'Mentor', role: 'mentor', programName, batchName,
-          sessionNumber: session.order_number, sessionTitle: session.title, dateFormatted, timeFormatted, sessionType: session.session_type || 'online', meetingLink: session.meeting_link })
+          sessionNumber: session.order_number, sessionTitle: session.title, dateFormatted, timeFormatted, sessionType: session.session_type || 'online', meetingLink: session.meeting_link, location: describeSessionLocation(session, office) })
         await sendEmail({ to: user.email, subject: `[Pengingat Mengajar] Sesi ${session.order_number}: ${session.title} - ${batchName}`, html })
         await sendInAppNotification({ userId: user.id, title: `Jadwal Mengajar Hari Ini: Sesi ${session.order_number}`,
           message: `Anda dijadwalkan mengajar "${session.title}" (${batchName}) pada pukul ${timeFormatted}.`,
@@ -112,7 +118,7 @@ export async function sendDailyClassReminders(options?: ReminderOptions): Promis
       }
       for (const user of students) {
         const html = generateClassReminderEmailHtml({ recipientName: user.full_name || 'Siswa', role: 'siswa', programName, batchName,
-          sessionNumber: session.order_number, sessionTitle: session.title, dateFormatted, timeFormatted, sessionType,
+          sessionNumber: session.order_number, sessionTitle: session.title, dateFormatted, timeFormatted, sessionType, location: describeSessionLocation(session, office),
           meetingLink: blockedStudents && !blockedStudents.has(user.id) ? session.meeting_link : null })
         await sendEmail({ to: user.email, subject: `[Pengingat Kelas] Sesi ${session.order_number}: ${session.title} - ${batchName}`, html })
         await sendInAppNotification({ userId: user.id, title: `Kelas Hari Ini: Sesi ${session.order_number}`,

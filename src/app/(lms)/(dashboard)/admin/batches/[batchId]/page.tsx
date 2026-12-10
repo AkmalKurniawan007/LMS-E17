@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button"
 import CertificateManager from "./certificate-manager"
 import MentoringRegistration from "./mentoring-registration"
 import { adminMeetingLinkUpdate, formatSessionDate, sessionDateToStorage, sessionDateToken } from "./session-schedule"
+import { SessionLocation, SessionLocationFields } from "@/components/SessionLocation"
+import { buildLocationPayload } from "@/lib/session-location"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/utils/supabase/client"
 import DatePicker from "react-datepicker"
@@ -54,7 +56,10 @@ export default function AdminBatchDetailPage({
     start_time: "",
     end_time: "",
     session_type: "offline",
-    meeting_link: ""
+    meeting_link: "",
+    location_type: "",
+    location_name: "",
+    location_maps_url: ""
   })
 
   const [editForm, setEditForm] = React.useState({
@@ -181,6 +186,8 @@ export default function AdminBatchDetailPage({
   }
 
   const handleUpdateSession = async (sessionId: string, previousMeetingLink: string | null) => {
+    const loc = buildLocationPayload(sessionForm.session_type, sessionForm)
+    if (!loc.ok) { alert(loc.error); return }
     setIsSaving(true)
     const { error } = await supabase
       .from('sessions')
@@ -189,6 +196,7 @@ export default function AdminBatchDetailPage({
         start_time: sessionForm.start_time || null,
         end_time: sessionForm.end_time || null,
         session_type: sessionForm.session_type,
+        ...loc.payload,
         ...adminMeetingLinkUpdate(previousMeetingLink, sessionForm.meeting_link)
       })
       .eq('id', sessionId)
@@ -923,7 +931,10 @@ export default function AdminBatchDetailPage({
                                  start_time: session.start_time || "",
                                  end_time: session.end_time || "",
                                  session_type: session.session_type || 'offline',
-                                 meeting_link: session.meeting_link || ""
+                                 meeting_link: session.meeting_link || "",
+                                 location_type: session.location_type || "",
+                                 location_name: session.location_name || "",
+                                 location_maps_url: session.location_maps_url || ""
                                })
                             }}>
                                <Edit className="h-4 w-4 text-slate-500" />
@@ -970,6 +981,9 @@ export default function AdminBatchDetailPage({
                                </select>
                              </div>
                            </div>
+                           {sessionForm.session_type === 'offline' && (
+                             <SessionLocationFields form={sessionForm} onChange={setSessionForm} />
+                           )}
                            {sessionForm.session_type === 'online' && (
                              <div>
                                <label className="text-xs font-semibold text-slate-600 block mb-1">Link Pertemuan (Zoom/Meet)</label>
@@ -1007,6 +1021,7 @@ export default function AdminBatchDetailPage({
                           <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${session.session_type === 'online' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}`}>
                             {session.session_type === 'online' ? 'Online' : 'Offline'}
                           </span>
+                          {session.session_type === 'offline' && <div className="w-full"><SessionLocation session={session} /></div>}
                           
                           {session.session_type === 'online' && session.meeting_link_status === 'pending' && session.meeting_link_provider === 'mentor' && (
                             <div className="w-full bg-amber-50 p-3 rounded-lg border border-amber-200 mt-2 flex justify-between items-center">

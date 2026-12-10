@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import * as React from "react"
 import { CalendarWidget, type CalendarEvent } from "@/components/ui/calendar-widget"
+import { SessionLocation } from "@/components/SessionLocation"
 import { TierStatusCard } from "@/components/siswa/TierStatusCard"
 
 export default function SiswaDashboardClient({ 
@@ -242,6 +243,7 @@ export default function SiswaDashboardClient({
                     </span>
                   </div>
                   <h3 className="text-xl font-bold text-e17-dark mb-1">{nextSession.title}</h3>
+                  {nextSession.mode === 'Offline' && <SessionLocation session={nextSession} />}
                   {nextSession.mode === 'Online' && (
                      <p className="text-sm text-slate-600">Passcode Zoom: <strong className="text-e17-navy">{nextSession.passcode}</strong></p>
                   )}

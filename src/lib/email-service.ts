@@ -111,8 +111,11 @@ export interface ClassReminderEmailParams {
   timeFormatted: string
   sessionType: 'online' | 'offline' | 'hybrid' | string
   meetingLink?: string | null
+  location?: { label: string; address?: string; mapsUrl?: string } | null
   dashboardUrl?: string
 }
+
+const escHtml = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
 /**
  * Menghasilkan template HTML email pengingat kelas yang profesional dan responsif
@@ -322,6 +325,14 @@ export function generateClassReminderEmailHtml(params: ClassReminderEmailParams)
             <div class="info-label">Metode:</div>
             <div class="info-value">${params.sessionType.toUpperCase()}</div>
           </div>
+          ${
+            params.location
+              ? `<div class="info-row">
+            <div class="info-label">Lokasi:</div>
+            <div class="info-value">${escHtml(params.location.label)}${params.location.address ? `<br>${escHtml(params.location.address)}` : ''}</div>
+          </div>`
+              : ''
+          }
         </div>
       </div>
 
@@ -329,6 +340,11 @@ export function generateClassReminderEmailHtml(params: ClassReminderEmailParams)
         ${
           isOnline && params.meetingLink
             ? `<a href="${params.meetingLink}" target="_blank" class="btn-primary">Gabung Ruang Kelas Online</a>`
+            : ''
+        }
+        ${
+          params.location?.mapsUrl
+            ? `<a href="${escHtml(params.location.mapsUrl)}" target="_blank" rel="noopener noreferrer" class="btn-primary">Buka Google Maps</a>`
             : ''
         }
         <a href="${targetDashboardUrl}" target="_blank" class="btn-secondary">Buka Dashboard LMS</a>
