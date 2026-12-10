@@ -17,7 +17,11 @@ const page = compile('src/app/(lms)/(dashboard)/admin/students/page.tsx')
 const enrollmentStatus = {}
 compile('src/lib/enrollment-status.ts')(require, enrollmentStatus)
 
-function harness(data, error = null) {
+const exportLib = {}
+compile('src/lib/admin-student-export.ts')(require, exportLib)
+
+function harness(data, error = null, privateError = null) {
+  const written = []
   const state = [], deps = [], effects = [], queries = []
   let stateIndex, effectIndex
   const hooks = {
@@ -35,10 +39,16 @@ function harness(data, error = null) {
   }
   const session = {
     from(table) {
-      assert.ok(['enrollments', 'batches'].includes(table), `Unexpected table: ${table}`)
+      assert.ok(['enrollments', 'batches', 'bootcamp_participant_profiles', 'participant_documents'].includes(table), `Unexpected table: ${table}`)
       return { select(columns) {
         queries.push({ table, columns: columns.replace(/\s+/g, '') })
-        return { async order() {
+        return { async in(column, ids) {
+          queries.at(-1).in = [column, ids.length]
+          if (privateError) return { data: null, error: privateError }
+          return table === 'participant_documents'
+            ? { data: [{ user_id: 'same-account', kind: 'pas_foto', uploaded_at: '2026-01-02T00:00:00Z' }], error: null }
+            : { data: [{ user_id: 'same-account', phone: '0899', domicile: 'Privat', institution: null, current_status: 'Mahasiswa' }], error: null }
+        }, async order() {
           return table === 'enrollments' ? { data, error } : {
             data: [{ id: 'boot-batch', name: 'Batch Bootcamp' }, { id: 'course-batch', name: 'Batch Course' }], error: null,
           }
@@ -53,6 +63,8 @@ function harness(data, error = null) {
     '@/utils/supabase/client': { createClient: () => session },
     '@/lib/enrollment-status': enrollmentStatus,
     '@/lib/portfolio-moderation': {},
+    '@/lib/admin-student-export': exportLib,
+    xlsx: { utils: { aoa_to_sheet: (aoa) => ({ aoa }), book_new: () => ({}), book_append_sheet: () => {} }, writeFile: (_, name) => written.push(name) },
     './actions': {},
     'lucide-react': new Proxy({}, { get: (_, key) => String(key) }),
   }
@@ -69,7 +81,7 @@ function harness(data, error = null) {
     effects.splice(0).forEach((run) => run())
     return tree
   }
-  return { render, queries, async mount() {
+  return { render, queries, written, async mount() {
     render()
     await new Promise(setImmediate)
     return render()
@@ -172,4 +184,45 @@ test('kegagalan membaca siswa diumumkan dan tidak tampil sebagai hasil kosong', 
   assert.match(text(alerts), /Gagal memuat data siswa/)
   assert.doesNotMatch(text(failed), /Belum ada siswa|Tidak ada siswa|private backend diagnostic/)
   assert.equal(pagination(failed), undefined)
+})
+
+test('kueri privat hanya membaca kolom yang diizinkan, dalam potongan 200 ID', async () => {
+  const many = Array.from({ length: 201 }, (_, i) => enrollment(`b${i}`, { bootcamp_document_requirements: { enrollment_id: `b${i}` }, users: { id: `u${i}`, full_name: 'N', email: 'e' } }))
+  const h = harness(many)
+  await h.mount()
+  const priv = h.queries.filter((q) => q.in)
+  assert.deepEqual(priv.map((q) => [q.table, q.columns, q.in[1]]), [
+    ['bootcamp_participant_profiles', 'user_id,phone,domicile,institution,current_status', 200],
+    ['participant_documents', 'user_id,kind,uploaded_at', 200],
+    ['bootcamp_participant_profiles', 'user_id,phone,domicile,institution,current_status', 1],
+    ['participant_documents', 'user_id,kind,uploaded_at', 1],
+  ])
+})
+
+test('gagal membaca data privat tidak merusak daftar', async () => {
+  const tree = await harness([bootcamp('boot')], null, { message: 'x' }).mount()
+  assert.deepEqual(rows(tree), ['boot'])
+  assert.equal(nodes(tree, (n) => n.props.role === 'alert').length, 0)
+})
+
+const exportButton = (tree) => control(tree, 'Export Excel')
+const monthInput = (tree) => nodes(tree, (n) => n.type === 'input' && n.props.type === 'month')[0]
+
+test('export: bulan terpilih menulis file; bulan kosong memberi pesan tanpa file; nonaktif saat gagal', async () => {
+  const h = harness([bootcamp('boot'), course('c')])
+  let tree = await h.mount()
+  assert.ok(monthInput(tree).props['aria-label'] || monthInput(tree).props.id)
+  monthInput(tree).props.onChange({ target: { value: '2026-01' } })
+  tree = h.render()
+  await exportButton(tree).props.onClick()
+  assert.deepEqual(h.written, ['siswa-bootcamp-2026-01.xlsx'])
+  monthInput(tree).props.onChange({ target: { value: '2026-02' } })
+  tree = h.render()
+  await exportButton(tree).props.onClick()
+  tree = h.render()
+  assert.deepEqual(h.written, ['siswa-bootcamp-2026-01.xlsx'])
+  assert.match(text(tree), /Tidak ada data pada bulan ini/)
+
+  const failed = await harness(null, { message: 'x' }).mount()
+  assert.equal(exportButton(failed).props.disabled, true)
 })

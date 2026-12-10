@@ -24,6 +24,9 @@ interface StudentDetailSlideoverProps {
   student: Student | null
   onResendEmail: (email: string) => void
   onManagePortfolio: (student: Student) => void
+  currentStatus?: string
+  documents?: { pas_foto?: string; ijazah?: string } | null
+  privateFailed?: boolean
   isResending: boolean
 }
 
@@ -33,7 +36,10 @@ export function StudentDetailSlideover({
   student,
   onResendEmail,
   onManagePortfolio,
-  isResending
+  isResending,
+  currentStatus = '-',
+  documents = null,
+  privateFailed = false
 }: StudentDetailSlideoverProps) {
   if (!isOpen || !student) return null
 
@@ -90,6 +96,7 @@ export function StudentDetailSlideover({
           </div>
 
           <div className="p-6 space-y-8">
+            {privateFailed && <p role="status" className="text-xs text-amber-700">Biodata Bootcamp belum bisa dimuat</p>}
             {/* Informasi Pribadi */}
             <div>
               <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">Informasi Pribadi</h4>
@@ -124,6 +131,24 @@ export function StudentDetailSlideover({
                     <p className="text-sm font-medium text-slate-900">{student.domicile || '-'}</p>
                   </div>
                 </div>
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 bg-slate-100 p-1.5 rounded-md"><GraduationCap className="h-4 w-4 text-slate-600" /></div>
+                  <div>
+                    <p className="text-xs text-slate-500 font-medium">Status Saat Ini</p>
+                    <p className="text-sm font-medium text-slate-900">{currentStatus}</p>
+                  </div>
+                </div>
+                {documents && ([['pas_foto', 'Pas Foto'], ['ijazah', 'Ijazah']] as const).map(([kind, label]) => (
+                  <div key={kind} className="flex items-start gap-3">
+                    <div className="mt-0.5 bg-slate-100 p-1.5 rounded-md"><User className="h-4 w-4 text-slate-600" /></div>
+                    <div>
+                      <p className="text-xs text-slate-500 font-medium">{label}</p>
+                      <p className="text-sm font-medium text-slate-900">
+                        {documents[kind] ? `Sudah diunggah (${new Date(documents[kind]!).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })})` : 'Belum diunggah'}
+                      </p>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 

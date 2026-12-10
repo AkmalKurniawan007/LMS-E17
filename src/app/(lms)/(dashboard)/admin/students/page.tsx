@@ -13,6 +13,7 @@ import { resendActivationEmail } from "./actions"
 import { PortfolioModerationDialog } from "@/components/admin/PortfolioModerationDialog"
 import { isStrictUuid } from "@/lib/portfolio-moderation"
 import { normalizeEnrollmentStatus } from "@/lib/enrollment-status"
+import { buildExportRows, currentJakartaMonth, pickValue, type ParticipantDocs, type PrivateProfile } from "@/lib/admin-student-export"
 
 // placement-lock-message:start
 // Enrollments created by a package purchase are locked by the database guard (no unlock in this phase).
@@ -37,6 +38,7 @@ interface Student {
   batch: string
   status: EnrollmentStatus
   joinedAt: string
+  createdAt: string
   domicile?: string
   birth_date?: string
   institution?: string
@@ -54,6 +56,12 @@ export default function AdminStudentsPage() {
   const [loadFailed, setLoadFailed] = React.useState(false)
   const [group, setGroup] = React.useState<StudentGroup>("bootcamp")
   const supabase = createClient()
+  const [privateProfiles, setPrivateProfiles] = React.useState<Record<string, PrivateProfile>>({})
+  const [privateDocs, setPrivateDocs] = React.useState<Record<string, ParticipantDocs>>({})
+  const [privateFailed, setPrivateFailed] = React.useState(false)
+  const [exportMonth, setExportMonth] = React.useState(() => currentJakartaMonth())
+  const [isExporting, setIsExporting] = React.useState(false)
+  const [exportMsg, setExportMsg] = React.useState<string | null>(null)
 
   const [isAddSlideoverOpen, setIsAddSlideoverOpen] = React.useState(false)
   const [selectedStudent, setSelectedStudent] = React.useState<Student | null>(null)
@@ -144,13 +152,53 @@ export default function AdminStudentsPage() {
         avatar_url: item.users.avatar_url,
         batch: item.batches.name,
         status: capitalizeStatus(item.status),
+        createdAt: item.created_at,
         joinedAt: new Date(item.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
       }))
       setStudents(formatted)
+      await fetchPrivate(Array.from(new Set(formatted.map(s => s.userId).filter(Boolean))))
     } catch {
       setLoadFailed(true)
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  const fetchPrivate = async (ids: string[]) => {
+    setPrivateFailed(false)
+    try {
+      const profiles: Record<string, PrivateProfile> = {}
+      const docs: Record<string, ParticipantDocs> = {}
+      for (let i = 0; i < ids.length; i += 200) {
+        const chunk = ids.slice(i, i + 200)
+        const p = await supabase.from('bootcamp_participant_profiles').select('user_id, phone, domicile, institution, current_status').in('user_id', chunk)
+        if (p.error) throw p.error
+        for (const r of p.data || []) profiles[r.user_id] = r
+        const d = await supabase.from('participant_documents').select('user_id, kind, uploaded_at').in('user_id', chunk)
+        if (d.error) throw d.error
+        for (const r of d.data || []) if (r.kind === 'pas_foto' || r.kind === 'ijazah') (docs[r.user_id] ||= {})[r.kind as 'pas_foto' | 'ijazah'] = r.uploaded_at
+      }
+      setPrivateProfiles(profiles)
+      setPrivateDocs(docs)
+    } catch {
+      setPrivateFailed(true)
+    }
+  }
+
+  const handleExport = async () => {
+    setExportMsg(null)
+    const { headers, rows } = buildExportRows(groupStudents, privateProfiles, privateDocs, group, exportMonth)
+    if (rows.length === 0) { setExportMsg("Tidak ada data pada bulan ini"); return }
+    setIsExporting(true)
+    try {
+      const XLSX = await import("xlsx")
+      const wb = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...rows]), "Siswa")
+      XLSX.writeFile(wb, `siswa-${group}-${exportMonth}.xlsx`)
+    } catch {
+      setExportMsg("Gagal membuat file Excel.")
+    } finally {
+      setIsExporting(false)
     }
   }
 
@@ -317,6 +365,17 @@ export default function AdminStudentsPage() {
             {allStatuses.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3 card-clean p-4">
+        <div>
+          <label htmlFor="export-month" className="block text-sm font-medium text-slate-700 mb-1">Bulan export</label>
+          <Input id="export-month" type="month" aria-label="Bulan export" value={exportMonth} onChange={(e) => { setExportMonth(e.target.value); setExportMsg(null) }} />
+        </div>
+        <Button type="button" variant="outline" disabled={isLoading || loadFailed || privateFailed || isExporting || !exportMonth} onClick={handleExport}>Export Excel</Button>
+        <p className="text-xs text-slate-500">Mengekspor semua peserta di kelompok ini yang mendaftar pada bulan terpilih; pencarian, batch, dan status tidak memengaruhi.</p>
+        {privateFailed && <p role="status" className="w-full text-sm text-amber-700">Export dinonaktifkan karena biodata Bootcamp belum bisa dimuat. Muat ulang halaman.</p>}
+        {exportMsg && <p role="status" className="w-full text-sm text-slate-700">{exportMsg}</p>}
       </div>
 
       {/* Data Table */}
@@ -534,7 +593,15 @@ export default function AdminStudentsPage() {
       <StudentDetailSlideover
         isOpen={selectedStudent !== null}
         onClose={() => setSelectedStudent(null)}
-        student={selectedStudent}
+        student={selectedStudent && {
+          ...selectedStudent,
+          phone: pickValue(privateProfiles[selectedStudent.userId]?.phone, selectedStudent.phone),
+          domicile: pickValue(privateProfiles[selectedStudent.userId]?.domicile, selectedStudent.domicile),
+          institution: pickValue(privateProfiles[selectedStudent.userId]?.institution, selectedStudent.institution),
+        }}
+        currentStatus={pickValue(privateProfiles[selectedStudent?.userId ?? ""]?.current_status)}
+        documents={selectedStudent?.group === "bootcamp" && !privateFailed ? privateDocs[selectedStudent.userId] ?? {} : null}
+        privateFailed={privateFailed}
         onResendEmail={(email) => handleResendEmail(email)}
         onManagePortfolio={(studentObj) => {
           if (!studentObj || typeof studentObj.id !== 'string' || !studentObj.id) {
