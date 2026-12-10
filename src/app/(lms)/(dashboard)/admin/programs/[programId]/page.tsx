@@ -162,9 +162,9 @@ export default function ProgramCurriculumBuilder({ params: paramsPromise }: { pa
         try {
           const syncRes = await syncCurriculumToMarketing(params.programId)
           if (!syncRes.success) throw new Error(syncRes.error || 'Hasil sinkronisasi tidak dapat dikonfirmasi.')
-          setSyncMessage(`Kurikulum tersimpan dan berhasil disinkronkan ke Web Marketing (${syncRes.syncedCount} sesi).`)
+          setSyncMessage(`Kurikulum tersimpan dan berhasil disinkronkan ke Course (${syncRes.syncedCount} sesi).`)
         } catch (syncErr) {
-          alert(`Kurikulum LMS tersimpan, tetapi sinkronisasi ke Web Marketing gagal: ${syncErr instanceof Error ? syncErr.message : 'hasil tidak dapat dikonfirmasi.'}`)
+          alert(`Kurikulum LMS tersimpan, tetapi sinkronisasi ke Course gagal: ${syncErr instanceof Error ? syncErr.message : 'hasil tidak dapat dikonfirmasi.'}`)
           return
         }
       }
@@ -186,7 +186,7 @@ export default function ProgramCurriculumBuilder({ params: paramsPromise }: { pa
     try {
       const res = await syncCurriculumToMarketing(params.programId)
       if (res.success) {
-        setSyncMessage(`Sinkronisasi berhasil! ${res.syncedCount} sesi kurikulum diselaraskan dengan Web Marketing.`)
+        setSyncMessage(`Sinkronisasi berhasil! ${res.syncedCount} sesi kurikulum diselaraskan dengan Course.`)
       } else {
         alert("Gagal sinkronisasi: " + (res.error || "Terjadi kesalahan"))
       }
@@ -257,7 +257,7 @@ export default function ProgramCurriculumBuilder({ params: paramsPromise }: { pa
 
              {/* Status Relasi Web Marketing */}
              <div className="pt-3 border-t border-slate-200">
-               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-2">Integrasi Web Marketing</label>
+               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-2">Integrasi Course</label>
                {marketingProgram ? (
                  <div className="space-y-3 bg-white p-3.5 rounded-xl border border-blue-200 shadow-xs">
                    <div className="flex items-center gap-2">
@@ -265,7 +265,7 @@ export default function ProgramCurriculumBuilder({ params: paramsPromise }: { pa
                      <span className="text-xs font-bold text-slate-800 line-clamp-1">{marketingProgram.name}</span>
                    </div>
                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                     Program LMS ini terhubung dengan silabus publik web marketing. Perubahan sesi akan disinkronkan.
+                     Program LMS ini terhubung dengan silabus publik Course. Perubahan sesi akan disinkronkan.
                    </p>
                    <Button 
                      size="sm" 
@@ -275,12 +275,12 @@ export default function ProgramCurriculumBuilder({ params: paramsPromise }: { pa
                      disabled={isSyncing}
                    >
                      {isSyncing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
-                     Sinkronkan ke Marketing
+                     Sinkronkan ke Course
                    </Button>
                  </div>
                ) : (
                  <div className="bg-slate-100 p-3 rounded-lg border border-slate-200 text-[11px] text-slate-500">
-                   Belum dipetakan ke program marketing. Anda dapat memetakan di menu <strong>Web Marketing &gt; Programs</strong>.
+                   Belum dipetakan ke program Course. Anda dapat memetakan di menu <strong>Course &gt; Program &amp; Video</strong>.
                  </div>
                )}
              </div>

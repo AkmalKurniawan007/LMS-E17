@@ -379,7 +379,7 @@ function OrderModal({
               ) : !lmsProgramId ? (
                 <div className="bg-red-50 text-red-600 border border-red-200 rounded p-3 text-sm font-medium">
                   Paket ini belum dipetakan ke program LMS (lms_program_id kosong). 
-                  Harap edit marketing program ini terlebih dahulu.
+                  Harap edit program Course ini terlebih dahulu.
                 </div>
               ) : batches.length === 0 ? (
                 <div className="bg-red-50 text-red-600 border border-red-200 rounded p-3 text-sm font-medium">

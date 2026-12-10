@@ -38,9 +38,9 @@ export default function MarketingDashboardPage() {
     <div className="space-y-8">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Dashboard Marketing</h1>
+        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Dashboard Course</h1>
         <p className="text-slate-500 text-sm mt-1">
-          Ringkasan performa penjualan dan konversi dari web marketing E17 Course.
+          Ringkasan performa penjualan dan konversi di E17 Course.
         </p>
       </div>
 
@@ -110,7 +110,7 @@ export default function MarketingDashboardPage() {
                       <Globe className="w-4 h-4 text-purple-600" />
                     </div>
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">Edit Web Marketing</p>
+                      <p className="text-sm font-semibold text-slate-900">Edit Course</p>
                       <p className="text-xs text-slate-500">Ubah teks halaman depan</p>
                     </div>
                   </div>

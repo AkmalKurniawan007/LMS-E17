@@ -9,7 +9,7 @@ const readinessMessages = {
   batch_ineligible: "Hanya batch akan datang atau berjalan yang bisa dibuka.",
   invalid_batch_dates: "Lengkapi rentang tanggal batch yang valid.",
   invalid_timezone: "Zona waktu batch harus WIB, WITA, atau WIT.",
-  program_not_mapped: "Program batch belum terhubung ke program Marketing.",
+  program_not_mapped: "Program batch belum terhubung ke program Course.",
   mentor_required: "Tetapkan mentor yang valid di Pengaturan Batch.",
   session_count: "Jadwalkan tepat empat sesi online di tab Jadwal Sesi.",
   invalid_schedule: "Periksa tanggal, jam, dan urutan sesi. Semua sesi harus berada dalam rentang batch dan tidak bertumpang tindih.",

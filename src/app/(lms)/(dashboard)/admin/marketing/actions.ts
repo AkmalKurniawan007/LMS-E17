@@ -1352,7 +1352,7 @@ export async function getProgramBatches(marketingProgramId: string) {
       .single()
 
     if (programError || !program) {
-      return { success: false, error: 'Program marketing tidak ditemukan' }
+      return { success: false, error: 'Program Course tidak ditemukan' }
     }
 
     if (!program.lms_program_id) {

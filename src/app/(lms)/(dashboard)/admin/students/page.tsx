@@ -24,9 +24,12 @@ function placementLockedMessage(error: { message?: string } | null | undefined, 
 // placement-lock-message:end
 
 type EnrollmentStatus = "Aktif" | "Lulus" | "Tidak Lulus" | "Mengundurkan Diri"
+const studentGroups = [["bootcamp", "Bootcamp"], ["course", "Course"], ["manual", "Data Manual/Lama"]] as const
+type StudentGroup = (typeof studentGroups)[number][0]
 
 interface Student {
   id: string
+  group: StudentGroup
   userId: string
   name: string
   email: string
@@ -48,6 +51,8 @@ interface PendingChange {
 export default function AdminStudentsPage() {
   const [students, setStudents] = React.useState<Student[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
+  const [loadFailed, setLoadFailed] = React.useState(false)
+  const [group, setGroup] = React.useState<StudentGroup>("bootcamp")
   const supabase = createClient()
 
   const [isAddSlideoverOpen, setIsAddSlideoverOpen] = React.useState(false)
@@ -69,8 +74,10 @@ export default function AdminStudentsPage() {
   const [currentPage, setCurrentPage] = React.useState(1)
   const itemsPerPage = 10
 
+  const groupStudents = React.useMemo(() => students.filter(s => s.group === group), [students, group])
+
   const filteredStudents = React.useMemo(() => {
-    return students.filter(s => {
+    return groupStudents.filter(s => {
       const matchSearch = s.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           s.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           s.batch.toLowerCase().includes(searchQuery.toLowerCase())
@@ -78,7 +85,14 @@ export default function AdminStudentsPage() {
       const matchStatus = statusFilter ? s.status === statusFilter : true
       return matchSearch && matchBatch && matchStatus
     })
-  }, [students, searchQuery, batchFilter, statusFilter])
+  }, [groupStudents, searchQuery, batchFilter, statusFilter])
+
+  const selectGroup = (nextGroup: StudentGroup) => {
+    if (nextGroup === group) return
+    setGroup(nextGroup)
+    setBatchFilter("")
+    setCurrentPage(1)
+  }
 
   React.useEffect(() => {
     setCurrentPage(1)
@@ -101,20 +115,25 @@ export default function AdminStudentsPage() {
 
   const fetchStudents = async () => {
     setIsLoading(true)
-    const { data, error } = await supabase
-      .from('enrollments')
-      .select(`
-        id,
-        status,
-        created_at,
-        users!inner ( id, full_name, email, phone, domicile, birth_date, institution, avatar_url ),
-        batches!inner ( name )
-      `)
-      .order('created_at', { ascending: false })
-      
-    if (data) {
-      const formatted = data.map((item: any) => ({
+    setLoadFailed(false)
+    try {
+      const { data, error } = await supabase
+        .from('enrollments')
+        .select(`
+          id,
+          status,
+          created_at,
+          checkout_order_id,
+          users!inner ( id, full_name, email, phone, domicile, birth_date, institution, avatar_url ),
+          batches!inner ( name ),
+          bootcamp_document_requirements ( enrollment_id )
+        `)
+        .order('created_at', { ascending: false })
+
+      if (error) throw error
+      const formatted: Student[] = data.map((item: any) => ({
         id: item.id,
+        group: item.checkout_order_id ? "course" : item.bootcamp_document_requirements?.enrollment_id === item.id ? "bootcamp" : "manual",
         userId: item.users?.id || "",
         name: item.users.full_name,
         email: item.users.email,
@@ -128,8 +147,11 @@ export default function AdminStudentsPage() {
         joinedAt: new Date(item.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
       }))
       setStudents(formatted)
+    } catch {
+      setLoadFailed(true)
+    } finally {
+      setIsLoading(false)
     }
-    setIsLoading(false)
   }
 
   const capitalizeStatus = (status: string): EnrollmentStatus => {
@@ -220,19 +242,39 @@ export default function AdminStudentsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-e17-dark">Manajemen Siswa</h1>
           <p className="text-sm text-slate-500 mt-1">Kelola data peserta pelatihan di seluruh program.</p>
         </div>
-        <div className="mt-4 md:mt-0 flex flex-wrap gap-2">
-          <Button asChild variant="outline">
-            <Link href="/admin/students/import-bootcamp">Impor Peserta Bootcamp</Link>
+        {group !== "course" && (
+          <div className="mt-4 md:mt-0 flex flex-wrap gap-2">
+            {group === "bootcamp" ? (
+              <Button asChild variant="outline">
+                <Link href="/admin/students/import-bootcamp">Impor Peserta Bootcamp</Link>
+              </Button>
+            ) : (
+              <>
+                <Button asChild variant="outline" className="border-slate-200 bg-white text-slate-700">
+                  <Link href="/admin/students/import"><FileUp className="mr-2 h-4 w-4" /> Import CSV</Link>
+                </Button>
+                <Button variant="orange" className="font-bold shadow-sm" onClick={() => setIsAddSlideoverOpen(true)}>
+                  <Plus className="mr-2 h-4 w-4" /> Tambah Manual
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div role="group" aria-label="Kelompok siswa" className="flex flex-wrap items-center gap-2">
+        {studentGroups.map(([value, label]) => (
+          <Button
+            key={value}
+            type="button"
+            aria-pressed={group === value}
+            variant={group === value ? "default" : "outline"}
+            className={value === "manual" ? "ml-auto h-11" : "h-11"}
+            onClick={() => selectGroup(value)}
+          >
+            {label}
           </Button>
-          <Link href="/admin/students/import">
-            <Button variant="outline" className="border-slate-200 bg-white text-slate-700">
-              <FileUp className="mr-2 h-4 w-4" /> Import CSV
-            </Button>
-          </Link>
-          <Button variant="orange" className="font-bold shadow-sm" onClick={() => setIsAddSlideoverOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" /> Tambah Manual
-          </Button>
-        </div>
+        ))}
       </div>
 
       {/* Success Toast */}
@@ -299,10 +341,16 @@ export default function AdminStudentsPage() {
                     Memuat data siswa...
                   </td>
                 </tr>
+              ) : loadFailed ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-12 text-center text-red-700">
+                    <p role="alert">Gagal memuat data siswa. Muat ulang halaman untuk mencoba lagi.</p>
+                  </td>
+                </tr>
               ) : filteredStudents.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                    Tidak ada siswa yang sesuai dengan filter pencarian.
+                    {groupStudents.length === 0 ? "Belum ada siswa di kelompok ini." : "Tidak ada siswa yang sesuai dengan filter pencarian."}
                   </td>
                 </tr>
               ) : (
@@ -374,7 +422,7 @@ export default function AdminStudentsPage() {
             </tbody>
           </table>
         </div>
-        {filteredStudents.length > 0 && (
+        {!isLoading && !loadFailed && filteredStudents.length > 0 && (
           <Pagination
             currentPage={currentPage}
             totalPages={Math.ceil(filteredStudents.length / itemsPerPage)}

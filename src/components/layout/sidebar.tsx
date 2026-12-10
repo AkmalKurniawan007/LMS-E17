@@ -81,7 +81,7 @@ export function Sidebar({ role, tier, classAssignmentTier = 'junior', className,
         ]
 
         const marketingAdminItems = [
-          { name: "Dashboard Marketing", href: "/admin/marketing/dashboard", icon: LayoutDashboard },
+          { name: "Dashboard Course", href: "/admin/marketing/dashboard", icon: LayoutDashboard },
           { name: "Pengguna Web", href: "/admin/marketing/leads", icon: Users },
           { name: "Program & Video", href: "/admin/marketing/programs", icon: BookOpen },
           { name: "Order Pendaftaran", href: "/admin/marketing/orders", icon: ShoppingCart },
@@ -195,7 +195,7 @@ export function Sidebar({ role, tier, classAssignmentTier = 'junior', className,
                   adminMode === "marketing" ? "bg-e17-primary text-white" : "text-blue-200 hover:text-white"
                 )}
               >
-                Marketing
+                Course
               </button>
             </div>
           </div>

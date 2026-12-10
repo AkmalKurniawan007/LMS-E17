@@ -469,13 +469,13 @@ export async function syncMarketingCurriculumWithLms(
       .single()
 
     if (mpErr !== null || !mp || mp.id !== marketingProgramId) {
-      return { success: false, error: 'Program marketing tidak ditemukan.' }
+      return { success: false, error: 'Program Course tidak ditemukan.' }
     }
 
     if (!mp.lms_program_id) {
       return {
         success: false,
-        error: 'Program marketing ini belum dipetakan ke program LMS (lms_program_id kosong). Silakan pilih Program LMS terlebih dahulu di bagian Informasi Program.'
+        error: 'Program Course ini belum dipetakan ke program LMS (lms_program_id kosong). Silakan pilih Program LMS terlebih dahulu di bagian Informasi Program.'
       }
     }
 
@@ -602,11 +602,11 @@ export async function syncCurriculumToMarketing(lmsProgramId: string) {
       .eq('lms_program_id', lmsProgramId)
       .maybeSingle()
 
-    if (!mp) return { success: false, error: 'Tidak ada program marketing yang terhubung dengan program LMS ini.' }
+    if (!mp) return { success: false, error: 'Tidak ada program Course yang terhubung dengan program LMS ini.' }
 
     return await syncMarketingCurriculumWithLms(mp.id, 'pull_from_lms')
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Gagal sinkronisasi ke marketing.' }
+    return { success: false, error: err?.message || 'Gagal sinkronisasi ke Course.' }
   }
 }
 

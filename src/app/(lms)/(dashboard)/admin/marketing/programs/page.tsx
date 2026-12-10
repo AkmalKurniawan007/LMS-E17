@@ -763,7 +763,7 @@ function CurriculumEditor({ items, programId, onRefresh, active, moduleRevision 
               variant="ghost"
               size="sm"
               className="h-7 text-xs px-2.5 font-semibold text-slate-600 hover:bg-slate-200"
-              title="Salin silabus marketing ini ke blueprint LMS"
+              title="Salin silabus Course ini ke blueprint LMS"
             >
               Dorong ke LMS
             </Button>
@@ -1495,7 +1495,7 @@ export default function MarketingProgramsPage() {
           <div className="text-center py-20 bg-white border border-dashed border-slate-200 rounded-xl">
             <BookOpen className="w-10 h-10 mx-auto mb-3 text-slate-300" />
             <p className="font-semibold text-slate-600 mb-1">Belum ada program</p>
-            <p className="text-sm text-slate-400 mb-4">Buat program pertama untuk mulai mengisi halaman marketing.</p>
+            <p className="text-sm text-slate-400 mb-4">Buat program pertama untuk mulai mengisi halaman Course.</p>
             <Button onClick={() => setShowAddModal(true)} variant="outline" className="gap-2">
               <Plus className="w-4 h-4" /> Buat Program
             </Button>
