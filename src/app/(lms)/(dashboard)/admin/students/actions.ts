@@ -3,6 +3,7 @@
 import { createAdminClient } from '@/utils/supabase/admin'
 import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
 import { isEnrollmentTier } from '@/lib/access-tier'
+import { requestPasswordRecovery } from '@/lib/password-recovery.server'
 
 export async function addManualStudent(formData: FormData) {
   const auth = await verifyMarketingAdmin()
@@ -119,28 +120,15 @@ export async function resendActivationEmail(email: string) {
   const auth = await verifyMarketingAdmin()
   if (!auth.ok) return { success: false, message: auth.error }
 
-  if (!email) return { success: false, message: 'Email tidak valid.' }
+  const address = typeof email === 'string' ? email.trim() : ''
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return { success: false, message: 'Email tidak valid.' }
 
-  try {
-    const supabaseAdmin = createAdminClient()
-    
-    // We send a password reset email so the user can set their own password securely
-    const { error } = await supabaseAdmin.auth.resetPasswordForEmail(email)
-    
-    // If you prefer to send a magic link or invite, you can use:
-    // await supabaseAdmin.auth.admin.inviteUserByEmail(email)
-    // Note: resetPasswordForEmail is often preferred for "activation" 
-    // when users are already created with default passwords.
-
-    if (error) {
-      if (error.message.includes('not found')) {
-        return { success: false, message: 'Akun dengan email ini tidak ditemukan di sistem Auth.' }
-      }
-      throw new Error(error.message)
-    }
-
-    return { success: true, message: `Email aktivasi berhasil dikirim ulang ke ${email}.` }
-  } catch (error: any) {
-    return { success: false, message: error.message || 'Terjadi kesalahan saat mengirim email.' }
+  const state = await requestPasswordRecovery(address, { context: 'lms', locale: 'id' })
+  if (state.status === 'request_accepted') {
+    return { success: true, message: `Email atur kata sandi dikirim ke ${address} (jika akun terdaftar).` }
   }
+  if (state.status === 'rate_limited') {
+    return { success: false, message: 'Terlalu sering mengirim email. Mohon tunggu beberapa menit lalu coba lagi.' }
+  }
+  return { success: false, message: 'Email atur kata sandi belum bisa dikirim. Coba lagi nanti.' }
 }

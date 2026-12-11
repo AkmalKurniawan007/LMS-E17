@@ -14,10 +14,6 @@ export type SystemSettings = {
   maintenanceMode: boolean
   sessionTimeoutMinutes: number
   maxActiveDevices: number
-  smtpHost: string
-  smtpPort: number
-  smtpUser: string
-  smtpPassword?: string
   primaryColor: string
   logoUrl: string
   weightAttendance: number
@@ -41,10 +37,6 @@ const defaultSettings: SystemSettings = {
   maintenanceMode: false,
   sessionTimeoutMinutes: 60,
   maxActiveDevices: 2,
-  smtpHost: '',
-  smtpPort: 587,
-  smtpUser: '',
-  smtpPassword: '',
   primaryColor: '#1e3a8a',
   logoUrl: '',
   weightAttendance: 10,
@@ -87,9 +79,11 @@ export async function updateSettings(data: SystemSettings) {
     const supabase = await createClient()
     // Merge into the stored object so keys this form does not know about are kept.
     const { data: existing } = await supabase.from('global_settings').select('data').eq('id', 1).maybeSingle()
+    // Secrets must never live in this table (readable by every signed-in user); drop legacy SMTP keys.
+    const { smtpHost, smtpPort, smtpUser, smtpPassword, ...merged } = { ...(existing?.data as Record<string, unknown> | null), ...data, officeMapsUrl } as Record<string, unknown>
     const { error } = await supabase
       .from('global_settings')
-      .upsert({ id: 1, data: { ...(existing?.data as object | null), ...data, officeMapsUrl }, updated_at: new Date().toISOString() })
+      .upsert({ id: 1, data: merged, updated_at: new Date().toISOString() })
 
     if (error) {
       console.error('Supabase error updating settings:', error)

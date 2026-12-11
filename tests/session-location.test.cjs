@@ -62,7 +62,7 @@ test('wiring: components use the module and select only office keys', () => {
   assert.ok(read('src/lib/class-reminders.server.ts').includes('OFFICE_SELECT'));
 });
 
-test('settings save merges into stored data (keeps secrets/unknown keys) and rejects bad Maps URL', async () => {
+test('settings save merges into stored data (keeps unknown keys, drops legacy smtp secrets) and rejects bad Maps URL', async () => {
   const saved = [];
   const stored = { smtpPassword: 'secret', unknownKey: 1, officeName: 'old' };
   const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { data: stored } }) }) }),
@@ -76,5 +76,5 @@ test('settings save merges into stored data (keeps secrets/unknown keys) and rej
   assert.equal(bad.success, false); assert.equal(saved.length, 0);
   const ok = await m.exports.updateSettings({ officeName: 'Kantor', officeAddress: 'Jl', officeMapsUrl: ' https://maps.app.goo.gl/a ' });
   assert.equal(ok.success, true);
-  assert.deepEqual({ ...saved[0].data }, { smtpPassword: 'secret', unknownKey: 1, officeName: 'Kantor', officeAddress: 'Jl', officeMapsUrl: 'https://maps.app.goo.gl/a' });
+  assert.deepEqual({ ...saved[0].data }, { unknownKey: 1, officeName: 'Kantor', officeAddress: 'Jl', officeMapsUrl: 'https://maps.app.goo.gl/a' });
 });

@@ -23,10 +23,6 @@ export default function AdminSettingsPage() {
     maintenanceMode: false,
     sessionTimeoutMinutes: 60,
     maxActiveDevices: 2,
-    smtpHost: '',
-    smtpPort: 587,
-    smtpUser: '',
-    smtpPassword: '',
     primaryColor: '#1e3a8a',
     logoUrl: '',
     weightAttendance: 10,
@@ -64,7 +60,6 @@ export default function AdminSettingsPage() {
       weightProject: Number(settings.weightProject) || 0,
       sessionTimeoutMinutes: Number(settings.sessionTimeoutMinutes) || 0,
       maxActiveDevices: Number(settings.maxActiveDevices) || 0,
-      smtpPort: Number(settings.smtpPort) || 0,
     }
     const result = await updateSettings(sanitized)
     setIsSaving(false)
@@ -380,58 +375,12 @@ export default function AdminSettingsPage() {
                 {/* NOTIFIKASI EMAIL TAB */}
                 {activeTab === 'notifikasi' && (
                   <div className="space-y-5 animate-in fade-in duration-300">
-                    <h2 className="text-lg font-bold text-e17-dark mb-4 border-b border-slate-100 pb-2">Konfigurasi SMTP Email</h2>
-                    
+                    <h2 className="text-lg font-bold text-e17-dark mb-4 border-b border-slate-100 pb-2">Notifikasi Email</h2>
                     <div className="flex items-start gap-3 bg-blue-50 p-3 rounded-md border border-blue-100 mb-4">
                       <Info className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
                       <p className="text-xs text-blue-800">
-                        Pengaturan ini digunakan oleh sistem untuk mengirimkan email notifikasi (reset password, nilai tugas, dll). 
-                        Pastikan menggunakan kredensial SMTP yang valid.
+                        Pengiriman email diatur di server (Vercel), bukan di halaman ini.
                       </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="md:col-span-2">
-                        <label className="block text-sm font-medium text-slate-700 mb-1">SMTP Host</label>
-                        <input 
-                          type="text" 
-                          placeholder="smtp.example.com"
-                          value={settings.smtpHost}
-                          onChange={(e) => setSettings({...settings, smtpHost: e.target.value})}
-                          className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">SMTP Port</label>
-                        <input 
-                          type="number" 
-                          placeholder="587"
-                          value={settings.smtpPort ?? ''}
-                          onFocus={(e) => e.target.select()}
-                          onChange={(e) => setSettings({...settings, smtpPort: e.target.value === '' ? ('' as any) : (parseInt(e.target.value) || 0)})}
-                          className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">SMTP User / Email</label>
-                        <input 
-                          type="text" 
-                          placeholder="no-reply@e17course.com"
-                          value={settings.smtpUser}
-                          onChange={(e) => setSettings({...settings, smtpUser: e.target.value})}
-                          className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
-                        />
-                      </div>
-                      <div className="md:col-span-2">
-                        <label className="block text-sm font-medium text-slate-700 mb-1">SMTP Password</label>
-                        <input 
-                          type="password" 
-                          placeholder="••••••••"
-                          value={settings.smtpPassword}
-                          onChange={(e) => setSettings({...settings, smtpPassword: e.target.value})}
-                          className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
-                        />
-                      </div>
                     </div>
                   </div>
                 )}

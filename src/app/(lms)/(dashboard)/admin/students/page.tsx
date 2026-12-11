@@ -241,7 +241,7 @@ export default function AdminStudentsPage() {
   }
 
   const handleResendEmail = async (email: string) => {
-    if (!confirm(`Kirim ulang email aktivasi ke ${email}?`)) return
+    if (!confirm(`Kirim email atur kata sandi ke ${email}?`)) return
     setIsResending(email)
     const result = await resendActivationEmail(email)
     
@@ -440,7 +440,7 @@ export default function AdminStudentsPage() {
                             variant="ghost" 
                             size="icon" 
                             className="h-8 w-8 text-slate-500 hover:text-e17-navy hover:bg-slate-100 mr-2" 
-                            title="Kirim Ulang Email Aktivasi"
+                            title="Kirim Email Atur Kata Sandi"
                             onClick={() => handleResendEmail(student.email)}
                             disabled={isResending === student.email}
                           >

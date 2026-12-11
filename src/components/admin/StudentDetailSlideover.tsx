@@ -192,7 +192,7 @@ export function StudentDetailSlideover({
                     disabled={isResending}
                   >
                     <Mail className="h-4 w-4 mr-2 text-slate-400" />
-                    {isResending ? "Mengirim Email..." : "Kirim Ulang Email Aktivasi"}
+                    {isResending ? "Mengirim Email..." : "Kirim Email Atur Kata Sandi"}
                  </Button>
                  <Button 
                     variant="outline" 
