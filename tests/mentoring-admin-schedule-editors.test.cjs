@@ -48,11 +48,11 @@ function editor(kind, status = 'pending', timezone = 'WITA') {
   async function result(table, single) {
     if (table === 'batches') return { data: { id: params.batchId, name: 'Batch fixture', timezone } };
     if (table === 'sessions') return { data: single ? { ...session } : [{ ...session }] };
-    assert.ok(['users', 'enrollments'].includes(table), `Unexpected read: ${table}`);
+    assert.ok(['users', 'enrollments', 'materials', 'tasks', 'quizzes', 'attendances', 'attendance_tokens', 'session_unlocks'].includes(table), `Unexpected read: ${table}`);
     return { data: [] };
   }
   const db = { from: table => ({
-    select() { return this; }, eq() { return this; }, order() { return this; },
+    select() { return this; }, eq() { return this; }, order() { return this; }, in() { return this; }, limit() { return this; },
     single: () => result(table, true), then: (resolve, reject) => result(table, false).then(resolve, reject),
     update(payload) { return { eq: async (column, key) => {
       assert.deepEqual([table, column, key], ['sessions', 'id', params.sessionId]);

@@ -41,6 +41,7 @@ export default function AdminBatchDetailPage({
   const [students, setStudents] = React.useState<any[]>([])
   const [sessions, setSessions] = React.useState<any[]>([])
   const [mentors, setMentors] = React.useState<any[]>([])
+  const [resetBlocked, setResetBlocked] = React.useState(true)
   const [isLoading, setIsLoading] = React.useState(true)
   const [isSaving, setIsSaving] = React.useState(false)
   
@@ -79,6 +80,18 @@ export default function AdminBatchDetailPage({
   React.useEffect(() => {
     fetchData()
   }, [batchId])
+
+  // Fail closed: any child row or any query error counts as "has data".
+  const sessionsHaveChildren = async (ids: string[]) => {
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100)
+      for (const table of ['materials', 'tasks', 'quizzes', 'attendances', 'attendance_tokens', 'session_unlocks']) {
+        const { data, error } = await supabase.from(table).select('id').in('session_id', chunk).limit(1)
+        if (error || !data || data.length > 0) return true
+      }
+    }
+    return false
+  }
 
   const fetchData = async () => {
     setIsLoading(true)
@@ -146,7 +159,10 @@ export default function AdminBatchDetailPage({
       .select('*')
       .eq('batch_id', batchId)
       .order('order_number', { ascending: true })
-    if (sessData) setSessions(sessData)
+    if (sessData) {
+      setSessions(sessData)
+      setResetBlocked(await sessionsHaveChildren(sessData.map((s: any) => s.id)))
+    }
 
     // Fetch mentors
     const { data: mentorsList } = await supabase
@@ -305,13 +321,26 @@ export default function AdminBatchDetailPage({
   }
 
   const handleResetSessions = async () => {
-    if (!confirm("PERINGATAN: Mereset sesi akan MENGHAPUS semua sesi yang ada saat ini beserta materi, tugas, kuis, dan absensi di dalamnya. Apakah Anda yakin ingin mengambil ulang data sesi dari Program?")) return
+    if (resetBlocked) return
+    const typed = window.prompt(`Jadwal, lokasi, dan link meeting semua sesi saat ini akan diganti dengan kurikulum program. Ketik nama batch persis ("${batchData?.name}") untuk melanjutkan:`)
+    if (typed === null || typed.trim() !== batchData?.name) return
     setIsSaving(true)
-    
+
+    // Cek ulang tepat sebelum hapus (data di layar bisa sudah usang)
+    if (await sessionsHaveChildren(sessions.map((s: any) => s.id))) {
+      alert("Reset dibatalkan: batch sudah berisi materi/tugas/quiz/absensi. Tidak ada data yang dihapus.")
+      await fetchData()
+      setIsSaving(false)
+      return
+    }
+
     // 1. Hapus semua sesi saat ini
     const { error: deleteErr } = await supabase.from('sessions').delete().eq('batch_id', batchId)
     if (deleteErr) {
-       alert("Gagal menghapus sesi lama: " + deleteErr.message)
+       alert(deleteErr.code === '23503' || /foreign key/i.test(deleteErr.message || '')
+         ? "Reset dibatalkan: batch sudah berisi materi/tugas/quiz/absensi. Tidak ada data yang dihapus."
+         : "Gagal mereset sesi. Silakan coba lagi.")
+       await fetchData()
        setIsSaving(false)
        return
     }
@@ -886,12 +915,15 @@ export default function AdminBatchDetailPage({
                 <Button 
                    variant="outline" 
                    onClick={handleResetSessions}
-                   disabled={isSaving}
+                   disabled={isSaving || resetBlocked}
                    className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
                 >
                    {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
                    Reset & Sinkronkan
                 </Button>
+              )}
+              {sessions.length > 0 && resetBlocked && (
+                <p className="text-xs text-slate-500">Reset tidak tersedia karena batch sudah berisi materi/tugas/quiz/absensi.</p>
               )}
             </div>
             <div className="p-6 space-y-3 bg-slate-50 min-h-[300px]">
