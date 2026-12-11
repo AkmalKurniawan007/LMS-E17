@@ -20,6 +20,9 @@ type View = {
   access: VerifiedAccess | null
 }
 
+// Verified access may be reused for same-owner navigation this long; every navigation still re-verifies in the background.
+const ACCESS_REUSE_MS = 5 * 60 * 1000
+
 const LOST_SESSION_CODES = [
   'bad_jwt', 'no_authorization', 'session_not_found', 'session_expired',
   'refresh_token_not_found', 'refresh_token_already_used', 'user_not_found', 'user_banned',
@@ -49,12 +52,17 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
   const authGeneration = React.useRef(0)
   const lastVerified = React.useRef<VerifiedOwner | null>(null)
   const committedView = React.useRef<View | null>(null)
+  const verifiedCache = React.useRef<{ access: VerifiedAccess; at: number } | null>(null)
   const authSignal = React.useRef<{ owner?: string; staleOwner?: string; signedOut: boolean }>({ signedOut: false })
   const redirecting = React.useRef(false)
 
   // Gate route changes at render, before effects or a late read can show a new page.
   const current = view.path === pathname ? view : null
-  if (!current) setView({ path: pathname, phase: 'checking', access: null })
+  if (!current) {
+    const cached = verifiedCache.current
+    const reuse = cached && !redirecting.current && Date.now() - cached.at <= ACCESS_REUSE_MS ? cached.access : null
+    setView({ path: pathname, phase: reuse ? 'ready' : 'checking', access: reuse })
+  }
   React.useLayoutEffect(() => {
     return () => { authGeneration.current++ }
   }, [pathname])
@@ -77,6 +85,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
       authSignal.current = { owner: owner && owner !== staleOwner ? owner : prior.owner, staleOwner, signedOut }
       const retain = !signedOut && !staleOwner && mounted?.access?.role === 'Super Admin' &&
         owner === mounted.access.owner && isRetainableAdminPath(mounted.path) ? mounted.access : null
+      verifiedCache.current = null
       if (!retain) committedView.current = null
       authGeneration.current++
       setView(prev => ({ path: prev.path, phase: 'checking', access: prev.path === mounted?.path ? retain : null }))
@@ -93,16 +102,22 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
     const { owner: signaledOwner, signedOut } = authSignal.current
     const mounted = committedView.current
     const retained = mounted?.path === pathname ? mounted.access : null
+    // Navigation reused verified access: verify quietly, never flip a shown page to retry UI on transient errors.
+    const background = mounted?.path === pathname && mounted.phase === 'ready'
 
     const safeNext = sanitizeLmsAreaNextPath(pathname)
     const loginTarget = safeNext ? `/login?${new URLSearchParams({ next: safeNext })}` : '/login'
     const redirect = (target: string) => {
       redirecting.current = true
       lastVerified.current = null
+      verifiedCache.current = null
       setView({ path: pathname, phase: 'redirecting', access: null })
       window.location.href = target
     }
-    const retry = (keepMounted: boolean) => {
+    const retry = (keepMounted: boolean, transient = false) => {
+      if (background && transient) return
+      // A non-transient failure must not let the next navigation reuse the old verification.
+      if (!transient) verifiedCache.current = null
       if (!keepMounted) committedView.current = null
       setView({ path: pathname, phase: 'retry', access: keepMounted ? retained : null })
       setHasChecked(true)
@@ -112,7 +127,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
           (isAuthApiError(error) && error.code && LOST_SESSION_CODES.includes(error.code))) {
         redirect(loginTarget)
       } else {
-        retry(isAuthRetryableFetchError(error))
+        retry(isAuthRetryableFetchError(error), isAuthRetryableFetchError(error))
       }
     }
 
@@ -151,7 +166,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
         if (!isCurrent()) return
         if (userError || !userData) {
           console.error('[LmsLayout] Gagal memuat profil pengguna:', userError)
-          if (userError && isRetryableRead(userStatus)) retry(true)
+          if (userError && isRetryableRead(userStatus)) retry(true, true)
           else redirect(loginTarget)
           return
         }
@@ -177,8 +192,10 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
           const verified = { owner: user.id, role, tier }
           lastVerified.current = verified
           authSignal.current = { owner: user.id, signedOut: false }
-          setView({ path: pathname, phase: 'ready', access: { ...verified, mountKey: retained?.mountKey ?? generation, classAssignmentTier,
-            name: userData.full_name || user.email || defaultName, avatar: userData.avatar_url || undefined } })
+          const access: VerifiedAccess = { ...verified, mountKey: retained?.mountKey ?? generation, classAssignmentTier,
+            name: userData.full_name || user.email || defaultName, avatar: userData.avatar_url || undefined }
+          verifiedCache.current = { access, at: Date.now() }
+          setView({ path: pathname, phase: 'ready', access })
           setHasChecked(true)
           return true
         }
@@ -197,7 +214,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
         if (!isCurrent()) return
         if (enError) {
           console.error('[LmsLayout] Gagal mengambil enrollment (fail closed):', enError)
-          if (isRetryableRead(enStatus)) retry(false)
+          if (isRetryableRead(enStatus)) retry(false, true)
           else redirect('/pembeli/kelas-saya')
           return
         }
@@ -224,7 +241,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
       } catch (err) {
         if (!isCurrent()) return
         console.error('[LmsLayout] Exception saat memeriksa sesi:', err)
-        retry(false)
+        retry(false, true)
       }
     }
 

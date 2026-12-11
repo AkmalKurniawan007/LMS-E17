@@ -463,18 +463,17 @@ test('actual layout continuity: navigation does not mount the destination until 
   h.unmount();
 });
 
-test('actual layout continuity: ready A → pending B → A starts new authority reads even on the return render', async () => {
+test('actual layout continuity: ready A → B → A reuses fresh access but every path starts new background reads; stale results are ignored', async () => {
   const h = await verifiedLayout('admin', '/admin/batches');
+  const reads = h.authReads;
   const atB = deferred(); h.readAuth = () => atB.promise;
-  h.pathname = '/admin/marketing/orders'; h.render();
-  assert.equal(privatePage(h).length, 0);
-  assert.equal(h.nodes(n => n.type === 'Sidebar' || n.type === 'Topbar').length, 0);
+  h.pathname = '/admin/marketing/orders'; h.render(); h.render();
+  assert.equal(privatePage(h).length, 1, 'same-owner access within TTL is reused');
   const backAtA = deferred(); h.readAuth = () => backAtA.promise;
-  h.pathname = '/admin/batches'; h.render();
-  assert.equal(privatePage(h).length, 0);
+  h.pathname = '/admin/batches'; h.render(); h.render();
+  assert.equal(h.authReads, reads + 2, 'new background reads even on the return render');
   atB.resolve({ data: { user: null }, error: new AuthSessionMissingError() }); await h.flush();
-  assert.equal(window.location.href, '');
-  assert.equal(privatePage(h).length, 0);
+  assert.equal(window.location.href, '', 'late result of the old path is ignored');
   backAtA.resolve({ data: { user: h.user }, error: null }); await h.flush();
   assert.equal(privatePage(h).length, 1);
   h.unmount();
