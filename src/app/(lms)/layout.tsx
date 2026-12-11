@@ -5,6 +5,7 @@ import { isAuthApiError, isAuthRetryableFetchError, isAuthSessionMissingError } 
 import { Sidebar, type UserRole } from "@/components/layout/sidebar"
 import { Topbar } from "@/components/layout/topbar"
 import { usePathname } from "next/navigation"
+import { sanitizeLmsAreaNextPath } from "@/lib/lms-auth-redirect"
 import { createClient } from "@/utils/supabase/client"
 import { Tier, isEnrollmentTier, getHighestValidEnrollmentTier, isEqualOrHigher } from "@/lib/access-tier"
 import { checkAndSyncStudentRole } from "@/app/(lms)/actions"
@@ -93,7 +94,9 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
     const mounted = committedView.current
     const retained = mounted?.path === pathname ? mounted.access : null
 
-    const redirect = (target: '/pembeli/login' | '/pembeli/kelas-saya') => {
+    const safeNext = sanitizeLmsAreaNextPath(pathname)
+    const loginTarget = safeNext ? `/login?${new URLSearchParams({ next: safeNext })}` : '/login'
+    const redirect = (target: string) => {
       redirecting.current = true
       lastVerified.current = null
       setView({ path: pathname, phase: 'redirecting', access: null })
@@ -107,7 +110,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
     const handleAuthFailure = (error: unknown) => {
       if (signedOut || isAuthSessionMissingError(error) ||
           (isAuthApiError(error) && error.code && LOST_SESSION_CODES.includes(error.code))) {
-        redirect('/pembeli/login')
+        redirect(loginTarget)
       } else {
         retry(isAuthRetryableFetchError(error))
       }
@@ -129,7 +132,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
         return
       }
       if (previous && user.id !== previous.owner) {
-        redirect('/pembeli/login')
+        redirect(loginTarget)
         return
       }
       // A conflicting event never grants access or proves logout.
@@ -149,7 +152,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
         if (userError || !userData) {
           console.error('[LmsLayout] Gagal memuat profil pengguna:', userError)
           if (userError && isRetryableRead(userStatus)) retry(true)
-          else redirect('/pembeli/login')
+          else redirect(loginTarget)
           return
         }
 

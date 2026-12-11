@@ -8,7 +8,7 @@ export default async function MentorDashboardPage() {
   const supabase = await createClient()
   const { data: userData } = await supabase.auth.getUser()
   if (!userData.user) {
-    redirect("/pembeli/login")
+    redirect("/login?next=%2Fmentor")
   }
 
   const userId = userData.user.id

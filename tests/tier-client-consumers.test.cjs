@@ -103,6 +103,7 @@ function harness(page) {
       getOwnedClassEnrollment:async(batch)=>{const a=await client.auth.getUser();if(a.error||!a.data.user)return {data:null,error:a.error||{message:'Unauthorized'}};return query('enrollments').select('current DTO').eq('user_id',a.data.user.id).eq('batch_id',batch).eq('status','aktif').maybeSingle();}
     };
     if (name === '@/lib/access-tier') return tier;
+    if (name === '@/lib/lms-auth-redirect') return load('src/lib/lms-auth-redirect.ts', dep => dep === '@/lib/marketing-return-path' ? load('src/lib/marketing-return-path.ts', d => { throw Error(`Unexpected dependency ${d}`); }) : (() => { throw Error(`Unexpected dependency ${dep}`); })());
     if (name === './actions') return { getBatchMentorNames: async () => ({ data: [], error: null }) };
     if (name === '@/lib/session-schedule-window') return load('src/lib/session-schedule-window.ts', dep => {
       assert.equal(dep, '@/app/(lms)/(dashboard)/admin/batches/[batchId]/session-schedule');
@@ -320,7 +321,7 @@ test('actual layout: auth invalidation rejects late old profile response before 
   // Resolve the old request before a new render/effect: synchronous generation invalidation must suffice.
   await new Promise(setImmediate); assert.equal(h.authReads, reads);
   h.render(); assert.equal(privatePage(h).length, 0);
-  await h.flush(); assert.equal(window.location.href, '/pembeli/login'); h.unmount();
+  await h.flush(); assert.equal(window.location.href, lostSessionTarget(h)); h.unmount();
 });
 test('actual layout: Paket 1 without an active enrollment redirects to Kelas Saya without role promotion', async () => {
   for (const [role, pathname] of [[null, '/siswa'], ['siswa', '/siswa/video']]) {
@@ -346,6 +347,7 @@ test('actual layout: inactive or expired independent video grants no UI access',
 });
 const privatePage = h => h.nodes(n => n.type === 'div' && n.props.children === 'PROTECTED_CHILDREN');
 const retryButton = h => h.nodes(n => n.type === 'button' && n.props.children === 'Coba Lagi')[0];
+const lostSessionTarget = h => /^\/(?:admin|mentor|siswa|profile)(?:[/?]|$)/.test(h.pathname) ? `/login?next=${encodeURIComponent(h.pathname)}` : '/login';
 const verifiedLayout = async (role, pathname) => {
   const h = harness('layout'); h.pathname = pathname; h.tables.users = [{ id: 'u', role }];
   h.tables.enrollments = role === 'siswa' || role === null ? [en('A', 'complete')] : [];
@@ -507,7 +509,7 @@ test('actual layout continuity: conflicting owner stays closed even if getUser s
   assert.ok(retryButton(h));
   h.user = { id: 'other' }; retryButton(h).props.onClick(); await h.flush();
   assert.equal(privatePage(h).length, 0);
-  assert.equal(window.location.href, '/pembeli/login');
+  assert.equal(window.location.href, lostSessionTarget(h));
   h.unmount();
   // After navigation/login a new layout verifies and mounts the new owner independently.
   const fresh = harness('layout'); fresh.user = { id: 'other' }; fresh.tables.users = [{ id: 'other', role: 'mentor' }];
@@ -526,7 +528,7 @@ test('actual layout continuity: sign-out cannot be erased by a same-owner duplic
   stale.resolve([{ id: 'u', role: 'admin' }]);
   await h.flush();
   assert.equal(privatePage(h).length, 0);
-  assert.equal(window.location.href, '/pembeli/login');
+  assert.equal(window.location.href, lostSessionTarget(h));
   assert.equal(h.tableQueries('users').length, 2, 'neither old authority nor stale follow-up is accepted');
   h.unmount();
 });
@@ -542,7 +544,7 @@ test('actual layout continuity: a retryable entitlement read cannot reinstate th
   retryButton(h).props.onClick(); await h.flush();
   h.user = null; h.authError = new AuthRetryableFetchError('Offline during logout', 0);
   h.authCallback('SIGNED_OUT', null); await h.flush();
-  assert.equal(window.location.href, '/pembeli/login');
+  assert.equal(window.location.href, lostSessionTarget(h));
   pending.resolve([en('A', 'complete')]); await h.flush();
   assert.equal(privatePage(h).length, 0);
   assert.equal(retryButton(h), undefined);
@@ -563,7 +565,7 @@ test('actual layout continuity: initial or unknown auth failures only show retry
   for (const code of ['session_expired', 'bad_jwt', 'refresh_token_not_found', undefined]) {
     const h = harness('layout'); h.user = null;
     h.authError = code ? new AuthApiError('Invalid session', 403, code) : new AuthSessionMissingError();
-    await h.flush(); assert.equal(window.location.href, '/pembeli/login');
+    await h.flush(); assert.equal(window.location.href, lostSessionTarget(h));
     assert.equal(privatePage(h).length, 0); assert.equal(retryButton(h), undefined); h.unmount();
   }
 });
@@ -578,7 +580,7 @@ test('actual layout continuity: authoritative owner, role, course tier or access
     if (signal === 'video only') h.tables.enrollments = [];
     h.authCallback('TOKEN_REFRESHED', { user: { id: 'u' } }); await h.flush();
     assert.equal(privatePage(h).length, 0, signal);
-    assert.equal(window.location.href, signal === 'new owner' ? '/pembeli/login' : '/pembeli/kelas-saya', signal);
+    assert.equal(window.location.href, signal === 'new owner' ? lostSessionTarget(h) : '/pembeli/kelas-saya', signal);
     assert.equal(retryButton(h), undefined);
     h.unmount();
   }

@@ -11,7 +11,7 @@ export default async function SiswaDashboardPage() {
   const supabase = await createClient()
   const { data: authData, error: authError } = await supabase.auth.getUser()
   if (authError || !authData?.user) {
-    redirect("/pembeli/login")
+    redirect("/login?next=%2Fsiswa")
   }
 
   const userId = authData.user.id

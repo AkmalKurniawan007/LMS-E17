@@ -1262,7 +1262,7 @@ test('SUITE 6: Siswa Dashboard Page fail-closed handling', async t => {
 
     await assert.rejects(
       async () => dashboardPage(),
-      { message: 'REDIRECT:/pembeli/login' }
+      { message: 'REDIRECT:/login?next=%2Fsiswa' }
     );
   });
 
@@ -1346,6 +1346,7 @@ test('SUITE 7: LmsLayout client component privilege state & fail-closed checks',
     if (name === '@/lib/enrollment-authority-actions') return { getOwnedClassEnrollments: async () => ({ data: [], error: null }) };
     if (name === '@/components/layout/topbar') return { Topbar: () => null };
     if (name === '@/lib/access-tier') return accessTier;
+    if (name === '@/lib/lms-auth-redirect') return { sanitizeLmsAreaNextPath: p => p };
     if (name === '@/app/(lms)/actions') return { checkAndSyncStudentRole: async () => { syncRoleCalled = true; } };
     throw new Error(`Unexpected import ${name}`);
   }).default;
