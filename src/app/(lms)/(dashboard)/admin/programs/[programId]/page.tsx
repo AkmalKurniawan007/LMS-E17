@@ -134,12 +134,13 @@ export default function ProgramCurriculumBuilder({ params: paramsPromise }: { pa
       }
 
       // 2. Separate existing sessions (UPDATE) and new sessions (INSERT) to preserve Foreign Key integrity
-      for (const s of sessions) {
+      // Renumber by on-screen order so gaps from earlier deletes never produce duplicate order numbers.
+      for (const [index, s] of sessions.entries()) {
         const payload: Record<string, any> = {
           program_id: params.programId,
           title: s.title,
           description: s.description || "",
-          order_number: s.order_number,
+          order_number: index + 1,
           format: 'online'
         }
         if (s.video_url !== undefined) payload.video_url = s.video_url || null
