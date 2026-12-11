@@ -4,7 +4,6 @@ import * as React from "react"
 import { PieChart, Download, GraduationCap, Users, ShieldCheck, ChevronDown, Loader2, X, FileSpreadsheet, Activity, Award, TrendingUp } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
-import * as XLSX from 'xlsx'
 import { formatAdminCertificateDateShort } from "@/lib/admin-certificate-date"
 import { getBatchGradeReport } from "../grades/actions"
 import { gradeReportToSheetRows } from "@/lib/grade-report"
@@ -136,7 +135,7 @@ export default function AdminReportsPage() {
         return
       }
 
-      downloadExcel(gradeReportToSheetRows(report), `Laporan_Akademik_${batchName.replace(/\s+/g, '_')}`)
+      await downloadExcel(gradeReportToSheetRows(report), `Laporan_Akademik_${batchName.replace(/\s+/g, '_')}`)
       setActiveModal(null)
     } catch (error) {
       console.error(error)
@@ -176,7 +175,7 @@ export default function AdminReportsPage() {
         "Status": enr.status?.toUpperCase() || '-'
       }))
 
-      downloadExcel(excelData, `Laporan_Pendaftaran_${monthFilter}`)
+      await downloadExcel(excelData, `Laporan_Pendaftaran_${monthFilter}`)
       setActiveModal(null)
     } catch (error) {
       console.error(error)
@@ -220,7 +219,7 @@ export default function AdminReportsPage() {
         "Alasan Dicabut": c.revoked_reason || '-'
       }))
 
-      downloadExcel(excelData, `Laporan_Audit_Sertifikat_${auditFilter.toUpperCase()}`)
+      await downloadExcel(excelData, `Laporan_Audit_Sertifikat_${auditFilter.toUpperCase()}`)
       setActiveModal(null)
     } catch (error) {
       console.error(error)
@@ -231,7 +230,8 @@ export default function AdminReportsPage() {
   }
 
   // Helper to trigger Excel download
-  const downloadExcel = (data: any[], filename: string) => {
+  const downloadExcel = async (data: any[], filename: string) => {
+    const XLSX = await import('xlsx')
     const worksheet = XLSX.utils.json_to_sheet(data)
     
     // Auto-size columns slightly

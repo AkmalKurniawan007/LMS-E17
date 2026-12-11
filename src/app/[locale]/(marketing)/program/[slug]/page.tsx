@@ -33,9 +33,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ProgramDetailPage({ params }: { params: Promise<{ slug: string; locale: string }> }) {
   const resolvedParams = await params;
-  const tc = await getTranslations({ locale: resolvedParams.locale, namespace: "Common" });
-  const supabase = await createClient();
-  const { isLoggedIn, userId, purchasedProgramId, role, hasLmsAccess } = await getMarketingSession();
+  const [tc, supabase, { isLoggedIn, userId, purchasedProgramId, role, hasLmsAccess }] = await Promise.all([
+    getTranslations({ locale: resolvedParams.locale, namespace: "Common" }),
+    createClient(),
+    getMarketingSession(),
+  ]);
   
   // 1. Fetch Program Data (safe column projection)
   const { data: program, error: programError } = await supabase
@@ -55,13 +57,16 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
     notFound();
   }
 
-  // 2. Fetch Tiers
-  const { data: tiers } = await supabase
-    .from('marketing_program_tiers')
-    .select('tier_type, label, price, original_price, features, sort_order, is_popular')
-    .eq('program_id', program.id)
-    .eq('is_active', true)
-    .order('sort_order', { ascending: true });
+  // 2. Fetch Tiers + 4. kepemilikan akses (bersamaan; keduanya hanya butuh program)
+  const [{ data: tiers }, hasPurchased] = await Promise.all([
+    supabase
+      .from('marketing_program_tiers')
+      .select('tier_type, label, price, original_price, features, sort_order, is_popular')
+      .eq('program_id', program.id)
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true }),
+    isLoggedIn && userId ? checkProgramAccess(userId, program, role) : false,
+  ]);
 
   // 3. Process Curriculum for outline
   const outline = Array.isArray(program.curriculum) ? program.curriculum : [];
@@ -90,11 +95,6 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
   const descriptionParagraphs = (program as any).full_description 
     ? (program as any).full_description.split('\n\n').filter((p: string) => p.trim().length > 0)
     : (program.description ? program.description.split('\n\n').filter((p: string) => p.trim().length > 0) : []);
-
-  // 4. Periksa kepemilikan akses spesifik untuk program ini
-  const hasPurchased = isLoggedIn && userId 
-    ? await checkProgramAccess(userId, program, role)
-    : false;
 
   return (
     <div className="min-h-screen bg-[var(--color-paper)] text-[var(--color-ink)] font-sans relative">

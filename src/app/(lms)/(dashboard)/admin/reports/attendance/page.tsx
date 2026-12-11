@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import Link from "next/link"
-import * as XLSX from "xlsx"
 import { ArrowLeft, Check, X, Minus, Download, Filter, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { AttendanceRecap } from "@/lib/attendance-recap"
@@ -47,7 +46,7 @@ export default function AdminAttendanceRecapPage() {
   const batch = batches.find(b => b.id === selectedBatch) || null
   const programs = Array.from(new Set(batches.map(b => b.programName)))
 
-  const handleExport = () => {
+  const handleExport = async () => {
     if (!recap || !batch) return
     const header = ["Nama Siswa", "Email", "Status", ...recap.sessions.map(s => `${s.label} ${s.title}`), "Hadir", "Sesi Berlangsung", "Kehadiran (%)"]
     const rows = recap.students.map(st => [
@@ -59,6 +58,7 @@ export default function AdminAttendanceRecapPage() {
       recap.heldCount,
       st.percentage ?? "",
     ])
+    const XLSX = await import("xlsx")
     const sheet = XLSX.utils.aoa_to_sheet([header, ...rows])
     const book = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(book, sheet, "Rekap Presensi")

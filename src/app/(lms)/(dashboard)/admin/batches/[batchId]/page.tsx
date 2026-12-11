@@ -85,10 +85,10 @@ export default function AdminBatchDetailPage({
   const sessionsHaveChildren = async (ids: string[]) => {
     for (let i = 0; i < ids.length; i += 100) {
       const chunk = ids.slice(i, i + 100)
-      for (const table of ['materials', 'tasks', 'quizzes', 'attendances', 'attendance_tokens', 'session_unlocks']) {
-        const { data, error } = await supabase.from(table).select('id').in('session_id', chunk).limit(1)
-        if (error || !data || data.length > 0) return true
-      }
+      const results = await Promise.all(['materials', 'tasks', 'quizzes', 'attendances', 'attendance_tokens', 'session_unlocks'].map(
+        table => supabase.from(table).select('id').in('session_id', chunk).limit(1)
+      ))
+      if (results.some(({ data, error }) => error || !data || data.length > 0)) return true
     }
     return false
   }
@@ -96,8 +96,9 @@ export default function AdminBatchDetailPage({
   const fetchData = async () => {
     setIsLoading(true)
     
-    // Fetch batch data
-    const { data: batch } = await supabase
+    // Query independen dijalankan bersamaan
+    const [{ data: batch }, { data: enrolls }, { data: sessData }, { data: mentorsList }] = await Promise.all([
+    supabase
       .from('batches')
       .select(`
         id, name, start_date, end_date, program_id, certificate_template_url,
@@ -105,7 +106,25 @@ export default function AdminBatchDetailPage({
         batch_mentors ( mentor_id, users ( full_name ) )
       `)
       .eq('id', batchId)
-      .single()
+      .single(),
+    supabase
+      .from('enrollments')
+      .select(`
+        id, created_at, status, tier,
+        users ( id, full_name, email )
+      `)
+      .eq('batch_id', batchId)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('sessions')
+      .select('*')
+      .eq('batch_id', batchId)
+      .order('order_number', { ascending: true }),
+    supabase
+      .from('users')
+      .select('id, full_name')
+      .eq('role', 'mentor'),
+    ])
 
     if (batch) {
       let status = "Akan Datang"
@@ -130,16 +149,7 @@ export default function AdminBatchDetailPage({
       })
     }
 
-    // Fetch students (T6: include tier)
-    const { data: enrolls } = await supabase
-      .from('enrollments')
-      .select(`
-        id, created_at, status, tier,
-        users ( id, full_name, email )
-      `)
-      .eq('batch_id', batchId)
-      .order('created_at', { ascending: false })
-      
+    // Students (T6: include tier)
     if (enrolls) {
       setStudents(enrolls.map((enr: any) => ({
         id: enr.id,
@@ -153,23 +163,11 @@ export default function AdminBatchDetailPage({
       })))
     }
 
-    // Fetch sessions
-    const { data: sessData } = await supabase
-      .from('sessions')
-      .select('*')
-      .eq('batch_id', batchId)
-      .order('order_number', { ascending: true })
+    if (mentorsList) setMentors(mentorsList)
     if (sessData) {
       setSessions(sessData)
       setResetBlocked(await sessionsHaveChildren(sessData.map((s: any) => s.id)))
     }
-
-    // Fetch mentors
-    const { data: mentorsList } = await supabase
-      .from('users')
-      .select('id, full_name')
-      .eq('role', 'mentor')
-    if (mentorsList) setMentors(mentorsList)
 
     setIsLoading(false)
   }

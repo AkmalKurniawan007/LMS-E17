@@ -30,15 +30,33 @@ export default async function SiswaDashboardPage() {
     isPendingVerification: false,
   }
 
-  // Fetch Latest Announcement
-  const { data: latestNotifs } = await supabase
-    .from('in_app_notifications')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('is_read', false)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    
+  // Query independen (notifikasi, enrollment, tier) dijalankan bersamaan setelah sinkronisasi role
+  const [{ data: latestNotifs }, { data: rawEnrollments, error: enrollError }, currentEnrollments] = await Promise.all([
+    supabase
+      .from('in_app_notifications')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('is_read', false)
+      .order('created_at', { ascending: false })
+      .limit(1),
+    supabase
+      .from('enrollments')
+      .select(`
+        id,
+        tier,
+        status,
+        batch_id,
+        batches (
+          id,
+          name,
+          batch_mentors ( users ( full_name ) )
+        )
+      `)
+      .eq('user_id', userId)
+      .eq('status', 'aktif'),
+    getOwnedClassEnrollments(),
+  ])
+
   if (latestNotifs && latestNotifs.length > 0) {
     initialData.latestAnnouncement = latestNotifs[0]
   }
@@ -46,27 +64,10 @@ export default async function SiswaDashboardPage() {
   // 1. Get Enrollments & Active Bootcamp
   // Kueri enrollment aktif dengan tier kanonikal.
   // Jika terjadi query error, fail-closed (jangan jalankan fallback tanpa tier yang memberikan hak sembarangan).
-  const { data: rawEnrollments, error: enrollError } = await supabase
-    .from('enrollments')
-    .select(`
-      id,
-      tier,
-      status,
-      batch_id,
-      batches (
-        id,
-        name,
-        batch_mentors ( users ( full_name ) )
-      )
-    `)
-    .eq('user_id', userId)
-    .eq('status', 'aktif')
-
   if (enrollError) {
     console.error('[siswa/page] Error fetching enrollments (fail closed):', enrollError)
   }
 
-  const currentEnrollments = await getOwnedClassEnrollments()
   const validEnrollments = (!enrollError && !currentEnrollments.error && rawEnrollments)
     ? rawEnrollments.map((en: any)=>({...en,tier:currentEnrollments.data.find(e=>e.id===en.id && e.batch_id===en.batch_id)?.tier ?? null})).filter((en: any) => isEnrollmentTier(en.tier))
     : []
@@ -141,6 +142,26 @@ export default async function SiswaDashboardPage() {
         .eq('batch_id', batchId)
         .order('order_number', { ascending: true })
 
+      // Query yang hanya butuh sesi dimulai bersamaan; hasilnya di-await di tempat semula.
+      const allSessionIds = sessions?.map((s: any) => s.id) ?? []
+      const onlineSessionIdsEarly = sessions?.filter((s: any) => s.session_type === 'online').map((s: any) => s.id) ?? []
+      const mainAttP = sessions ? Promise.resolve(supabase.from('attendances').select('id, session_id').eq('user_id', userId).in('session_id', allSessionIds)) : null
+      const tasksP = allSessionIds.length > 0 && hasCapability(resolvedTier, 'class_assignments')
+        ? Promise.all([
+            supabase.from('tasks').select('id, title, deadline, sessions(title)').in('session_id', allSessionIds),
+            supabase.from('task_submissions').select('task_id').eq('user_id', userId),
+          ])
+        : null
+      const onlineAttP = onlineSessionIdsEarly.length > 0
+        ? Promise.resolve(supabase.from('attendances').select('id, session_id').eq('user_id', userId).in('session_id', onlineSessionIdsEarly))
+        : null
+      const materialsP = sessions && allSessionIds.length > 0
+        ? Promise.resolve(supabase.from('materials').select('id').in('session_id', allSessionIds))
+        : null
+      const bnspP = sessions && allSessionIds.length > 0 && (resolvedTier === 'complete' || resolvedTier === 'bootcamp')
+        ? Promise.resolve(supabase.from('bnsp_progress').select('theory_status, theory_score, portfolio_status, assessor_status').eq('enrollment_id', chosenEnrollment.id).maybeSingle())
+        : null
+
       if (sessions) {
         // Calculate Progress
         const totalSessions = sessions.length
@@ -196,11 +217,7 @@ export default async function SiswaDashboardPage() {
         initialData.nextSession = formattedNextSession
 
         // Fetch Attendance
-        const { data: attendances, error: mainAttError } = await supabase
-          .from('attendances')
-          .select('id, session_id')
-          .eq('user_id', userId)
-          .in('session_id', sessions.map((s: any) => s.id))
+        const { data: attendances, error: mainAttError } = await mainAttP!
 
         if (mainAttError) {
           console.error('[siswa/page] Error fetching attendances for activeBootcamp:', mainAttError)
@@ -223,19 +240,11 @@ export default async function SiswaDashboardPage() {
       // Ringkasan tugas hanya memakai sesi dari batch terpilih dengan tier efektif Paket 3.
       const sessionIds = sessions?.map((s: any) => s.id) ?? []
       if (sessionIds.length > 0 && hasCapability(resolvedTier, 'class_assignments')) {
-        const { data: tasks, error: tasksError } = await supabase
-          .from('tasks')
-          .select('id, title, deadline, sessions(title)')
-          .in('session_id', sessionIds)
+        const [{ data: tasks, error: tasksError }, { data: submissions, error: subsError }] = await tasksP!
 
         if (tasksError) {
           console.error('[siswa/page] Error fetching tasks:', tasksError)
         }
-
-        const { data: submissions, error: subsError } = await supabase
-          .from('task_submissions')
-          .select('task_id')
-          .eq('user_id', userId)
 
         if (subsError) {
           console.error('[siswa/page] Error fetching task_submissions:', subsError)
@@ -265,11 +274,7 @@ export default async function SiswaDashboardPage() {
 
         let onlineAttendedCount = 0
         if (onlineSessionIds.length > 0) {
-          const { data: onlineAttendances, error: attError } = await supabase
-            .from('attendances')
-            .select('id, session_id')
-            .eq('user_id', userId)
-            .in('session_id', onlineSessionIds)
+          const { data: onlineAttendances, error: attError } = await onlineAttP!
 
           if (attError) {
             console.error('[siswa/page] Error fetching attendances for tierSummary:', attError)
@@ -281,10 +286,7 @@ export default async function SiswaDashboardPage() {
         // 2. Materi Pembelajaran Selesai (material_progress vs materials)
         let batchMaterialsCount = 0
         let completedMaterialsCount = 0
-        const { data: batchMaterials, error: matError } = await supabase
-          .from('materials')
-          .select('id')
-          .in('session_id', sessionIds)
+        const { data: batchMaterials, error: matError } = await materialsP!
 
         if (matError) {
           console.error('[siswa/page] Error fetching materials for tierSummary:', matError)
@@ -310,11 +312,7 @@ export default async function SiswaDashboardPage() {
         // 3. Status BNSP (bnsp_progress, HANYA jika tier kanonikal 'complete' atau 'bootcamp')
         let bnspSummary = undefined
         if (resolvedTier === 'complete' || resolvedTier === 'bootcamp') {
-          const { data: bnspProg, error: bnspError } = await supabase
-            .from('bnsp_progress')
-            .select('theory_status, theory_score, portfolio_status, assessor_status')
-            .eq('enrollment_id', chosenEnrollment.id)
-            .maybeSingle()
+          const { data: bnspProg, error: bnspError } = await bnspP!
 
           if (bnspError) {
             console.error('[siswa/page] Error fetching bnsp_progress for tierSummary:', bnspError)

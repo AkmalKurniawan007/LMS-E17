@@ -5,8 +5,38 @@ import { Users, GraduationCap, BookOpen, AlertCircle, ArrowUpRight, CheckCircle2
 import { createClient } from "@/utils/supabase/client"
 import Link from "next/link"
 import { CalendarWidget, type CalendarEvent } from "@/components/ui/calendar-widget"
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import dynamic from "next/dynamic"
 import ClassReminderControl from "@/components/admin/ClassReminderControl"
+
+// recharts dimuat lazy (hanya di browser) agar tidak membebani bundle halaman.
+const EnrollmentChart = dynamic(
+  () => import("recharts").then(({ AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer }) => {
+    function Chart({ data }: { data: any[] }) {
+      return (
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="colorPendaftar" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#1e3a8a" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#1e3a8a" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <XAxis dataKey="tanggal" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} allowDecimals={false} />
+                <Tooltip 
+                  contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                  labelStyle={{ fontWeight: 'bold', color: '#0f172a' }}
+                />
+                <Area type="monotone" dataKey="Pendaftar" stroke="#1e3a8a" strokeWidth={3} fillOpacity={1} fill="url(#colorPendaftar)" />
+              </AreaChart>
+            </ResponsiveContainer>
+      )
+    }
+    return Chart
+  }),
+  { ssr: false, loading: () => <div className="h-full w-full motion-safe:animate-pulse rounded-lg bg-slate-100" /> }
+)
 
 export default function AdminDashboardPage() {
   const supabase = createClient()
@@ -93,15 +123,13 @@ export default function AdminDashboardPage() {
     setIsLoading(true)
     
     // 1. Fetch Stats
-    const { count: siswaCount } = await supabase.from('users').select('*', { count: 'exact', head: true }).eq('role', 'siswa')
-    const { count: mentorCount } = await supabase.from('users').select('*', { count: 'exact', head: true }).eq('role', 'mentor')
-    
-    const today = new Date().toISOString().split('T')[0]
-    const { count: batchCount } = await supabase.from('batches')
-      .select('*', { count: 'exact', head: true })
+    const [{ count: siswaCount }, { count: mentorCount }, { count: batchCount }, { count: lulusCount }] = await Promise.all([
+      supabase.from('users').select('*', { count: 'exact', head: true }).eq('role', 'siswa'),
+      supabase.from('users').select('*', { count: 'exact', head: true }).eq('role', 'mentor'),
       // Approximation for active batches
-      
-    const { count: lulusCount } = await supabase.from('enrollments').select('*', { count: 'exact', head: true }).eq('status', 'lulus')
+      supabase.from('batches').select('*', { count: 'exact', head: true }),
+      supabase.from('enrollments').select('*', { count: 'exact', head: true }).eq('status', 'lulus'),
+    ])
 
     setStats({
       totalSiswa: siswaCount || 0,
@@ -110,14 +138,51 @@ export default function AdminDashboardPage() {
       totalLulus: lulusCount || 0
     })
 
+    const [
+      rImport,
+      rWeight,
+      rOrders,
+      rEnrolls,
+      rMentors,
+      rBatches,
+      rSessions,
+    ] = await Promise.all([
+      supabase.from('bulk_import_jobs')
+          .select('id, status, created_at')
+          .neq('status', 'completed')
+          .order('created_at', { ascending: false })
+          .limit(3),
+      supabase.from('batch_weight_requests')
+          .select('id, status, created_at, batches(name)')
+          .eq('status', 'pending')
+          .order('created_at', { ascending: false })
+          .limit(3),
+      supabase.from('checkout_orders')
+          .select('id, created_at, updated_at, users(full_name), program_name')
+          .eq('status', 'pending')
+          .not('payment_proof_url', 'is', null)
+          .order('updated_at', { ascending: false })
+          .limit(5),
+      supabase.from('enrollments')
+          .select('id, created_at, users(full_name, avatar_url), batches(name)')
+          .order('created_at', { ascending: false })
+          .limit(5),
+      supabase.from('batch_mentors')
+          .select('batch_id, mentor_id, users(full_name, avatar_url), batches(name, created_at)')
+          .limit(5),
+      supabase.from('batches')
+          .select('id, name, start_date, end_date, programs(name)')
+          .order('start_date', { ascending: false })
+          .limit(4),
+      supabase.from('sessions')
+          .select('id, title, scheduled_at, session_type, batches(name)')
+          .not('scheduled_at', 'is', null),
+    ])
+
     // 2. Fetch Alerts
     const combinedAlerts: any[] = []
     
-    const { data: importJobs, error: errImport } = await supabase.from('bulk_import_jobs')
-      .select('id, status, created_at')
-      .neq('status', 'completed')
-      .order('created_at', { ascending: false })
-      .limit(3)
+    const { data: importJobs, error: errImport } = rImport
       
     if (!errImport && importJobs) {
       importJobs.forEach((job: any) => {
@@ -132,11 +197,7 @@ export default function AdminDashboardPage() {
       })
     }
 
-    const { data: weightRequests, error: errWeight } = await supabase.from('batch_weight_requests')
-      .select('id, status, created_at, batches(name)')
-      .eq('status', 'pending')
-      .order('created_at', { ascending: false })
-      .limit(3)
+    const { data: weightRequests, error: errWeight } = rWeight
 
     if (!errWeight && weightRequests) {
       weightRequests.forEach((req: any) => {
@@ -152,12 +213,7 @@ export default function AdminDashboardPage() {
     }
 
     // Pending Orders with Payment Proof
-    const { data: pendingOrders, error: errOrders } = await supabase.from('checkout_orders')
-      .select('id, created_at, updated_at, users(full_name), program_name')
-      .eq('status', 'pending')
-      .not('payment_proof_url', 'is', null)
-      .order('updated_at', { ascending: false })
-      .limit(5)
+    const { data: pendingOrders, error: errOrders } = rOrders
 
     if (!errOrders && pendingOrders) {
       pendingOrders.forEach((order: any) => {
@@ -177,25 +233,17 @@ export default function AdminDashboardPage() {
     setAlerts(combinedAlerts)
 
     // 3. Fetch Recent Enrollments (Student Activity)
-    const { data: enrolls } = await supabase.from('enrollments')
-      .select('id, created_at, users(full_name, avatar_url), batches(name)')
-      .order('created_at', { ascending: false })
-      .limit(5)
+    const { data: enrolls } = rEnrolls
     
     if (enrolls) setRecentEnrollments(enrolls)
 
     // 4. Fetch Recent Mentor Assignments (Mentor Activity)
-    const { data: mentorAssigns } = await supabase.from('batch_mentors')
-      .select('batch_id, mentor_id, users(full_name, avatar_url), batches(name, created_at)')
-      .limit(5)
+    const { data: mentorAssigns } = rMentors
       
     if (mentorAssigns) setRecentMentorActs(mentorAssigns)
 
     // 5. Fetch Active Batches
-    const { data: activeBatchesData } = await supabase.from('batches')
-      .select('id, name, start_date, end_date, programs(name)')
-      .order('start_date', { ascending: false })
-      .limit(4)
+    const { data: activeBatchesData } = rBatches
       
     if (activeBatchesData) {
       // Get student count for each
@@ -207,9 +255,7 @@ export default function AdminDashboardPage() {
     }
 
     // 6. Fetch Global Calendar Events (All Batches)
-    const { data: allSessions } = await supabase.from('sessions')
-      .select('id, title, scheduled_at, session_type, batches(name)')
-      .not('scheduled_at', 'is', null)
+    const { data: allSessions } = rSessions
 
     if (allSessions) {
       const eventsMap: Record<string, CalendarEvent[]> = {}
@@ -361,24 +407,7 @@ export default function AdminDashboardPage() {
                   <Loader2 className="w-8 h-8 animate-spin text-slate-300" />
                 </div>
               ) : chartData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="colorPendaftar" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#1e3a8a" stopOpacity={0.3}/>
-                        <stop offset="95%" stopColor="#1e3a8a" stopOpacity={0}/>
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                    <XAxis dataKey="tanggal" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} allowDecimals={false} />
-                    <Tooltip 
-                      contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                      labelStyle={{ fontWeight: 'bold', color: '#0f172a' }}
-                    />
-                    <Area type="monotone" dataKey="Pendaftar" stroke="#1e3a8a" strokeWidth={3} fillOpacity={1} fill="url(#colorPendaftar)" />
-                  </AreaChart>
-                </ResponsiveContainer>
+                <EnrollmentChart data={chartData} />
               ) : (
                 <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-3">
                   <BarChart3 className="w-12 h-12 text-slate-200" />

@@ -5,7 +5,6 @@ import Link from "next/link"
 import { ArrowLeft, UploadCloud, FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Send, RefreshCw, Clock, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Papa from 'papaparse'
-import * as XLSX from 'xlsx'
 import { processBulkImport, getActiveBatches } from "./actions"
 import { ENROLLMENT_TIERS, TIER_LABELS, isEnrollmentTier, type EnrollmentTier } from "@/lib/access-tier"
 
@@ -92,8 +91,9 @@ export default function AdminBulkImportPage() {
       })
     } else if (fileExtension === 'xlsx' || fileExtension === 'xls') {
       const reader = new FileReader()
-      reader.onload = (evt) => {
+      reader.onload = async (evt) => {
         try {
+          const XLSX = await import('xlsx')
           const bstr = evt.target?.result
           const wb = XLSX.read(bstr, { type: 'binary' })
           const wsname = wb.SheetNames[0]
