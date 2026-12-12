@@ -8,6 +8,10 @@
     {
       "path": "/api/cron/midtrans-reconcile",
       "schedule": "30 17 * * *"
+    },
+    {
+      "path": "/api/cron/registration-orphans",
+      "schedule": "0 19 * * *"
     }
   ],
   "redirects": [

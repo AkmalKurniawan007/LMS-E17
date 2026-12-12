@@ -40,7 +40,7 @@ function harness(o={}){
  '@/app/[locale]/(marketing)/checkout/actions':{
  getEnabledMidtransCoreMethodsAction:async()=>o.coreEnabled||[],
  getMidtransCoreCheckoutQuoteAction:async args=>{calls.push(['core-quote',args]);return o.coreQuote||{success:false};},
- createMidtransCoreCheckoutAction:async args=>{calls.push(['core-create',args]);return o.coreCreate||{success:false};},
+ createMidtransCoreCheckoutAction:async args=>{calls.push(['core-create',args]);return typeof o.coreCreate==='function'?o.coreCreate(args):o.coreCreate||{success:false};},
  reconcileOwnedMidtransCorePaymentAction:async id=>{calls.push(['core-reconcile',id]);return o.coreReconcile||{success:false};},
  getMidtransCheckoutQuoteAction:async args=>{calls.push(['midtrans-quote',args]);return typeof o.midtransQuote==='function'?o.midtransQuote(args):o.midtransQuote||{success:false};},
  createMidtransCheckoutAction:async args=>{calls.push(['midtrans-create',args]);return typeof o.midtransCreate==='function'?o.midtransCreate(args):o.midtransCreate||{success:false};},
@@ -72,7 +72,10 @@ function harness(o={}){
 }
 function nodes(t){if(t==null)return[];if(Array.isArray(t))return t.flatMap(nodes);if(typeof t!=='object')return[];return[t,...nodes(t.props?.children)];}
 function text(t){if(t==null)return'';if(Array.isArray(t))return t.map(text).join(' ');if(typeof t==='string'||typeof t==='number')return String(t);return text(t.props?.children);}
-const submit=t=>nodes(t).find(n=>n.type==='button'&&typeof n.props.onClick==='function'&&/Beli \d+ Modul|checkout_btn|Selesaikan Pembayaran|Bayar Sandbox|Bayar Selisih/.test(text(n)));
+const submit=t=>nodes(t).find(n=>n.type==='button'&&n.props['data-gateway-submit']===true);
+const qrQuote=(amount=100000)=>({success:true,quote:{method:'qris',amount,creditAmount:0,quoteHash:'a'.repeat(64)}});
+const qrCreated=(amount=100000)=>({success:true,payment:{orderId:ORDER,programId:PROGRAM,method:'qris',amount}});
+const qrHarness=(o={})=>harness({coreEnabled:['qris'],coreQuote:qrQuote(),coreCreate:qrCreated(),...o});
 const input=(ids=[MODULE])=>({programId:PROGRAM,moduleIds:ids,paymentMethod:'manual_transfer',paymentAccountId:ACCOUNT,requestKey:'req_synthetic_checkout_key'});
 const dal=h=>h.load('src/lib/modular-checkout.server.ts').createModularOrderAction;
 
@@ -104,7 +107,34 @@ test('trusted missing-function SQL code is migration-required, not whole-bundle 
  const h=harness({rpc:{data:null,error:{code:'PGRST202',message:'PRIVATE'}}});const r=await dal(h)(input());assert.equal(r.code,'DB_MIGRATION_REQUIRED');assert.equal(r.outcome,'not_started');assert.equal(h.calls.filter(c=>c[0]==='rpc').length,1);
 });
 
-async function ready(h){h.render();await h.settle();h.render();await h.settle();return h.render();}
+async function ready(h){h.render();await h.settle();h.render();await h.settle();h.render();await h.settle();return h.render();}
+const unavailableMethod = 'Metode pembayaran ini tidak tersedia. Gunakan QRIS.';
+test('public buyer actions refuse manual bundle, manual modular and Snap without touching storage',async()=>{
+ const calls=[];
+ const h=harness({paymentReaders:{startMidtransCheckout:async()=>{calls.push('start-snap');return {success:true};}}});
+ const bundle=await h.load('src/app/(lms)/(dashboard)/admin/marketing/actions.ts').createCheckoutOrder({programId:PROGRAM,tierType:'expert',paymentMethod:'manual_transfer',notes:`Selected account: ${ACCOUNT}`});
+ const modular=await h.load('src/app/(lms)/(dashboard)/admin/marketing/modular-checkout-actions.ts').createModularOrder(input());
+ const snap=await h.load('src/app/[locale]/(marketing)/checkout/actions.ts').createMidtransCheckoutAction({programId:PROGRAM,orderKind:'bundle',tierType:'expert',moduleIds:[],requestKey:'req_synthetic_checkout_key',expectedQuoteHash:'a'.repeat(64)});
+ for (const result of [bundle,modular,snap]) {assert.equal(result.success,false);assert.equal(result.error,unavailableMethod);}
+ assert.deepEqual([...h.calls,...calls],[]);
+});
+test('checkout defaults to QRIS even when VA or GoPay appears in readiness',async()=>{
+ const h=harness({query:'program=p&tier=expert',coreEnabled:['qris','bni_va','gopay']});const tree=await ready(h);
+ const radios=nodes(tree).filter(n=>n.type==='input'&&n.props.name==='paymentMethodType');
+ assert.deepEqual(radios.map(n=>[n.props.value,n.props.checked]),[['qris',true]]);
+ assert.doesNotMatch(text(tree),/transfer manual|virtual account|midtrans snap/i);
+ assert.equal(h.calls.find(c=>c[0]==='core-quote')?.[1].method,'qris');
+});
+test('checkout without QRIS readiness announces unavailability without any fallback',async()=>{
+ for (const coreEnabled of [[],['bni_va','gopay']]) {
+  const h=harness({query:'program=p&tier=expert',coreEnabled}),tree=await ready(h);
+  assert.match(text(tree),/Pembayaran sedang tidak tersedia, hubungi admin/i);
+  assert.equal(nodes(tree).some(n=>n.type==='input'&&n.props.name==='paymentMethodType'),false);
+  const button=nodes(tree).find(n=>n.type==='button'&&n.props['data-gateway-submit']!==undefined);
+  assert.ok(!button||button.props.disabled);if(button)await button.props.onClick();
+  assert.equal(h.calls.some(c=>['core-quote','midtrans-quote','core-create','midtrans-create','bundle','modular'].includes(c[0])),false);
+ }
+});
 test('bundle summary shows the sale price when there is no valid original price',async()=>{
  for(const [original,displayed,discount] of [[0,100000,0],[undefined,100000,0],[150000,150000,50000]]){
   const tier={...program.tiers[2],original_price:original};
@@ -117,12 +147,12 @@ test('bundle summary shows the sale price when there is no valid original price'
  }
 });
 test('actual checkout handler serializes two clicks before React rerenders',async()=>{
- let release;const promise=new Promise(r=>{release=r;});const h=harness({modular:()=>promise});const tree=await ready(h),button=submit(tree);assert.ok(button);assert.equal(button.props.disabled,false);
- const first=button.props.onClick(),second=button.props.onClick();assert.equal(h.calls.filter(c=>c[0]==='modular').length,1);
- release({success:false,code:'BAD_REQUEST',outcome:'not_started',error:'Synthetic invalid'});await Promise.all([first,second]);assert.equal(h.calls.filter(c=>c[0]==='bundle').length,0);
+ let release;const promise=new Promise(r=>{release=r;});const h=qrHarness({coreCreate:()=>promise});const tree=await ready(h),button=submit(tree);assert.ok(button);assert.equal(button.props.disabled,false);
+ const first=button.props.onClick(),second=button.props.onClick();assert.equal(h.calls.filter(c=>c[0]==='core-create').length,1);
+ release(qrCreated());await Promise.all([first,second]);assert.deepEqual(h.nav,[`/pembeli/payment/${ORDER}`]);
 });
-for(const o of [{modularThrows:true},{modular:{success:false,code:'UNKNOWN',outcome:'unknown',error:'Hasil belum dapat dipastikan.'}},{modular:{success:'yes',orderId:ORDER}},{modular:{success:true,orderId:'bad'}},{modular:{success:true,orderId:ORDER}}])test('actual checkout keeps uncertainty barrier and never repeats create '+JSON.stringify(o),async()=>{
- const h=harness(o);let tree=await ready(h),button=submit(tree);assert.ok(button);await button.props.onClick();tree=h.render();assert.equal(h.nav.length,0);assert.doesNotMatch(text(tree),/PRIVATE ACTION/);button=submit(tree);assert.ok(!button||button.props.disabled,'Uncertainty must not re-enable payment creation');if(button)await button.props.onClick();assert.equal(h.calls.filter(c=>c[0]==='modular').length,1);assert.equal(h.calls.filter(c=>c[0]==='bundle').length,0);
+for(const [name,coreCreate] of [['throws',()=>{throw Error('PRIVATE ACTION');}],['unknown',{success:false}],['truthy',{success:'yes',payment:qrCreated().payment}],['bad ID',{success:true,payment:{...qrCreated().payment,orderId:'bad'}}],['missing payment',{success:true}]])test('actual checkout keeps uncertainty barrier and never repeats QRIS create: '+name,async()=>{
+ const h=qrHarness({coreCreate});let button=submit(await ready(h));assert.ok(button);assert.equal(button.props.disabled,false);await button.props.onClick();const tree=h.render();assert.equal(h.nav.length,0);assert.doesNotMatch(text(tree),/PRIVATE ACTION/);button=submit(tree);assert.equal(button.props.disabled,true);await button.props.onClick();assert.equal(h.calls.filter(c=>c[0]==='core-create').length,1);assert.equal(h.calls.filter(c=>['bundle','modular','midtrans-create'].includes(c[0])).length,0);
 });
 test('actual checkout never renders static product fallback after DB failure',async()=>{
  const h=harness({programReceipt:{data:null,error:{message:'PRIVATE DB'}}});const tree=await ready(h);assert.doesNotMatch(text(tree),/STATIC FALLBACK|PRIVATE DB/);assert.ok(!submit(tree)||submit(tree).props.disabled);
@@ -187,32 +217,26 @@ test('actual payment read binds own identity and strips internal/provider column
 for(const r of [{data:{...pendingRow,payment_method:'manual_transfer'}},{data:{...pendingRow,user_id:OTHER,payment_method:'manual_transfer'},error:null},{data:{...pendingRow,id:OTHER,payment_method:'manual_transfer'},error:null},{data:{...pendingRow,payment_method:'manual_transfer'},error:{message:'PRIVATE'}}])test('actual payment read fails closed on mismatched/malformed receipt '+JSON.stringify(r),async()=>{
  const h=harness({orderReadReceipt:r}),v=await h.load(actionsFile).getOrderForPayment(ORDER);assert.equal(v.success,false);assert.equal(v.order,undefined);assert.doesNotMatch(JSON.stringify(v),/PRIVATE/);
 });
-for(const o of [{authThrows:true},{pendingFailure:true},{paidReadReceipt:{data:[],error:{message:'PRIVATE PAID'}}},{paidReadReceipt:{data:[]}},{accountsThrows:true}])test('actual checkout settles read failure without spinner, static fallback or a create button '+JSON.stringify(o),async()=>{
+for(const o of [{authThrows:true},{pendingFailure:true},{paidReadReceipt:{data:[],error:{message:'PRIVATE PAID'}}},{paidReadReceipt:{data:[]}}])test('actual checkout settles read failure without spinner, static fallback or a create button '+JSON.stringify(o),async()=>{
  const h=harness(o),t=await ready(h);assert.doesNotMatch(text(t),/PRIVATE|STATIC FALLBACK/);assert.match(text(t),/belum dapat/);assert.equal(submit(t),undefined);
 });
 test('actual program read uses explicit active public columns, not wildcard content',async()=>{
  const h=harness();await ready(h);const selections=h.calls.filter(c=>c[0]==='select'&&c[1]==='marketing_programs');assert.ok(selections.length);assert.ok(selections.every(c=>!c[2].includes('*')));assert.ok(h.calls.some(c=>c[0]==='eq'&&c[1]==='marketing_programs'&&c[2]==='is_active'&&c[3]===true));
 });
 for(const query of [`program=q&tier=expert`,`program=p&tier=junior&modules=${MODULE}`])test('actual checkout blocks stale state immediately on query change, before effects flush '+query,async()=>{
- const h=harness({query:'program=p&tier=expert'});await ready(h);h.setQuery(query);const t=h.render(),b=submit(t);assert.ok(!b||b.props.disabled,'Old program/tier must not stay payable for one paint after query navigation');if(b)await b.props.onClick();assert.equal(h.calls.filter(c=>['bundle','modular'].includes(c[0])).length,0);
+ const h=qrHarness({query:'program=p&tier=expert'});assert.equal(submit(await ready(h)).props.disabled,false);h.setQuery(query);const t=h.render(),b=submit(t);assert.ok(!b||b.props.disabled,'Old program/tier must not stay payable for one paint after query navigation');if(b)await b.props.onClick();assert.equal(h.calls.filter(c=>c[0]==='core-create').length,0);
 });
 test('actual stale program response cannot overwrite the newly selected program',async()=>{
  let release;const deferred=new Promise(r=>{release=r;});const h=harness({query:'program=p&tier=expert',programReceipt:filters=>filters.some(([k,v])=>k==='slug'&&v==='p')?deferred:{data:{...program,id:OTHER,slug:'q',name:'Program Q'},error:null}});
  await ready(h);h.setQuery('program=q&tier=expert');h.render();await h.settle();let t=h.render();assert.match(text(t),/Program Q/);release({data:program,error:null});await h.settle();t=h.render();assert.match(text(t),/Program Q/);
 });
-test('actual checkout offers only manual transfer and Midtrans and never labels a manual order as gateway',async()=>{
- const h=harness({query:'program=p&tier=expert'});let t=await ready(h);const radios=nodes(t).filter(n=>n.type==='input'&&n.props.name==='paymentMethodType').map(n=>n.props.value);assert.deepEqual(radios,['manual_transfer','midtrans']);assert.doesNotMatch(text(t),/Duitku/i);assert.equal(nodes(t).some(n=>n.type==='select'&&['gatewayAccountId','gatewayChannelCode'].includes(n.props.name)),false);assert.equal(h.calls.filter(c=>['bundle','modular'].includes(c[0])||/^gateway-/.test(c[0])).length,0);
+for(const size of [1,50])test('actual modular QRIS UI sends exact '+size+' IDs, no client price and never whole-bundle fallback',async()=>{
+ const ids=Array.from({length:size},(_,i)=>id(500+i));
+ const h=qrHarness({query:`program=p&tier=junior&modules=${ids.join(',')}`,catalog:ids.map((m,i)=>({...catalog[0],id:m,sort_order:i})),coreQuote:qrQuote(size*100000),coreCreate:qrCreated(size*100000)});
+ const b=submit(await ready(h));assert.ok(b);assert.equal(b.props.disabled,false);await b.props.onClick();const call=h.calls.find(c=>c[0]==='core-create');assert.ok(call);assert.equal(call[1].orderKind,'modular');assert.equal(call[1].method,'qris');assert.deepEqual([...call[1].moduleIds],ids.slice().sort());assert.equal(call[1].amount,undefined);assert.equal(call[1].price,undefined);assert.ok(call[1].requestKey.length>=16);assert.equal(h.calls.filter(c=>['bundle','modular','midtrans-create'].includes(c[0])).length,0);assert.deepEqual(h.nav,[`/pembeli/payment/${ORDER}`]);
 });
-for(const size of [1,50])test('actual modular UI sends exact '+size+' IDs, no client price and never whole-bundle fallback',async()=>{
- const ids=Array.from({length:size},(_,i)=>id(500+i)),items=receipt(ids).data.items;
- const h=harness({query:`program=p&tier=junior&modules=${ids.join(',')}`,catalog:ids.map((m,i)=>({...catalog[0],id:m,sort_order:i})),modular:{success:true,orderId:ORDER,amount:size*100000,status:'pending',isIdempotentReplay:false,items}});
- const b=submit(await ready(h));assert.ok(b);assert.equal(b.props.disabled,false);await b.props.onClick();const call=h.calls.find(c=>c[0]==='modular');assert.ok(call);assert.deepEqual([...call[1].moduleIds].sort(),ids.slice().sort());assert.equal(call[1].amount,undefined);assert.equal(call[1].price,undefined);assert.ok(call[1].requestKey.length>=16);assert.equal(h.calls.filter(c=>c[0]==='bundle').length,0);assert.deepEqual(h.nav,[`/pembeli/payment/${ORDER}`]);
-});
-test('actual valid bundle receipt navigates once; no repeated create after acknowledgment',async()=>{
- const h=harness({query:'program=p&tier=expert'}),b=submit(await ready(h));assert.ok(b);await b.props.onClick();await b.props.onClick();assert.deepEqual(h.nav,[`/pembeli/payment/${ORDER}`]);assert.equal(h.calls.filter(c=>c[0]==='bundle').length,1);assert.equal(h.calls.filter(c=>c[0]==='modular').length,0);
-});
-for(const o of [{bundleThrows:true},{bundle:{success:false,error:'PRIVATE'}},{bundle:{success:'yes',orderId:ORDER}}])test('legacy bundle ambiguous outcome never enables automatic repeat '+JSON.stringify(o),async()=>{
- const h=harness({query:'program=p&tier=expert',...o}),b=submit(await ready(h));assert.ok(b);await b.props.onClick();await b.props.onClick();const t=h.render();assert.equal(h.nav.length,0);assert.equal(h.calls.filter(c=>c[0]==='bundle').length,1);assert.equal(submit(t)?.props.disabled,true);assert.doesNotMatch(text(t),/PRIVATE/);
+test('actual valid QRIS bundle receipt navigates once; no repeated create after acknowledgment',async()=>{
+ const h=qrHarness({query:'program=p&tier=expert'}),b=submit(await ready(h));assert.ok(b);assert.equal(b.props.disabled,false);await b.props.onClick();await b.props.onClick();assert.deepEqual(h.nav,[`/pembeli/payment/${ORDER}`]);const starts=h.calls.filter(c=>c[0]==='core-create');assert.equal(starts.length,1);assert.equal(starts[0][1].orderKind,'bundle');assert.deepEqual(starts[0][1].moduleIds,[]);
 });
 test('actual payment GET throw settles into safe read error, not infinite loading',async()=>{
  const h=harness({orderThrows:true}),t=await readyPayment(h);assert.match(text(t),/belum dapat diverifikasi/);assert.doesNotMatch(text(t),/PRIVATE|Memuat detail/);assert.equal(nodes(t).filter(n=>n.type==='input'&&n.props.type==='file').length,0);
@@ -226,16 +250,16 @@ for(const order of [{status:'rejected'},{status:'pending',payment_proof_url:'syn
 });
 // Independent-review regressions: hold OLD callbacks, not only the freshly rendered button.
 for(const query of ['program=p&tier=complete',`program=p&tier=expert&modules=${MODULE}`])test('I01 saved checkout callback cannot dispatch old intent after another committed query '+query,async()=>{
- const h=harness({query:'program=p&tier=expert'}),old=submit(await ready(h));assert.ok(old);h.setQuery(query);await ready(h);await old.props.onClick();assert.equal(h.calls.filter(c=>['bundle','modular'].includes(c[0])).length,0);assert.equal(h.nav.length,0);
+ const h=qrHarness({query:'program=p&tier=expert'}),old=submit(await ready(h));assert.equal(old.props.disabled,false);h.setQuery(query);await ready(h);await old.props.onClick();assert.equal(h.calls.filter(c=>c[0]==='core-create').length,0);assert.equal(h.nav.length,0);
 });
-for(const field of ['tier','account'])test('I01 saved callback also rejects changed '+field+' without URL change',async()=>{
- const h=harness({query:'program=p&tier=expert',accounts:[account,{...account,id:OTHER}]}),tree=await ready(h),old=submit(tree);const change=nodes(tree).find(n=>n.type==='input'&&n.props.name===field&&n.props.value===(field==='tier'?'complete':OTHER));assert.ok(change);change.props.onChange({target:{value:OTHER}});h.render();await old.props.onClick();assert.equal(h.calls.filter(c=>['bundle','modular'].includes(c[0])).length,0);
+test('I01 saved callback also rejects changed tier without URL change',async()=>{
+ const h=qrHarness({query:'program=p&tier=expert'}),tree=await ready(h),old=submit(tree);assert.equal(old.props.disabled,false);const change=nodes(tree).find(n=>n.type==='input'&&n.props.name==='tier'&&n.props.value==='complete');assert.ok(change);change.props.onChange({target:{value:'complete'}});h.render();await old.props.onClick();assert.equal(h.calls.filter(c=>c[0]==='core-create').length,0);
 });
 for(const kind of ['bundle','modular'])test('I01 in-flight '+kind+' receipt cannot navigate over changed query; keeps review barrier',async()=>{
- let release;const pending=new Promise(r=>{release=r;});const h=harness(kind==='bundle'?{query:'program=p&tier=expert',bundle:()=>pending}:{modular:()=>pending});const old=submit(await ready(h));assert.ok(old);const work=old.props.onClick();h.setQuery('program=p&tier=complete');await ready(h);release(kind==='bundle'?{success:true,orderId:ORDER}:{success:true,orderId:ORDER,amount:100000,status:'pending',isIdempotentReplay:false,items:receipt().data.items});await work;assert.equal(h.nav.length,0);const tree=h.render(),button=submit(tree);assert.ok(!button||button.props.disabled);assert.match(text(tree),/Periksa|periksa/);assert.equal(h.calls.filter(c=>['bundle','modular'].includes(c[0])).length,1);
+ let release;const pending=new Promise(r=>{release=r;});const h=qrHarness({...(kind==='bundle'?{query:'program=p&tier=expert'}:{}),coreCreate:()=>pending});const old=submit(await ready(h));assert.equal(old.props.disabled,false);const work=old.props.onClick();h.setQuery('program=p&tier=complete');await ready(h);release(qrCreated());await work;assert.equal(h.nav.length,0);const tree=h.render(),button=submit(tree);assert.ok(!button||button.props.disabled);assert.match(text(tree),/Periksa|periksa/);assert.equal(h.calls.filter(c=>c[0]==='core-create').length,1);
 });
 test('I01 unmounted checkout cannot navigate or set state on a late create acknowledgment',async()=>{
- let release;const pending=new Promise(r=>{release=r;});const h=harness({query:'program=p&tier=expert',bundle:()=>pending}),old=submit(await ready(h));const work=old.props.onClick();h.unmount();release({success:true,orderId:ORDER});await work;assert.equal(h.nav.length,0);assert.equal(h.calls.filter(c=>c[0]==='postUnmountSetter').length,0);
+ let release;const pending=new Promise(r=>{release=r;});const h=qrHarness({query:'program=p&tier=expert',coreCreate:()=>pending}),old=submit(await ready(h));assert.equal(old.props.disabled,false);const work=old.props.onClick();assert.ok(h.calls.some(c=>c[0]==='core-create'));h.unmount();release(qrCreated());await work;assert.equal(h.nav.length,0);assert.equal(h.calls.filter(c=>c[0]==='postUnmountSetter').length,0);
 });
 const manualOrder=orderId=>({id:orderId,status:'pending',payment_method:'manual_transfer',payment_account_id:ACCOUNT,amount:100000});
 for(const kind of ['cancel','upload'])for(const phase of ['before-passive-effects','after-loaded'])test('I02 held '+kind+' callback cannot mutate A or acknowledge B '+phase,async()=>{
@@ -251,11 +275,11 @@ test('I02 late A upload acknowledgment cannot mark B successful or clear B activ
  async function start(orderId){let t=await readyPayment(h,orderId);nodes(t).find(n=>n.type==='input'&&n.props.type==='file').props.onChange({target:{files:[new File(['synthetic'],'proof.png',{type:'image/png'})]}});t=h.render(paymentFile,{params:{orderId}});const button=nodes(t).find(n=>n.type==='button'&&/Upload Bukti Pembayaran/.test(text(n)));assert.ok(button);return {work:button.props.onClick()};}
  const first=await start(ORDER),second=await start(OTHER);assert.equal(h.calls.filter(c=>c[0]==='upload').length,2);releaseA({success:true});await first.work;let t=h.render(paymentFile,{params:{orderId:OTHER}});assert.doesNotMatch(text(t),/berhasil diupload/);const button=nodes(t).find(n=>n.type==='button'&&n.props.onClick?.name==='handleUploadProof');assert.ok(button,'Busy upload button is still rendered with a spinner, without its idle text');assert.equal(button.props.disabled,true,'A cleanup must not unlock the B operation');releaseB({success:true});await second.work;t=h.render(paymentFile,{params:{orderId:OTHER}});assert.match(text(t),/berhasil diupload/);
 });
-for(const o of [{accountReadReceipt:{data:null,error:{message:'PRIVATE ACCOUNT DB'}}},{accountReadReceipt:{data:[account]}},{accountReadReceipt:{data:[account],error:{message:'PRIVATE'}}},{accountDbThrows:true}])test('I03 real checked account action through UI settles DB/envelope failure '+JSON.stringify(o),async()=>{
- const h=harness({realAccounts:true,...o}),tree=await ready(h);assert.match(text(tree),/belum dapat diperiksa|belum dapat dimuat/);assert.doesNotMatch(text(tree),/Memuat rekening|PRIVATE/);assert.equal(submit(tree),undefined);assert.ok(h.calls.some(c=>c[0]==='from'&&c[1]==='payment_accounts'));
-});
-test('I03 real successful empty account read is loaded-empty, not perpetual loading',async()=>{
- const h=harness({realAccounts:true,accountReadReceipt:{data:[],error:null}}),tree=await ready(h);assert.match(text(tree),/Belum ada rekening pembayaran aktif/);assert.doesNotMatch(text(tree),/Memuat rekening/);assert.ok(!submit(tree)||submit(tree).props.disabled);assert.ok(nodes(tree).some(n=>n.type==='button'&&/Muat Ulang Rekening/.test(text(n))));
+test('I03 new QRIS checkout does not fetch legacy payment accounts',async()=>{
+ const h=qrHarness({realAccounts:true,accountDbThrows:true}),tree=await ready(h);
+ assert.equal(submit(tree).props.disabled,false);
+ assert.equal(h.calls.some(c=>c[0]==='from'&&c[1]==='payment_accounts'),false);
+ assert.doesNotMatch(text(tree),/Memuat rekening|PRIVATE/);
 });
 test('I03 checked account action returns a safe literal-null-error DTO on valid catalog',async()=>{
  const h=harness({realAccounts:true}),actions=h.load(actionsFile);assert.equal(typeof actions.getCheckoutPaymentAccounts,'function');const r=await actions.getCheckoutPaymentAccounts();assert.equal(r.success,true);assert.equal(r.accounts[0].id,ACCOUNT);assert.ok(h.calls.filter(c=>c[0]==='select'&&c[1]==='payment_accounts').every(c=>!c[2].includes('*')));

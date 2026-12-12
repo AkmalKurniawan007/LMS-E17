@@ -15,6 +15,7 @@ function load(file,mocks={},cache=new Map()){
  mod.require=key=>{
   if(Object.hasOwn(mocks,key))return mocks[key];
   if(key==='server-only')return {};
+  if(key==='node:crypto')return require(key);
   if(key==='./whatsapp-sender.server')return load('src/lib/notifications/whatsapp-sender.server.ts',mocks,cache);
   if(key.startsWith('@/lib/notifications/'))return load('src/lib/notifications/'+key.split('/').at(-1)+'.ts',mocks,cache);
   throw Error('Forbidden dependency: '+key);
@@ -210,13 +211,13 @@ function cronRoute({admin={ok:false,status:401},drain}={}){
  });
  return {mod,ev};
 }
-test('cron: bearer or legacy secret query authorizes; returns counts only',async()=>{
+test('cron: bearer authorizes and returns counts only; URL secret does not authorize',async()=>{
  process.env.CRON_SECRET='cron-secret-1';
  try{
   const c=cronRoute();const r=await c.mod.GET(new Request('http://localhost/api/cron/admin-payment-whatsapp',{headers:{authorization:'Bearer cron-secret-1'}}));
   assert.equal(r.status,200);const body=await r.json();assert.deepEqual(body.data,{claimed:2,sent:1,failed:1});assert.deepEqual(c.ev,['drain']);
   assert.ok(!JSON.stringify(body).includes('cron-secret-1'));
-  const c2=cronRoute();assert.equal((await c2.mod.POST(new Request('http://localhost/api/cron/admin-payment-whatsapp?secret=cron-secret-1',{method:'POST'}))).status,200);assert.deepEqual(c2.ev,['drain']);
+  const c2=cronRoute();assert.equal((await c2.mod.POST(new Request('http://localhost/api/cron/admin-payment-whatsapp?secret=cron-secret-1',{method:'POST'}))).status,401);assert.deepEqual(c2.ev,['admin']);
  }finally{delete process.env.CRON_SECRET;}
 });
 test('cron: wrong/absent secret and non-admin → unauthorized, no drain',async()=>{

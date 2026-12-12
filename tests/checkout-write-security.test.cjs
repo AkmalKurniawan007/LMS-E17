@@ -170,33 +170,17 @@ for (const badCatalogue of ['missing', 'query-error', 'inactive-tier', 'inactive
     assert.deepEqual(state.writes, []);
   });
 }
-test('create uses only catalogue price/names and verified session identity, never injected fields', async () => {
+const retiredCheckout = {success:false,outcome:'not_started',error:'Metode pembayaran ini tidak tersedia. Gunakan QRIS.'};
+test('legacy buyer checkout refuses even a valid catalogue order or attempt to inject fields', async () => {
   state.user.user_metadata = { role: 'admin' };
-  const res = await createCheckoutOrder(validInput({
+  for (const input of [validInput(), validInput({programId:PROGRAM.toUpperCase()}), validInput({
     amount: 1, user_id: OTHER_BUYER, userId: OTHER_BUYER, status: 'confirmed',
     access_granted: true, confirmed_by: BUYER, program_name: 'Fake', tier_label: 'Fake',
-  }));
-  assert.equal(res.success, true);
-  assert.equal(state.writes.length, 1);
-  assert.deepEqual(state.writes[0].payload, {
-    user_id: BUYER, program_id: PROGRAM, program_name: 'Program Sah', tier_type: 'expert',
-    tier_label: 'Mentoring Plus', amount: 800000, payment_method: 'manual_transfer', notes: `Selected account: ${DEFAULT_ACCOUNT}`, status: 'pending',
-  });
-  assert.equal(state.queries.filter(q => q.operation === 'read').every(q => q.client === 'session'), true);
-  assert.equal(state.notifications[0].userId, BUYER);
-});
-test('supports the array representation of the joined active programme', async () => {
-  state.tiers[0].marketing_programs = [state.tiers[0].marketing_programs];
-  assert.equal((await createCheckoutOrder(validInput())).success, true);
-});
-test('uppercase UUID input resolves to the canonical catalogue programme', async () => {
-  assert.equal((await createCheckoutOrder(validInput({ programId: PROGRAM.toUpperCase() }))).success, true);
-  assert.equal(state.writes[0].payload.program_id, PROGRAM);
-});
-test('zero-price active catalogue item is not mistaken for missing price', async () => {
-  state.tiers[0].price = 0;
-  assert.equal((await createCheckoutOrder(validInput())).success, true);
-  assert.equal(state.writes[0].payload.amount, 0);
+  })]) assert.deepEqual(await createCheckoutOrder(input), retiredCheckout);
+  assert.equal(state.adminCalls,0);
+  assert.deepEqual(state.queries,[]);
+  assert.deepEqual(state.writes,[]);
+  assert.deepEqual(state.notifications,[]);
 });
 test('manual lower-bundle credit requires review regardless raw paid label; foreign history ignored', async () => {
   state.orders = [
@@ -207,7 +191,7 @@ test('manual lower-bundle credit requires review regardless raw paid label; fore
   ];
   const result = await createCheckoutOrder(validInput());
   assert.equal(result.success, false);
-  assert.equal(result.outcome, 'requires_review');
+  assert.equal(result.outcome, 'not_started');
   assert.deepEqual(state.writes, []);
 });
 for (const property of ['historyError', 'pendingError']) {
@@ -240,26 +224,17 @@ for (const [label, fields] of [
     const before = structuredClone(state.orders);
     const res = await createCheckoutOrder(validInput());
     assert.equal(res.success, false);
-    assert.equal(res.outcome, 'requires_review');
+    assert.equal(res.outcome, 'not_started');
     assert.equal(state.adminCalls, 0);
     assert.deepEqual(state.orders, before);
   });
 }
-test('reuse pending order with conditional owner/program/status/proof filters', async () => {
+test('legacy checkout cannot rewrite an existing pending manual order', async () => {
   state.orders = [pending()];
   const res = await createCheckoutOrder(validInput({ paymentMethod: ' manual_transfer ' }));
-  assert.equal(res.success, true);
-  assert.equal(res.isReused, true);
-  assert.equal(state.orders[0].amount, 800000);
-  assert.equal(state.orders[0].tier_type, 'expert');
-  assert.equal(state.writes.length, 1);
-  assert.deepEqual(state.writes[0].filters, [
-    ['eq', 'id', 'pending'], ['eq', 'user_id', BUYER], ['eq', 'program_id', PROGRAM],
-    ['eq', 'status', 'pending'], ['is', 'payment_proof_url', null],
-    ['eq', 'payment_method', 'manual_transfer'], ['is', 'order_kind', null],
-    ['is', 'intent_id', null], ['is', 'scope_hash', null],
-  ]);
-  assert.equal(state.writes[0].payload.payment_method, 'manual_transfer');
+  assert.deepEqual(res, retiredCheckout);
+  assert.deepEqual(state.orders,[pending()]);
+  assert.deepEqual(state.writes,[]);
 });
 for (const [label, concurrent] of [
   ['approval', { status: 'confirmed' }], ['new proof', { payment_proof_url: 'proof.pdf' }],
@@ -280,7 +255,7 @@ test('pending proof cannot be replaced by reusing checkout', async () => {
   state.orders = [pending({ payment_proof_url: 'proof.pdf' })];
   const res = await createCheckoutOrder(validInput());
   assert.equal(res.success, false);
-  assert.equal(res.hasProof, true);
+  assert.equal(state.orders[0].payment_proof_url, 'proof.pdf');
   assert.equal(state.adminCalls, 0);
 });
 test('pending other programme blocks another unproven order', async () => {
@@ -303,79 +278,14 @@ for (const kind of ['insert', 'reuse']) {
 // ITEM 12 SUITE: ANTI-DUPLICATION, UPGRADE PRICING & STATUS BYPASS GUARDS
 // =========================================================================
 
-// 1. Repurchase prevention: reject if user already has same tier confirmed/paid
-test('reject repurchase of same tier when buyer already has confirmed order', async () => {
-  state.orders = [
-    { id: 'paid-expert', user_id: BUYER, program_id: PROGRAM, status: 'confirmed', tier_type: 'expert', amount: 800000 },
-  ];
-  const res = await createCheckoutOrder(validInput({ tierType: 'expert' }));
-  assert.equal(res.success, false);
-  assert.equal(res.error, 'Anda sudah memiliki akses ke paket ini atau paket yang lebih tinggi.');
-  assert.deepEqual(state.writes, []);
-});
-
-test('reject repurchase of same tier when buyer already has paid order', async () => {
-  state.orders = [
-    { id: 'paid-expert', user_id: BUYER, program_id: PROGRAM, status: 'paid', tier_type: 'expert', amount: 800000 },
-  ];
-  const res = await createCheckoutOrder(validInput({ tierType: 'expert' }));
-  assert.equal(res.success, false);
-  assert.equal(res.error, 'Anda sudah memiliki akses ke paket ini atau paket yang lebih tinggi.');
-  assert.deepEqual(state.writes, []);
-});
-
-// 2. Downgrade prevention: reject if user already has higher tier confirmed/paid
-test('reject downgrade when buyer already has higher tier confirmed order', async () => {
-  state.orders = [
-    { id: 'paid-complete', user_id: BUYER, program_id: PROGRAM, status: 'confirmed', tier_type: 'complete', amount: 1500000 },
-  ];
-  const res = await createCheckoutOrder(validInput({ tierType: 'expert' }));
-  assert.equal(res.success, false);
-  assert.equal(res.error, 'Anda sudah memiliki akses ke paket ini atau paket yang lebih tinggi.');
-  assert.deepEqual(state.writes, []);
-});
-
-test('reject downgrade when buyer already has higher tier paid order', async () => {
-  // Junior is now modular-only and rejected before any bundle catalog read.
-  // Exercise the paid-history downgrade guard with an actually supported bundle.
-  state.orders = [
-    { id: 'paid-complete', user_id: BUYER, program_id: PROGRAM, status: 'paid', tier_type: 'complete', amount: 1500000 },
-  ];
-  const res = await createCheckoutOrder(validInput({ tierType: 'expert' }));
-  assert.equal(res.success, false);
-  assert.equal(res.error, 'Anda sudah memiliki akses ke paket ini atau paket yang lebih tinggi.');
-  assert.deepEqual(state.writes, []);
-});
-
-// 3. Unreserved manual package credit never spends raw history.
-test('manual lower-bundle paid amount is not reserved credit', async () => {
-  state.orders = [
-    { id: 'paid-junior', user_id: BUYER, program_id: PROGRAM, status: 'paid', tier_type: 'junior', amount: 350000 },
-  ];
-  const res = await createCheckoutOrder(validInput({ tierType: 'expert' }));
-  assert.equal(res.success, false);
-  assert.equal(res.outcome, 'requires_review');
-  assert.deepEqual(state.writes, []);
-});
-
-test('manual raw credit equaling catalogue still requires review', async () => {
-  state.orders = [
-    { id: 'paid-junior', user_id: BUYER, program_id: PROGRAM, status: 'confirmed', tier_type: 'junior', amount: 800000 },
-  ];
-  const res = await createCheckoutOrder(validInput({ tierType: 'expert' }));
-  assert.equal(res.success, false);
-  assert.equal(res.outcome, 'requires_review');
-  assert.deepEqual(state.writes, []);
-});
-
-test('manual raw credit exceeding catalogue still requires review', async () => {
-  state.orders = [
-    { id: 'paid-junior', user_id: BUYER, program_id: PROGRAM, status: 'paid', tier_type: 'junior', amount: 950000 },
-  ];
-  const res = await createCheckoutOrder(validInput({ tierType: 'expert' }));
-  assert.equal(res.success, false);
-  assert.equal(res.outcome, 'requires_review');
-  assert.deepEqual(state.writes, []);
+for (const [tier_type,status,amount] of [
+  ['expert','confirmed',800000], ['expert','paid',800000],
+  ['complete','confirmed',1500000], ['complete','paid',1500000],
+  ['junior','paid',350000], ['junior','confirmed',800000], ['junior','paid',950000],
+]) test(`manual checkout does not mutate ${tier_type}/${status}/${amount} purchase history`, async () => {
+  state.orders = [{ id:'existing', user_id:BUYER, program_id:PROGRAM, status, tier_type, amount }];
+  assert.deepEqual(await createCheckoutOrder(validInput({tierType:'expert'})), retiredCheckout);
+  assert.deepEqual(state.writes,[]);
 });
 
 // 4. Parallel concurrent checkout requests mutex
@@ -385,16 +295,9 @@ test('parallel concurrent calls from same user do not create duplicate orders', 
     createCheckoutOrder(validInput()),
   ]);
 
-  const outcomes = [res1, res2];
-  const successes = outcomes.filter(r => r.success);
-  const failures = outcomes.filter(r => !r.success);
-
-  assert.equal(successes.length, 1, 'Only one concurrent checkout request succeeds');
-  assert.equal(failures.length, 1, 'Concurrent checkout request is rejected');
-  assert.match(failures[0].error, /sedang diproses/i);
-
-  assert.equal(state.writes.filter(w => w.operation === 'insert').length, 1);
-  assert.equal(state.orders.length, 1);
+  assert.deepEqual([res1,res2],[retiredCheckout,retiredCheckout]);
+  assert.deepEqual(state.writes,[]);
+  assert.deepEqual(state.orders,[]);
 });
 
 // 5. Payment account active validation from notes
@@ -402,44 +305,13 @@ const VALID_ACCOUNT = DEFAULT_ACCOUNT;
 const INACTIVE_ACCOUNT = '22222222-2222-4222-8222-222222222222';
 const NONEXISTENT_ACCOUNT = '33333333-3333-4333-8333-333333333333';
 
-test('reject checkout when selected payment account is nonexistent', async () => {
-  state.paymentAccounts = [{ id: VALID_ACCOUNT, is_active: true, method_type: 'bank_transfer' }];
-  const res = await createCheckoutOrder(validInput({
-    notes: `Selected account: ${NONEXISTENT_ACCOUNT}`,
-  }));
-  assert.equal(res.success, false);
-  assert.equal(res.error, 'Rekening pembayaran tidak valid atau sudah tidak aktif.');
-  assert.deepEqual(state.writes, []);
-});
-
-test('reject checkout when selected payment account is inactive', async () => {
-  state.paymentAccounts = [{ id: INACTIVE_ACCOUNT, is_active: false, method_type: 'bank_transfer' }];
-  const res = await createCheckoutOrder(validInput({
-    notes: `Selected account: ${INACTIVE_ACCOUNT}`,
-  }));
-  assert.equal(res.success, false);
-  assert.equal(res.error, 'Rekening pembayaran tidak valid atau sudah tidak aktif.');
-  assert.deepEqual(state.writes, []);
-});
-
-test('reject checkout when selected account format in notes is not a valid UUID', async () => {
-  const res = await createCheckoutOrder(validInput({
-    notes: 'Selected account: not-a-uuid-string',
-  }));
-  assert.equal(res.success, false);
-  assert.equal(res.error, 'Rekening pembayaran tidak valid atau sudah tidak aktif.');
-  assert.deepEqual(state.writes, []);
-});
-
-test('allow checkout when selected payment account is valid and active', async () => {
-  state.paymentAccounts = [{ id: VALID_ACCOUNT, is_active: true, method_type: 'bank_transfer' }];
-  const res = await createCheckoutOrder(validInput({
-    notes: `Selected account: ${VALID_ACCOUNT}`,
-  }));
-  assert.equal(res.success, true);
-  assert.equal(state.writes.length, 1);
-  assert.match(state.writes[0].payload.notes, new RegExp(VALID_ACCOUNT));
-});
+for (const [name,id] of [['missing',NONEXISTENT_ACCOUNT],['inactive',INACTIVE_ACCOUNT],['malformed','not-a-uuid-string'],['active',VALID_ACCOUNT]]) {
+  test(`retired manual checkout refuses a ${name} payment account`, async () => {
+    state.paymentAccounts = [{id:VALID_ACCOUNT,is_active:true,method_type:'bank_transfer'},{id:INACTIVE_ACCOUNT,is_active:false,method_type:'bank_transfer'}];
+    assert.deepEqual(await createCheckoutOrder(validInput({notes:`Selected account: ${id}`})),retiredCheckout);
+    assert.deepEqual(state.writes,[]);
+  });
+}
 
 // 6. Direct status change to confirmed or paid in updateOrderStatus is rejected
 test('updateOrderStatus rejects status confirmed directly and points to confirmCheckoutOrder', async () => {

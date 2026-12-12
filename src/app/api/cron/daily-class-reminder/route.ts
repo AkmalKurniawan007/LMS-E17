@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { sendDailyClassReminders, isReminderOptions } from '@/lib/class-reminders.server'
 import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
@@ -13,11 +14,13 @@ async function handleCronTrigger(request: NextRequest) {
   try {
     const url = new URL(request.url)
     const cronSecret = process.env.CRON_SECRET
-    // Preserve legacy secret query support, but prefer Authorization: Bearer.
-    // x-vercel-cron is caller-controlled and NEVER establishes authority.
-    const trustedCron = Boolean(cronSecret && (
-      request.headers.get('authorization') === `Bearer ${cronSecret}` || url.searchParams.get('secret') === cronSecret
-    ))
+    const authorization = request.headers.get('authorization')
+    let trustedCron = false
+    if (cronSecret && !/\s/.test(cronSecret) && authorization) {
+      const expected = Buffer.from(`Bearer ${cronSecret}`)
+      const received = Buffer.from(authorization)
+      trustedCron = expected.length === received.length && timingSafeEqual(expected, received)
+    }
     if (!trustedCron) {
       const auth = await verifyMarketingAdmin()
       if (!auth.ok) return NextResponse.json({ error: 'Unauthorized: Otorisasi admin atau cron diperlukan.' }, { status: auth.status })

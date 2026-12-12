@@ -27,26 +27,23 @@ test('configuration unavailable does not discard paid independent materials',asy
  const h=harness();Object.assign(h.f.read,{payment_state:'received',material_state:'available',class_state:'needs_review'});h.deps.config=()=>{throw Error('unavailable');};const r=await h.app().getOwnedMidtransPayment(id(3),h.deps);assert.equal(r.success,true);assert.equal(r.payment.materialState,'available');assert.equal(r.payment.paymentState,'received');
 });
 test('profile and owner complete before privileged factory; auth fresh on revocation',async()=>{
- const h=harness();await h.app().startMidtransCheckout(h.f.input,h.deps);
- for(const event of ['auth','complete:users','complete:checkout_orders'])assert.ok(h.events.indexOf(event)<h.events.indexOf('service'));
+ const h=harness();h.f.read.invoice_id=id(7);
+ assert.equal((await h.app().reconcileMidtransPayment(id(3),h.deps)).success,true);
+ for(const event of ['auth','complete:users','complete:checkout_orders'])assert.ok(h.events.includes(event)&&h.events.indexOf(event)<h.events.indexOf('service'));
  const a=harness({role:'admin'}),app=a.app();assert.equal((await app.getAdminMidtransPayment(id(3),a.deps)).success,true);
  a.session.auth.getUser=async()=>({data:{user:null},error:null});assert.equal((await app.getAdminMidtransPayment(id(3),a.deps)).success,false);
 });
 for(const profileResponse of [{data:{id:id(99),role:'admin'},error:null},{data:{id:id(1),role:'admin'}},{data:{id:id(1),role:'admin'},error:{}}])test('canonical profile mismatch/error/missing error denied '+JSON.stringify(profileResponse),async()=>{
  const h=harness({profileResponse});assert.equal((await h.app().getAdminMidtransPayment(id(3),h.deps)).success,false);assert.ok(!h.events.includes('service'));
 });
-test('prepare commit with lost ACK recovers existing attempt without POST',async()=>{
- const h=harness(),rpc=h.service.rpc;let lost=false;
- h.service.rpc=async(name,args)=>{const response=await rpc(name,args);if(name==='prepare_midtrans_invoice_v2'&&!lost){lost=true;return {data:null,error:{}};}return response;};
- const app=h.app();assert.equal((await app.startMidtransCheckout(h.f.input,h.deps)).success,false);await app.startMidtransCheckout(h.f.input,h.deps);assert.equal(h.events.filter(x=>x==='POST').length,0);assert.equal(h.events.filter(x=>x==='prepare_midtrans_invoice_v2').length,1);
-});
-test('result failure without commit never redispatches or invents instructions',async()=>{
- const h=harness({handlers:{record_midtrans_invoice_result_v2:()=>({data:null,error:{}})}}),app=h.app();
- assert.equal((await app.startMidtransCheckout(h.f.input,h.deps)).success,false);const r=await app.startMidtransCheckout(h.f.input,h.deps);assert.equal(r.payment.instructions,null);assert.equal(h.events.filter(x=>x==='POST').length,1);
-});
-test('malformed successful create persists unknown, no retry',async()=>{
- const h=harness();h.deps.create=async()=>{h.events.push('POST');return {token:'bad',redirect_url:'https://evil.invalid'};};const app=h.app();
- assert.equal((await app.startMidtransCheckout(h.f.input,h.deps)).success,false);await app.startMidtransCheckout(h.f.input,h.deps);assert.equal(h.events.filter(x=>x==='POST').length,1);assert.equal(h.f.read.instructions,null);
+const denied={success:false,code:'MIDTRANS_CORE_UNAVAILABLE',error:'Metode pembayaran ini tidak tersedia. Gunakan QRIS.'};
+for(const method of ['getMidtransCheckoutQuote','startMidtransCheckout'])test('Snap '+method+' rejects before session, RPC or transport',async()=>{
+ const h=harness(),app=h.app();
+ const {requestKey,expectedQuoteHash,...selection}=h.f.input;
+ h.deps.sessionFactory=async()=>{h.events.push('session');return h.session;};
+ const result=await app[method](method==='startMidtransCheckout'?h.f.input:selection,h.deps);
+ assert.deepEqual(h.events,[]);
+ assert.deepEqual(result,denied);
 });
 for(const change of [ack=>ack.invoice_id=id(99),ack=>ack.outcome='unpaid'])test('wrong observation ACK denied '+change,async()=>{
  const h=harness({handlers:{record_midtrans_status_observation_v2:()=>{const ack={contract_version:2,invoice_id:id(7),observation_id:id(10),outcome:'paid_candidate',replayed:false};change(ack);return {data:ack,error:null};}}});h.f.read.invoice_id=id(7);
@@ -90,17 +87,6 @@ for(const mode of ['nonNullAck','differentCurrent','awaiting'])test('C4 cancella
  }}});
  assert.equal((await h.app().cancelMidtransCheckout(id(3),h.deps)).success,false);
 });
-for(const delta of [0,1])test('I1 immutable prepare race, deadline delta '+delta,async()=>{
- const h=harness();let n=0;const now=Date.now();h.deps.now=()=>now+(n++?delta:0);
- await Promise.all([h.app().startMidtransCheckout(h.f.input,h.deps),h.app().startMidtransCheckout(h.f.input,h.deps)]);
- assert.equal(h.events.filter(x=>x==='POST').length,1);
-});
-test('fresh auth and owner precede service; null-role buyer accepted',async()=>{
- const h=harness();const r=await h.app().startMidtransCheckout(h.f.input,h.deps);
- assert.equal(r.success,true);assert.equal(r.payment.amount,200000);
- assert.ok(h.events.indexOf('auth')<h.events.indexOf('service'));
- assert.equal(h.events.filter(x=>x==='POST').length,1);
-});
 for(const options of [{authResponse:{data:{user:{id:id(1)}},error:{message:'private'}}},{authResponse:{data:{user:{id:id(1)}}}},{profileResponse:{data:{id:id(1),role:null},error:{}}},{otherOwner:true}])test('invalid authority never constructs service '+JSON.stringify(options),async()=>{
  const h=harness(options);const r=await h.app().reconcileMidtransPayment(id(3),h.deps);assert.equal(r.success,false);assert.ok(!h.events.includes('service'));
 });
@@ -109,38 +95,22 @@ test('forged metadata cannot authorize admin; canonical admin allowed without in
  const a=harness({role:'admin'});assert.equal((await a.app().getAdminMidtransPayment(id(3),a.deps)).success,true);
 });
 for(const extra of [{amount:1},{buyerId:id(1)},{isAdmin:true},{expectedQuoteHash:'bad'},{moduleIds:[id(2),id(2)]}])test('strict checkout rejects authority/invalid selection '+JSON.stringify(extra),async()=>{
- const h=harness();assert.equal((await h.app().startMidtransCheckout({...h.f.input,...extra},h.deps)).success,false);assert.ok(!h.events.includes('POST'));
+ const h=harness();assert.deepEqual(await h.app().startMidtransCheckout({...h.f.input,...extra},h.deps),denied);assert.deepEqual(h.events,[]);
 });
-test('replayed original consent mismatch without invoice never prepares',async()=>{
- const h=harness();h.f.intent.is_idempotent_replay=true;h.f.input.expectedQuoteHash='d'.repeat(64);
- assert.equal((await h.app().startMidtransCheckout(h.f.input,h.deps)).success,false);assert.ok(!h.events.includes('prepare_midtrans_invoice_v2'));
-});
-for(const change of [b=>b.amount++,b=>b.user_id=id(99),b=>b.outbox_event_id='bad',b=>b.merchant_order_id='wrong',b=>b.quote.quote_hash='d'.repeat(64)])test('complete prepare mismatch never dispatches '+change,async()=>{
- const h=harness({handlers:{prepare_midtrans_invoice_v2:(a,f)=>{f.binding.expires_at=a.p_expires_at;change(f.binding);return {data:{contract_version:2,created_now:true,binding:f.binding},error:null};}}});
- assert.equal((await h.app().startMidtransCheckout(h.f.input,h.deps)).success,false);assert.ok(!h.events.includes('POST'));
-});
-test('created_now false never dispatches',async()=>{
- const h=harness({handlers:{prepare_midtrans_invoice_v2:(a,f)=>{f.binding.expires_at=a.p_expires_at;return {data:{contract_version:2,created_now:false,binding:f.binding},error:null};}}});
- await h.app().startMidtransCheckout(h.f.input,h.deps);assert.ok(!h.events.includes('POST'));
-});
-test('concurrent starts only exact created_now winner dispatches',async()=>{
- const h=harness(),a=h.app();await Promise.all([a.startMidtransCheckout(h.f.input,h.deps),a.startMidtransCheckout(h.f.input,h.deps)]);assert.equal(h.events.filter(x=>x==='POST').length,1);
+test('concurrent Snap starts reject without RPC or transport',async()=>{
+ const h=harness(),a=h.app();
+ assert.deepEqual(await Promise.all([a.startMidtransCheckout(h.f.input,h.deps),a.startMidtransCheckout(h.f.input,h.deps)]),[denied,denied]);
+ assert.deepEqual(h.events,[]);
 });
 test('historical settlement does not replace current independent material/class state',async()=>{
  const h=harness({handlers:{settle_midtrans_invoice_v2:(a,f)=>{Object.assign(f.read,{payment_state:'received',material_state:'unavailable',class_state:'needs_review',review_reason:null});return {data:f.settlement,error:null};}}});
  h.f.read.invoice_id=id(7);const r=await h.app().reconcileMidtransPayment(id(3),h.deps);assert.equal(r.success,true);assert.equal(r.payment.materialState,'unavailable');assert.equal(r.payment.reviewReason,'placement_requires_review');
 });
-test('lost 201 remains same attempt; revisit and 404 cannot POST',async()=>{
- const h=harness({createError:true});const a=h.app();assert.equal((await a.startMidtransCheckout(h.f.input,h.deps)).success,false);
- await a.startMidtransCheckout(h.f.input,h.deps);
+test('existing Snap invoice revisit and 404 cannot POST',async()=>{
+ const h=harness(),a=h.app();h.f.read.invoice_id=id(7);
  h.f.observation.transaction_status='not_found';h.f.observation.transaction_id=null;h.f.observation.payment_type=null;
  await a.reconcileMidtransPayment(id(3),h.deps);
- assert.equal(h.events.filter(x=>x==='POST').length,1);
-});
-test('lost result ACK does not overwrite persisted instructions with unknown',async()=>{
- const h=harness({handlers:{record_midtrans_invoice_result_v2:(a,f)=>{f.read.instructions={snap_token:a.p_result.snap_token,redirect_url:a.p_result.redirect_url};f.read.can_continue=true;return {data:null,error:{}};}}});
- const a=h.app();await a.startMidtransCheckout(h.f.input,h.deps);await a.startMidtransCheckout(h.f.input,h.deps);
- assert.equal(h.events.filter(x=>x==='POST').length,1);assert.equal(h.events.filter(x=>x==='record_midtrans_invoice_result_v2').length,1);
+ assert.ok(h.events.includes('GET'));assert.ok(!h.events.includes('POST'));
 });
 test('read never creates or inquires; existing amount preserved',async()=>{
  const h=harness();const r=await h.app().getOwnedMidtransPayment(id(3),h.deps);assert.equal(r.payment.amount,200000);assert.ok(!h.events.includes('POST'));assert.ok(!h.events.includes('GET'));assert.ok(!h.events.includes('service'));

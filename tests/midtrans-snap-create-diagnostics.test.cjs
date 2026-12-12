@@ -144,17 +144,10 @@ test('preflight failures still reject before HTTP and emit no diagnostic',async(
  }
  assert.equal(calls.length,0);assert.deepEqual(lines,[]);
 });
-test('application path keeps outcome unknown, create_outcome_unknown and durable result contract',async()=>{
- const h=harness();const recorded=[];let diag=[];console.warn=(...a)=>{diag.push(a.map(x=>String(x)).join(' '));};
- global.fetch=async()=>{const e=new TypeError('fetch failed');e.cause={code:'ECONNREFUSED'};throw e;};
+test('retired Snap start rejects without RPC, network or diagnostics',async()=>{
+ const h=harness(),calls=stub(()=>{throw new TypeError('fetch failed');});
  h.deps.create=transport.createBoundSnapTransaction;
- const original=h.deps.serviceFactory;
- h.deps.serviceFactory=()=>{const s=original();return {...s,rpc:async(name,args)=>{if(name==='record_midtrans_invoice_result_v2')recorded.push(args.p_result);return s.rpc(name,args);}};};
  const result=await h.app().startMidtransCheckout(h.f.input,h.deps);
  assert.equal(result.success,false);
- assert.equal(recorded.length,1);
- assert.equal(recorded[0].outcome,'unknown');assert.equal(recorded[0].diagnostic_code,'create_outcome_unknown');
- assert.equal(recorded[0].snap_token,null);assert.equal(recorded[0].redirect_url,null);
- assert.deepEqual(diag,['MIDTRANS_DIAG create network']);
- console.warn=originalWarn;
+ assert.deepEqual(h.events,[]);assert.deepEqual(calls,[]);assert.deepEqual(lines,[]);
 });

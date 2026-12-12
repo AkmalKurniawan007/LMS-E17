@@ -372,18 +372,11 @@ test('SUITE 5: Checkout Invariants & Backend Gap Security Shielding', async (t) 
     assert.strictEqual(checkoutSource.includes('import { ModulePicker }'), false)
   })
 
-  await t.test('5.2 Modular submit uses only its validated RPC path; missing backend or UNKNOWN never becomes a full bundle', () => {
+  await t.test('5.2 Modular submit uses the QRIS Core path with no fallback to a full bundle', () => {
     assert.match(checkoutSource, /isModularPackage && \(isLoadingModules \|\| modulesError \|\| !hasExplicitSelection/)
-    assert.match(checkoutSource, /const modResult = await createModularOrder/)
-    assert.match(checkoutSource, /modResult\.outcome === "not_started" \|\| modResult\.outcome === "rejected"/)
-    assert.match(checkoutSource, /isCheckoutCreated\(modResult\)/)
-    assert.match(checkoutCopy, /Pembaruan database diperlukan sebelum pembelian modul tersedia/)
+    assert.match(checkoutSource, /createMidtransCoreCheckoutAction\(\{[\s\S]*?orderKind:isModularPackage \? 'modular' : 'bundle'/)
     assert.match(checkoutSource, /checkoutUncertain \|\| checkoutCompleted \|\| checkoutQuery\.invalidSelection/)
-    const start = checkoutSource.indexOf('if (isModularPackage) {', checkoutSource.indexOf('const handleCreateOrder'))
-    const end = checkoutSource.indexOf('const result = await createCheckoutOrder', start)
-    assert.ok(start >= 0 && end > start)
-    assert.doesNotMatch(checkoutSource.slice(start, end), /createCheckoutOrder/)
-    // Executed receipt, missing-RPC, double-click and no-fallback cases also live in marketing-checkout-reliability.
+    assert.doesNotMatch(checkoutSource, /createCheckoutOrder|createModularOrder|createMidtransCheckoutAction/)
   })
 
   await t.test('5.3 Checkout handles tier=junior with NO modules by showing prompt to visit landing (no full tier fallback)', () => {
@@ -436,12 +429,10 @@ test('SUITE 5: Checkout Invariants & Backend Gap Security Shielding', async (t) 
   })
 
   await t.test('5.9 No notes-based modular entitlement authority is emitted from checkout order creation', () => {
-    const start = checkoutSource.indexOf('if (isModularPackage) {', checkoutSource.indexOf('const handleCreateOrder'))
-    const end = checkoutSource.indexOf('const result = await createCheckoutOrder', start)
-    assert.ok(start >= 0 && end > start)
-    const modularBranch = checkoutSource.slice(start, end)
-    assert.match(modularBranch, /moduleIds: selectedModulesList\.map/)
-    assert.doesNotMatch(modularBranch, /notes:|\[Modular:/)
+    const coreInput = checkoutSource.match(/createMidtransCoreCheckoutAction\(\{([\s\S]*?)\}\)/)?.[1]
+    assert.ok(coreInput)
+    assert.match(coreInput, /moduleIds:isModularPackage \? selectedModulesList\.map/)
+    assert.doesNotMatch(coreInput, /notes:|\[Modular:/)
   })
 })
 

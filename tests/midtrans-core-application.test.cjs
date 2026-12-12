@@ -10,24 +10,27 @@ const app = load('src/lib/payments/midtrans-checkout.server.ts', {
 const { config, input, selectors } = fixture();
 const order = id(8), user = id(9), invoice = id(10), now = Date.parse('2026-01-01T00:00:00Z');
 const instructions = { method:'bni_va', vaNumber:'0000000000000001' };
-const expected = { ...input, method:'bni_va' };
+const expected = { ...input, method:'qris' };
+const qrisInstructions = {method:'qris',qrUrl:`https://api.sandbox.midtrans.com/v2/qris/${id(11)}/qr-code`};
 const response = data => ({ error:null, data });
 function fake(options={}) {
   const calls=[];
+  const method=options.method??'qris';
+  const savedInstructions=method==='qris'?qrisInstructions:instructions;
   const quote={contract_version:3, checkout_mode:'CORE', provider:'midtrans', environment:'sandbox', currency:'IDR',
-    order_kind:'bundle', tier_type:'expert', module_ids:[], program_id:selectors.programId, channel_code:'bni_va',
+    order_kind:'bundle', tier_type:'expert', module_ids:[], program_id:selectors.programId, channel_code:method,
     quote_hash:input.expectedQuoteHash, gross_amount:200000, credit_amount:0, amount:200000, ...options.quote};
   const binding={ contract_version:3, checkout_mode:'CORE', created_now:true, order_id:order, invoice_id:invoice, user_id:user,
     program_id:selectors.programId, gateway_account_id:config.gatewayAccountId, approval_id:id(15), scope_hash:'b'.repeat(64),
-    config_identity:midtransCoreConfigIdentity(config), merchant_code:config.merchantId, merchant_order_id:'mt3_'+order, channel_code:'bni_va',
+    config_identity:midtransCoreConfigIdentity(config), merchant_code:config.merchantId, merchant_order_id:'mt3_'+order, channel_code:method,
     amount:200000, currency:'IDR', environment:'sandbox', expires_at:new Date(now+3600000).toISOString(), ...options.binding };
-  const owner={order_id:order, program_id:selectors.programId, status:'pending', amount:200000, currency:'IDR', channel_code:'bni_va', instructions:options.replayed ? instructions : null};
+  const owner={order_id:order, program_id:selectors.programId, status:'pending', amount:200000, currency:'IDR', channel_code:method, instructions:options.replayed ? savedInstructions : null};
   const session={auth:{getUser:async()=>response({user:{id:user}})},from(table){
     const q={select(){return q;},eq(){return q;},maybeSingle:async()=>response(table==='users'?{id:user,role:options.role??null}: options.anotherBuyer?null:{id:order,user_id:user})}; return q;
   },rpc:async(name,args)=>{
     calls.push([name,args]);
     if (name==='quote_midtrans_core_checkout_v3') return response(quote);
-    if (name==='create_midtrans_core_intent_v3') return response({order_id:order,amount:200000,channel_code:'bni_va',is_idempotent_replay:!!options.replayed});
+    if (name==='create_midtrans_core_intent_v3') return response({order_id:order,amount:200000,channel_code:method,is_idempotent_replay:!!options.replayed});
     if (name==='get_midtrans_core_checkout_v3') return response({...owner,...options.view});
     if (name==='admin_get_midtrans_core_history_v3') return response(options.history??null);
     throw Error('Unexpected buyer RPC: '+name);
@@ -37,7 +40,7 @@ function fake(options={}) {
     if (name==='prepare_midtrans_core_invoice_v3') return response(binding);
     if (name==='record_midtrans_core_charge_v3') {
       if (options.lostRecord) throw Error('ambiguous');
-      owner.instructions=instructions;
+      owner.instructions=savedInstructions;
       return response(true);
     }
     throw Error('Unexpected service RPC: '+name);
@@ -46,7 +49,7 @@ function fake(options={}) {
     charge:async(conf,b)=>{
       calls.push(['charge',b]);
       if(options.lostCharge) throw Error('ambiguous');
-      return {instructions,transactionId:id(11),responseDigest:'c'.repeat(64)};
+      return {instructions:savedInstructions,transactionId:id(11),responseDigest:'c'.repeat(64)};
     },
   }};
 }
@@ -55,7 +58,7 @@ test('public Core checkout is disabled without the flag and exact backend readin
   assert.deepEqual(await app.getEnabledMidtransCoreMethods(f.deps,false),[]);
   assert.equal(f.calls.length,0);
   assert.deepEqual(await app.getEnabledMidtransCoreMethods(f.deps,true),[]);
-  for(const [receipt,enabled] of [[['qris','bni_va'],['qris','bni_va']],[['qris','qris'],[]],[['qris','snap'],[]]]){
+  for(const [receipt,enabled] of [[['qris','bni_va'],['qris']],[['qris','qris'],[]],[['qris','snap'],[]]]){
     const serviceFactory=()=>({rpc:async(name,args)=>{
       assert.equal(name,'list_ready_midtrans_core_methods_v3');
       assert.deepEqual(args,{p_gateway_account_id:config.gatewayAccountId,p_config_identity:midtransCoreConfigIdentity(config)});
@@ -64,21 +67,35 @@ test('public Core checkout is disabled without the flag and exact backend readin
     assert.deepEqual(await app.getEnabledMidtransCoreMethods({...f.deps,serviceFactory},true),enabled);
   }
 });
+test('only QRIS is offered even when other Core channels are ready',async()=>{
+  for (const [ready, want] of [[['bni_va','qris','gopay'], ['qris']], [['bni_va','gopay'], []]]) {
+    const f = fake();
+    const serviceFactory = () => ({rpc: async () => response(ready)});
+    assert.deepEqual(await app.getEnabledMidtransCoreMethods({...f.deps, serviceFactory}, true), want);
+  }
+});
+for (const method of ['bni_va','gopay']) test(`new Core checkout refuses ${method} before dispatch`,async()=>{
+  const f = fake();
+  const denied = {success:false,code:'MIDTRANS_CORE_UNAVAILABLE',error:'Metode pembayaran ini tidak tersedia. Gunakan QRIS.'};
+  assert.deepEqual(await app.startMidtransCoreCheckout({...input,method}, f.deps), denied);
+  assert.deepEqual(await app.getMidtransCoreCheckoutQuote({...selectors,method}, f.deps), denied);
+  assert.deepEqual(f.calls, []);
+});
 test('Core authorizes on the server, makes one attempt, persists before disclosure and returns durable owner view',async()=>{
   const f=fake();
   const result=await app.startMidtransCoreCheckout(expected,f.deps);
   assert.equal(result.success,true);
-  assert.deepEqual(result.payment,{orderId:order,programId:selectors.programId,method:'bni_va',amount:200000,status:'pending',instructions,expiresAt:null});
+  assert.deepEqual(result.payment,{orderId:order,programId:selectors.programId,method:'qris',amount:200000,status:'pending',instructions:qrisInstructions,expiresAt:null});
   assert.deepEqual(f.calls.map(c=>c[0]),['create_midtrans_core_intent_v3','prepare_midtrans_core_invoice_v3','charge','record_midtrans_core_charge_v3','get_midtrans_core_checkout_v3']);
   assert.equal(f.calls[0][1].p_quote_hash,input.expectedQuoteHash);
-  assert.equal(f.calls[0][1].p_method,'bni_va');
-  assert.deepEqual(f.calls[3][1],{p_invoice_id:invoice,p_scope_hash:'b'.repeat(64),p_merchant_order_id:'mt3_'+order,p_transaction_id:id(11),p_response_digest:'c'.repeat(64),p_instructions:instructions});
+  assert.equal(f.calls[0][1].p_method,'qris');
+  assert.deepEqual(f.calls[3][1],{p_invoice_id:invoice,p_scope_hash:'b'.repeat(64),p_merchant_order_id:'mt3_'+order,p_transaction_id:id(11),p_response_digest:'c'.repeat(64),p_instructions:qrisInstructions});
 });
 test('a verified-price response is bound to method, basket and database pricing',async()=>{
   const f=fake();
   const { method }=expected;
   assert.deepEqual(await app.getMidtransCoreCheckoutQuote({...selectors,method},f.deps),{success:true,quote:{amount:200000,creditAmount:0,quoteHash:input.expectedQuoteHash,method}});
-  for(const bad of [{channel_code:'qris'},{amount:1},{quote_hash:'bad'},{program_id:id(99)},{config_identity:'must not be exposed'}]) {
+  for(const bad of [{channel_code:'bni_va'},{amount:1},{quote_hash:'bad'},{program_id:id(99)},{config_identity:'must not be exposed'}]) {
     const f=fake({quote:bad});
     assert.equal((await app.getMidtransCoreCheckoutQuote({...selectors,method},f.deps)).success,false);
     assert.deepEqual(f.calls.map(c=>c[0]),['quote_midtrans_core_checkout_v3']);
@@ -89,20 +106,20 @@ test('lost reply and replay never charge twice or expose instructions not saved 
     const f=fake(options);
     const result=await app.startMidtransCoreCheckout(expected,f.deps);
     assert.equal(f.calls.filter(c=>c[0]==='charge').length,options.lostCharge||options.lostRecord?1:0);
-    if(options.replayed) assert.deepEqual(result.payment.instructions,instructions);
+    if(options.replayed) assert.deepEqual(result.payment.instructions,qrisInstructions);
     else if(options.binding) assert.equal(result.payment.instructions,null);
     else assert.deepEqual(result,{success:false,code:'MIDTRANS_CORE_CHECK_ORDER',orderId:order});
   }
 });
 test('buyer detail reads Core orders without preparing or charging; malformed instruction fails closed',async()=>{
-  const owner=fake({replayed:true});
+  const owner=fake({replayed:true,method:'bni_va'});
   const view=await app.getOwnedMidtransCorePayment(order,owner.deps);
   assert.equal(view.success,true);assert.deepEqual(view.payment.instructions,instructions);
   assert.deepEqual(owner.calls.map(c=>c[0]),['get_midtrans_core_checkout_v3']);
   const outsider=fake({anotherBuyer:true});
   assert.equal((await app.getOwnedMidtransCorePayment(order,outsider.deps)).success,false);
   assert.equal(outsider.calls.length,0);
-  const malformed=fake({replayed:true,view:{instructions:{method:'bni_va',vaNumber:'forged'}}});
+  const malformed=fake({replayed:true,method:'bni_va',view:{instructions:{method:'bni_va',vaNumber:'forged'}}});
   assert.equal((await app.getOwnedMidtransCorePayment(order,malformed.deps)).success,false);
 });
 test('Core status checks the exact owned invoice, stores the authenticated observation, then rereads',async()=>{
@@ -113,7 +130,7 @@ test('Core status checks the exact owned invoice, stores the authenticated obser
   const observedAt=new Date(now).toISOString(), responseDigest='c'.repeat(64);
   for(const mode of ['exact','paid','cross-order','cross-user','cross-merchant','receipt-lost','transaction-mismatch','status-contradiction','paid-contradiction']) {
     const paid = mode==='paid'||mode==='paid-contradiction';
-    const f= fake({replayed:true,view:mode==='paid'?{status:'paid'}:{}});
+    const f= fake({replayed:true,method:'bni_va',view:mode==='paid'?{status:'paid'}:{}});
     const deps={...f.deps,serviceFactory:()=>({rpc:async(name,args)=>{
       f.calls.push([name,args]);
       if(name==='get_midtrans_core_invoice_binding_v3') return response({transaction_id:transactionId,binding:{...binding,
@@ -148,6 +165,34 @@ test('Core status checks the exact owned invoice, stores the authenticated obser
   const outsider=fake({anotherBuyer:true});
   assert.equal((await app.reconcileOwnedMidtransCorePayment(order,outsider.deps)).success,false);
   assert.deepEqual(outsider.calls,[]);
+});
+test('Core sweep reconciles only the exact existing invoice',async()=>{
+  const transactionId = id(11);
+  const binding = {contract_version:3,checkout_mode:'CORE',created_now:false,order_id:order,invoice_id:invoice,user_id:user,
+    program_id:selectors.programId,scope_hash:'b'.repeat(64),config_identity:midtransCoreConfigIdentity(config),merchant_code:config.merchantId,
+    merchant_order_id:'mt3_'+order,channel_code:'qris',amount:200000,currency:'IDR',environment:'sandbox',gateway_account_id:config.gatewayAccountId};
+  const calls = [];
+  const deps = {config:()=>config,serviceFactory:()=>({rpc:async(name,args)=>{
+    calls.push(name);
+    if(name==='get_midtrans_core_invoice_binding_v3') {
+      assert.deepEqual(args, {p_order_id:order});
+      return response({transaction_id:transactionId,binding});
+    }
+    assert.equal(name,'apply_midtrans_core_observation_v3');
+    assert.equal(args.p_invoice_id,invoice);
+    return response({invoice_id:invoice,order_id:order,outcome:'paid',replayed:false});
+  }}),inquireCore:async()=>{
+    calls.push('inquire');
+    return {status:'settlement',paymentType:'qris',transactionId,observedAt:new Date(now).toISOString(),responseDigest:'d'.repeat(64)};
+  }};
+  assert.deepEqual(await app.reconcileMidtransCoreInvoiceForSweep(order,'bad',deps),{ok:false});
+  assert.deepEqual(await app.reconcileMidtransCoreInvoiceForSweep('bad',invoice,deps),{ok:false});
+  assert.deepEqual(await app.reconcileMidtransCoreInvoiceForSweep(order+'\n',invoice,deps),{ok:false});
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(await app.reconcileMidtransCoreInvoiceForSweep(order,id(99),deps),{ok:false});
+  assert.deepEqual(calls,['get_midtrans_core_invoice_binding_v3']);
+  assert.deepEqual(await app.reconcileMidtransCoreInvoiceForSweep(order,invoice,deps),{ok:true,outcome:'paid'});
+  assert.deepEqual(calls.slice(1),['get_midtrans_core_invoice_binding_v3','inquire','apply_midtrans_core_observation_v3']);
 });
 test('a pending invoice whose charge reply was lost recovers instructions from the exact status without a new charge',async()=>{
   const f=fake({});

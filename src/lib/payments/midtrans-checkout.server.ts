@@ -4,7 +4,7 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import { getMidtransCheckoutConfig, midtransCoreConfigIdentity, type MidtransCheckoutConfig } from './midtrans-checkout-config.server';
 import { createBoundSnapTransaction, createBoundMidtransCoreCharge, inquireBoundMidtransCoreCharge, inquireMidtransTransaction, verifyMidtransNotificationSignature, cancelMidtransCoreTransaction, cancelMidtransSnapToken } from './midtrans-transport.server';
 import { parseStoredMidtransCoreInstructions, type MidtransCoreInstructions, type MidtransCoreMethod } from './midtrans-core-instructions.server';
-import { parseMidtransQuote, parseMidtransIntent, parseMidtransPreparation, parseMidtransRead, parseMidtransCancel, parseMidtransReceipt, parseMidtransResult, parseMidtransIdr, toMidtransPaymentDTO, toMidtransQuoteDTO, validateMidtransInstructions } from './midtrans-checkout-validation.server';
+import { parseMidtransRead, parseMidtransCancel, parseMidtransIdr, toMidtransPaymentDTO } from './midtrans-checkout-validation.server';
 import { midtransRpcData, midtransConfiguredBinding, reconcileMidtransInvoice } from './midtrans-fulfillment.server';
 import { tryAutoPlaceOrder } from './midtrans-mentoring-placement.server';
 
@@ -29,8 +29,6 @@ function selectors(input: unknown, start = false): any {
   if (start) ensure(typeof r.requestKey === 'string' && /^[\x21-\x7e]{16,128}$/.test(r.requestKey) && typeof r.expectedQuoteHash === 'string' && /^[a-f0-9]{64}$/.test(r.expectedQuoteHash));
   return r;
 }
-const argsFor = (r: any) => ({p_program_id:r.programId,p_order_kind:r.orderKind,p_tier_type:r.tierType,p_module_ids:r.moduleIds});
-const expectedFor = (r: any,u: string) => ({user_id:u,program_id:r.programId,order_kind:r.orderKind,tier_type:r.tierType,module_ids:r.moduleIds});
 function sameJson(a: any,b: any): boolean {
   if(a===b)return true;
   if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
@@ -70,41 +68,11 @@ async function binding(service:any,config:MidtransCheckoutConfig,row:any,userId?
   ensure(uuid(row.invoice_id));
   return midtransConfiguredBinding(midtransRpcData(await service.rpc('midtrans_invoice_binding_v2',{p_invoice_id:row.invoice_id})),config,{invoice_id:row.invoice_id,order_id:row.order_id,program_id:row.program_id,amount:row.amount,currency:row.currency,scope_hash:row.scope_hash,...(userId?{user_id:userId}:{})});
 }
-export async function getMidtransCheckoutQuote(input:unknown,deps:MidtransDependencies={}) {
-  try { const r=selectors(input),s=await session(deps);ensure(!['admin','mentor'].includes(s.role));const q=parseMidtransQuote(midtransRpcData(await s.client.rpc('quote_midtrans_checkout_v2',argsFor(r))),expectedFor(r,s.userId));return {success:true as const,quote:toMidtransQuoteDTO(q)}; } catch { return failure(); }
+export async function getMidtransCheckoutQuote(_input:unknown,_deps:MidtransDependencies={}) {
+  return unsupportedCoreMethod();
 }
-export async function startMidtransCheckout(input:unknown,deps:MidtransDependencies={}) {
-  try {
-    const r=selectors(input,true),s=await session(deps);ensure(!['admin','mentor'].includes(s.role));
-    const config=(deps.config??getMidtransCheckoutConfig)();
-    const intent=parseMidtransIntent(midtransRpcData(await s.client.rpc('create_midtrans_checkout_intent_v2',{...argsFor(r),p_idempotency_key:r.requestKey,p_gateway_account_id:config.gatewayAccountId,p_expected_quote_hash:r.expectedQuoteHash})),true,expectedFor(r,s.userId));
-    await owner(s,intent.order_id);
-    let current=await read(s.client,intent.order_id);
-    ensure(current.scope_hash===intent.scope_hash && current.amount===intent.amount && current.quote_hash===intent.quote_hash);
-    if (current.invoice_id!==null) return {success:true as const,payment:await safePayment(s,current,true,deps)};
-    ensure(intent.quote_hash===r.expectedQuoteHash && intent.gateway_account_id===config.gatewayAccountId && intent.config_identity===config.configIdentity);
-    const service=(deps.serviceFactory??createAdminClient)();
-    const merchant='mt2_'+intent.order_id,expires=new Date((deps.now??Date.now)()+3600000).toISOString();
-    const prepared=parseMidtransPreparation(midtransRpcData(await service.rpc('prepare_midtrans_invoice_v2',{p_order_id:intent.order_id,p_merchant_order_id:merchant,p_gateway_account_id:config.gatewayAccountId,p_expires_at:expires})),{order_id:intent.order_id,user_id:s.userId,program_id:intent.program_id,amount:intent.amount,scope_hash:intent.scope_hash,merchant_order_id:merchant});
-    const b=midtransConfiguredBinding(prepared.binding,config);
-    ensure(Date.parse(b.expires_at)===Date.parse(expires));
-    const original={...intent};delete original.is_idempotent_replay;
-    ensure(sameJson(b.quote,original) && b.settlement_event_id!==b.outbox_event_id);
-    if (prepared.created_now===true) {
-      let snap: {token:string;redirect_url:string};
-      try { snap=await (deps.create??createBoundSnapTransaction)(config,prepared);validateMidtransInstructions(snap.token,snap.redirect_url);ensure(snap.token.length>=8&&snap.token.length<=200); }
-      catch {
-        const unknown=parseMidtransReceipt('result_request',{contract_version:2,invoice_id:b.invoice_id,order_id:b.order_id,scope_hash:b.scope_hash,gateway_account_id:b.gateway_account_id,config_identity:b.config_identity,outcome:'unknown',snap_token:null,redirect_url:null,diagnostic_code:'create_outcome_unknown'},b);
-        try {parseMidtransResult(midtransRpcData(await service.rpc('record_midtrans_invoice_result_v2',{p_invoice_id:b.invoice_id,p_result:unknown})),{...b,outcome:'unknown'});} catch { /* Honest unknown; durable preparation forbids redispatch. */ }
-        return failure();
-      }
-      const result=parseMidtransReceipt('result_request',{contract_version:2,invoice_id:b.invoice_id,order_id:b.order_id,scope_hash:b.scope_hash,gateway_account_id:b.gateway_account_id,config_identity:b.config_identity,outcome:'instructions',snap_token:snap.token,redirect_url:snap.redirect_url,diagnostic_code:null},b);
-      // Lost result ACK must not trigger a conflicting unknown write.
-      parseMidtransResult(midtransRpcData(await service.rpc('record_midtrans_invoice_result_v2',{p_invoice_id:b.invoice_id,p_result:result})),{...b,outcome:'instructions'});
-    }
-    current=await read(s.client,intent.order_id);ensure(current.invoice_id===b.invoice_id&&current.scope_hash===b.scope_hash&&current.amount===b.amount);
-    return {success:true as const,payment:await safePayment(s,current,true,deps)};
-  } catch { return failure(); }
+export async function startMidtransCheckout(_input:unknown,_deps:MidtransDependencies={}) {
+  return unsupportedCoreMethod();
 }
 export type MidtransCoreDependencies = MidtransDependencies & {
   charge?: typeof createBoundMidtransCoreCharge;
@@ -117,6 +85,7 @@ export type MidtransCoreDependencies = MidtransDependencies & {
 const coreMethod = (value: unknown): value is MidtransCoreMethod => value === 'qris' || value === 'bni_va' || value === 'gopay';
 const coreAmount = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
 const coreUnavailable = () => ({ success: false as const, code: 'MIDTRANS_CORE_UNAVAILABLE' });
+const unsupportedCoreMethod = () => ({ ...coreUnavailable(), error: 'Metode pembayaran ini tidak tersedia. Gunakan QRIS.' });
 const corePaymentStates = ['pending','paid','needs_review','cancelled','expired'] as const;
 export type MidtransCorePaymentDTO = {
   orderId: string; programId: string; method: MidtransCoreMethod; amount: number;
@@ -148,13 +117,14 @@ async function coreStatusRpc(service: any, name: string, args: Record<string, un
 }
 /** Status and callback share the exact binding, authenticated inquiry, and committed write. */
 async function reconcileBoundCorePayment(service: any, config: MidtransCheckoutConfig, orderId: string,
-  deps: MidtransCoreDependencies, expected: { userId: string } | { callbackAmount: number }) {
+  deps: MidtransCoreDependencies, expected: { userId: string } | { callbackAmount: number } | { invoiceId: string }) {
   const { binding: b, transaction_id: transactionId } = await coreStatusRpc(service,'get_midtrans_core_invoice_binding_v3',
     { p_order_id:orderId },deps.signal) as { binding: Record<string, unknown>; transaction_id: unknown };
   ensure(b?.order_id === orderId && uuid(b.invoice_id) && (transactionId === null || uuid(transactionId)) &&
     b.gateway_account_id === config.gatewayAccountId && b.config_identity === midtransCoreConfigIdentity(config) &&
     b.merchant_code === config.merchantId && b.merchant_order_id === 'mt3_'+orderId && b.created_now === false &&
-    ('userId' in expected ? b.user_id === expected.userId : b.amount === expected.callbackAmount));
+    ('invoiceId' in expected ? b.invoice_id === expected.invoiceId :
+      'userId' in expected ? b.user_id === expected.userId : b.amount === expected.callbackAmount));
   const observed = await (deps.inquireCore ?? inquireBoundMidtransCoreCharge)(config,b,transactionId,deps.signal);
   ensure(uuid(observed.transactionId) && (transactionId === null || observed.transactionId === transactionId));
   if (transactionId === null && observed.status === 'pending') {
@@ -177,6 +147,15 @@ async function reconcileBoundCorePayment(service: any, config: MidtransCheckoutC
   if (receipt?.invoice_id !== b.invoice_id || receipt?.order_id !== orderId || typeof receipt.replayed !== 'boolean' ||
     (outcome !== 'pending' && outcome !== 'paid' && outcome !== 'closed' && outcome !== 'needs_review')) throw new Error('Unverified Core commit');
   return {b,outcome,replayed:receipt.replayed as boolean};
+}
+export async function reconcileMidtransCoreInvoiceForSweep(orderId: string, invoiceId: string, deps: MidtransCoreDependencies = {}) {
+  try {
+    if (!uuid(orderId) || orderId.length !== 36 || !uuid(invoiceId) || invoiceId.length !== 36) return { ok:false as const };
+    const config = (deps.config ?? getMidtransCheckoutConfig)();
+    const service = (deps.serviceFactory ?? createAdminClient)();
+    const { outcome } = await reconcileBoundCorePayment(service,config,orderId,deps,{ invoiceId });
+    return { ok:true as const,outcome };
+  } catch { return { ok:false as const }; }
 }
 /** Server-only status path; reads the existing charge and never creates or replaces it. */
 export async function reconcileOwnedMidtransCorePayment(orderId: unknown, deps: MidtransCoreDependencies = {}) {
@@ -223,18 +202,18 @@ export async function getAdminMidtransCoreHistory(orderId: unknown, deps: Midtra
     return {success:true as const,history};
   } catch { return coreUnavailable(); }
 }
-function coreSelection(input: unknown, start = false): StartMidtransCheckoutInput & { method: MidtransCoreMethod } {
+function coreSelection(input: unknown, start = false): (StartMidtransCheckoutInput & { method: 'qris' }) | null {
   if (!input || typeof input !== 'object' || Object.getPrototypeOf(input) !== Object.prototype || !Object.hasOwn(input, 'method')) throw new Error('Invalid Core selection');
   const { method, ...selection } = input as Record<string, unknown>;
-  if (!coreMethod(method)) throw new Error('Unknown Core method');
+  if (method !== 'qris') return null;
   return { ...selectors(selection, start), method };
 }
-const coreArgs = (r: ReturnType<typeof coreSelection>, config: MidtransCheckoutConfig) => ({
+const coreArgs = (r: NonNullable<ReturnType<typeof coreSelection>>, config: MidtransCheckoutConfig) => ({
   p_program_id:r.programId, p_kind:r.orderKind, p_tier:r.tierType, p_modules:r.moduleIds, p_account:config.gatewayAccountId, p_method:r.method,
 });
 
 /** The feature flag alone cannot enable a channel: require backend readiness for the exact config. */
-export async function getEnabledMidtransCoreMethods(deps: MidtransCoreDependencies = {}, enabled = process.env.MIDTRANS_CORE_CHECKOUT_ENABLED === 'true'): Promise<MidtransCoreMethod[]> {
+export async function getEnabledMidtransCoreMethods(deps: MidtransCoreDependencies = {}, enabled = process.env.MIDTRANS_CORE_CHECKOUT_ENABLED === 'true'): Promise<'qris'[]> {
   if (!enabled) return [];
   try {
     const s = await session(deps);
@@ -246,13 +225,15 @@ export async function getEnabledMidtransCoreMethods(deps: MidtransCoreDependenci
       p_gateway_account_id:config.gatewayAccountId,p_config_identity:midtransCoreConfigIdentity(config),
     }));
     if (!Array.isArray(data) || data.length > 3 || new Set(data).size !== data.length || !data.every(coreMethod)) return [];
-    return data;
+    return data.includes('qris') ? ['qris'] : [];
   } catch { return []; }
 }
 
 export async function getMidtransCoreCheckoutQuote(input: unknown, deps: MidtransCoreDependencies = {}) {
   try {
-    const r = coreSelection(input), s = await session(deps);
+    const r = coreSelection(input);
+    if (!r) return unsupportedCoreMethod();
+    const s = await session(deps);
     ensure(!['admin','mentor'].includes(s.role));
     const config = (deps.config ?? getMidtransCheckoutConfig)();
     const q = midtransRpcData(await s.client.rpc('quote_midtrans_core_checkout_v3',coreArgs(r,config))) as Record<string, unknown>;
@@ -269,7 +250,9 @@ export async function getMidtransCoreCheckoutQuote(input: unknown, deps: Midtran
 export async function startMidtransCoreCheckout(input: unknown, deps: MidtransCoreDependencies = {}) {
   let ownedOrder: string | null = null;
   try {
-    const r = coreSelection(input,true), s = await session(deps);
+    const r = coreSelection(input,true);
+    if (!r) return unsupportedCoreMethod();
+    const s = await session(deps);
     ensure(!['admin','mentor'].includes(s.role));
     const config = (deps.config ?? getMidtransCheckoutConfig)(), configIdentity = midtransCoreConfigIdentity(config);
     const i = midtransRpcData(await s.client.rpc('create_midtrans_core_intent_v3',{

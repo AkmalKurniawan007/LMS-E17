@@ -122,32 +122,10 @@ test('missing or non-string redirect_url is still rejected',async()=>{
   assert.deepEqual(lines,['MIDTRANS_DIAG create instructions_redirect_other']);
  }
 });
-test('checkout-level flow persists no instructions result when the redirect is rejected',async()=>{
- const h=harness();const recorded=[];lines.length=0;console.warn=(...a)=>{lines.push(a.map(x=>String(x)).join(' '));};
- global.fetch=async()=>instructions({token,redirect_url:'https://app.sandbox.midtrans.com/snap/v4/redirection/other-token-xyz'});
+test('retired Snap start rejects before requesting a redirect or calling RPC',async()=>{
+ const h=harness(),calls=stub(()=>instructions({token,redirect_url:'https://app.sandbox.midtrans.com/snap/v4/redirection/'+token}));
  h.deps.create=transport.createBoundSnapTransaction;
- const original=h.deps.serviceFactory;
- h.deps.serviceFactory=()=>{const s=original();return {...s,rpc:async(name,args)=>{if(name==='record_midtrans_invoice_result_v2')recorded.push(args.p_result);return s.rpc(name,args);}};};
  const result=await h.app().startMidtransCheckout(h.f.input,h.deps);
  assert.equal(result.success,false);
- assert.equal(recorded.length,1,'honest unknown result only');
- assert.equal(recorded[0].outcome,'unknown');
- assert.equal(recorded[0].snap_token,null);assert.equal(recorded[0].redirect_url,null);
- assert.ok(!recorded.some(r=>r.outcome==='instructions'),'no instructions persisted');
- assert.deepEqual(lines,['MIDTRANS_DIAG create instructions_redirect_v4_redirection']);
-});
-test('checkout-level flow persists the canonical v2 form to the fake RPC',async()=>{
- const h=harness();const recorded=[];lines.length=0;console.warn=(...a)=>{lines.push(a.map(x=>String(x)).join(' '));};
- global.fetch=async()=>instructions({token,redirect_url:'https://app.sandbox.midtrans.com/snap/v4/redirection/'+token});
- h.deps.create=transport.createBoundSnapTransaction;
- const original=h.deps.serviceFactory;
- h.deps.serviceFactory=()=>{const s=original();return {...s,rpc:async(name,args)=>{if(name==='record_midtrans_invoice_result_v2')recorded.push(args.p_result);return s.rpc(name,args);}};};
- const result=await h.app().startMidtransCheckout(h.f.input,h.deps);
- assert.equal(result.success,true);
- assert.equal(recorded.length,1);
- assert.equal(recorded[0].outcome,'instructions');
- assert.equal(recorded[0].snap_token,token);
- assert.equal(recorded[0].redirect_url,canonical,'DB RPC contract requires the canonical v2/vtweb URL');
- assert.equal(recorded[0].diagnostic_code,null);
- assert.deepEqual(lines,[]);
+ assert.deepEqual(h.events,[]);assert.deepEqual(calls,[]);assert.deepEqual(lines,[]);
 });

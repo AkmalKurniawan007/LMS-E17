@@ -5,6 +5,8 @@ const {load,fixture,id}=require('./midtrans-task4-fixtures.cjs');
 const workerFile='src/lib/payments/midtrans-reconcile-sweep.server.ts';
 const routeFile='src/app/api/cron/midtrans-reconcile/route.ts';
 const selector='list_midtrans_reconcile_candidates_v3';
+const coreSelector='list_midtrans_core_reconcile_candidates_v3';
+const coreRow=n=>({order_id:id(100+n),invoice_id:id(n)});
 const bindingRpc='midtrans_invoice_binding_v2';
 const obsRpc='record_midtrans_status_observation_v2';
 const closeRpc='close_midtrans_invoice_v3';
@@ -27,6 +29,7 @@ function fake(o={}) {
     if(o.rpc?.[name])return o.rpc[name](args,signal,bindings);
     switch(name) {
       case selector: return ok(o.rows??[]);
+      case coreSelector: return ok(o.coreRows??[]);
       case bindingRpc: return ok(bindings(args.p_invoice_id));
       case obsRpc: {
         const status=args.p_observation.transaction_status;
@@ -47,7 +50,15 @@ function fake(o={}) {
       if(o.inquire)return o.inquire(f,b,signal);
       return {...f.observation,invoice_id:b.invoice_id,transaction_status:'cancel',observed_at:new Date(actualNow).toISOString()};
     },now:()=>o.now??actualNow,deadlineMs:o.deadlineMs,signal:o.signal};
-  const api=load(workerFile,{'@/utils/supabase/admin':{createAdminClient(){throw Error('No real Supabase in test');}}});
+  const api=load(workerFile,{
+    '@/utils/supabase/admin':{createAdminClient(){throw Error('No real Supabase in test');}},
+    './midtrans-checkout.server':{reconcileMidtransCoreInvoiceForSweep:async (orderId,invoiceId,opts)=>{
+      contacts.push(['CORE_V3',orderId,invoiceId]);
+      assert.equal(opts.config(),f.config);assert.equal(opts.serviceFactory(),service);
+      assert.equal(opts.signal,signals.find(([name])=>name===coreSelector)[1]);
+      return o.reconcileCore ? o.reconcileCore(invoiceId,opts.signal) : {ok:true,outcome:'pending'};
+    }},
+  });
   return {f,contacts,signals,run:()=>api.sweepMidtransReconciliation(deps)};
 }
 
@@ -68,10 +79,56 @@ test('exact selector args use one trusted Sandbox binding and daily rotating UTC
   const time=Date.UTC(2026,10,20,23,59,59,999);
   for(const ms of [time,time+1,time+tomorrow+1]){
     const h=fake({now:ms});assert.deepEqual(await h.run(),summary);
-    assert.deepEqual(h.contacts,[['service'],[selector,{p_gateway_account_id:h.f.config.gatewayAccountId,p_config_identity:h.f.config.configIdentity,p_merchant_code:h.f.config.merchantId,p_slot:slotOf(ms)}],['list_mentoring_waiting_orders_v1',{}]]);
+    assert.deepEqual(h.contacts,[['service'],[selector,{p_gateway_account_id:h.f.config.gatewayAccountId,p_config_identity:h.f.config.configIdentity,p_merchant_code:h.f.config.merchantId,p_slot:slotOf(ms)}],[coreSelector,{p_gateway_account_id:h.f.config.gatewayAccountId,p_config_identity:load('src/lib/payments/midtrans-checkout-config.server.ts').midtransCoreConfigIdentity(h.f.config),p_merchant_code:h.f.config.merchantId}],['list_mentoring_waiting_orders_v1',{}]]);
     assert.equal(h.signals[0][0],selector);
   }
   assert.equal(slotOf(time+tomorrow+1)-slotOf(time+1),1);
+});
+
+test('Core runs after SNAP, uses the exact Core identity/order/invoice and isolates item errors',async()=>{
+  const placement='mentoring_auto_place_order_v1';
+  const h=fake({rows:[row()],coreRows:[21,22,23,24,25,26].map(coreRow),rpc:{[placement]:()=>ok({code:'waiting',reason:'no_open_batch'})},reconcileCore:async invoiceId=>{
+    if(invoiceId===id(21))throw Error('mock exception');
+    if(invoiceId===id(22))return {ok:false};
+    return {ok:true,outcome:['paid','closed','needs_review','pending'][[23,24,25,26].map(id).indexOf(invoiceId)]};
+  }});
+  assert.deepEqual(await h.run(),{...summary,selected:7,processed:7,closed:2,recorded:1,review:1,skipped:1,errors:2});
+  const coreIndex=h.contacts.findIndex(([n])=>n===coreSelector);
+  assert.ok(coreIndex>h.contacts.findIndex(([n])=>n===closeRpc));
+  const {midtransCoreConfigIdentity}=load('src/lib/payments/midtrans-checkout-config.server.ts');
+  assert.deepEqual(h.contacts[coreIndex],[coreSelector,{p_gateway_account_id:h.f.config.gatewayAccountId,p_config_identity:midtransCoreConfigIdentity(h.f.config),p_merchant_code:h.f.config.merchantId}]);
+  assert.deepEqual(h.contacts.filter(([n])=>n==='CORE_V3'),[21,22,23,24,25,26].map(n=>['CORE_V3',id(100+n),id(n)]));
+  assert.deepEqual(h.contacts.filter(([n])=>n===placement),[[placement,{p_order_id:id(123)}]]);
+});
+
+test('missing Core RPC logs once per run and does not fail or undo SNAP',async t=>{
+  const warning=t.mock.method(console,'warn',()=>{});
+  for(const code of ['PGRST202','42883']){
+    const h=fake({rows:[row()],rpc:{[coreSelector]:()=>({data:null,error:{code,message:'PRIVATE db detail'}})}});
+    assert.deepEqual(await h.run(),{...summary,selected:1,processed:1,closed:1});
+    assert.ok(!h.contacts.some(([n])=>n==='CORE_V3'));
+  }
+  assert.equal(warning.mock.callCount(),2);
+  assert.doesNotMatch(JSON.stringify(warning.mock.calls.map(call=>call.arguments)),/PRIVATE/);
+});
+
+test('Core selection fails closed on unrelated errors, excess rows or malformed/duplicate IDs',async()=>{
+  for(const response of [fakeError(),ok(Array.from({length:21},(_,i)=>coreRow(i))),ok([{...coreRow(1),order_id:'wrong'}]),ok([coreRow(1),coreRow(1)]),ok([{...coreRow(1),extra:'forbidden'}])]){
+    const h=fake({rpc:{[coreSelector]:()=>response}});
+    assert.deepEqual(await h.run(),{...summary,ok:false});
+    assert.ok(!h.contacts.some(([n])=>n==='CORE_V3'));
+  }
+});
+
+test('Core shares the run deadline, stops launching items and ignores late completions',async()=>{
+  const hold=deferred();let sharedSignal;
+  const h=fake({coreRows:[21,22,23,24].map(coreRow),deadlineMs:40,reconcileCore:async (invoiceId,signal)=>{
+    sharedSignal=signal;await hold.promise;return {ok:true,outcome:'paid'};
+  }});
+  assert.deepEqual(await h.run(),{...summary,ok:false,timedOut:true,selected:4});
+  assert.equal(sharedSignal.aborted,true);
+  hold.resolve();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.contacts.filter(([n])=>n==='CORE_V3').length,3);
 });
 
 test('unissued config and invalid clock fail closed before constructing a service client',async()=>{
@@ -95,11 +152,11 @@ test('selection RPC error/ambiguous acknowledgement never uses data',async()=>{
 
 test('rebinds exact ID, inquires Core, then records and closes using durable ACK only',async()=>{
   const h=fake({rows:[row()]});const r=await h.run();assert.deepEqual(r,{...summary,selected:1,processed:1,closed:1});
-  assert.deepEqual(h.contacts.map(x=>x[0]),['service',selector,bindingRpc,'CORE_GET',obsRpc,closeRpc,'list_mentoring_waiting_orders_v1']);
+  assert.deepEqual(h.contacts.map(x=>x[0]),['service',selector,bindingRpc,'CORE_GET',obsRpc,closeRpc,coreSelector,'list_mentoring_waiting_orders_v1']);
   assert.deepEqual(h.contacts[2][1],{p_invoice_id:id(7)});
-  assert.deepEqual(h.contacts.at(-2)[1],{p_invoice_id:id(7),p_observation_id:id(81),p_kind:'provider_cancelled'});
+  assert.deepEqual(h.contacts.find(([name])=>name===closeRpc)[1],{p_invoice_id:id(7),p_observation_id:id(81),p_kind:'provider_cancelled'});
   assert.ok(h.signals.every(([,s])=>s===h.signals[0][1]));
-  assert.deepEqual(h.signals.map(([n])=>n),[selector,bindingRpc,obsRpc,closeRpc,'list_mentoring_waiting_orders_v1']);
+  assert.deepEqual(h.signals.map(([n])=>n),[selector,bindingRpc,obsRpc,closeRpc,coreSelector,'list_mentoring_waiting_orders_v1']);
 });
 
 for(const [name,patch] of [['invoice',{invoice_id:id(999)}],['merchant',{merchant_code:'wrong'}],['gateway',{gateway_account_id:id(999)}],['config',{config_identity:'WRONG'}],['environment',{environment:'production'}]])

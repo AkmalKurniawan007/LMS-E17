@@ -9,33 +9,25 @@ import {
   ShieldCheck,
   CheckCircle,
   ArrowLeft,
-  Building,
-  Wallet,
   Loader2,
   LogIn,
   Clock,
   XCircle,
   AlertCircle,
   QrCode,
-  Landmark,
   Layers,
   ExternalLink,
   Edit3,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  createCheckoutOrder,
-  getCheckoutPaymentAccounts,
   getUserPendingOrder,
   cancelCheckoutOrder,
-  type PaymentAccount,
 } from "@/app/(lms)/(dashboard)/admin/marketing/actions";
-import { cancelMidtransCheckoutAction, createMidtransCheckoutAction, getMidtransCheckoutQuoteAction, getEnabledMidtransCoreMethodsAction, getMidtransCoreCheckoutQuoteAction, createMidtransCoreCheckoutAction } from '@/app/[locale]/(marketing)/checkout/actions';
+import { cancelMidtransCheckoutAction, getEnabledMidtransCoreMethodsAction, getMidtransCoreCheckoutQuoteAction, createMidtransCoreCheckoutAction } from '@/app/[locale]/(marketing)/checkout/actions';
 import { isMidtransPaymentClosed, isMidtransPaymentFor, midtransCancelMessage, MIDTRANS_CORE_METHOD_LABELS } from '@/lib/payments/midtrans-presentation';
-import type { MidtransCoreMethod } from '@/lib/payments/midtrans-core-instructions.server';
-import { createModularOrder } from "@/app/(lms)/(dashboard)/admin/marketing/modular-checkout-actions";
 import { getPublicModulesAction } from "@/app/(lms)/(dashboard)/admin/marketing/module-actions";
-import { parseCheckoutQuery, readCheckoutProgram, isCheckoutReadReceipt, isCheckoutCreated } from "@/lib/checkout-flow";
+import { parseCheckoutQuery, readCheckoutProgram, isCheckoutReadReceipt } from "@/lib/checkout-flow";
 import { isValidUuid, type SafePublicModuleDTO } from "@/lib/module-commerce";
 import {
   parseModuleSelectionParam,
@@ -90,13 +82,7 @@ const TIER_RANK: Record<string, number> = {
   bootcamp: 3,
 };
 
-// Presentation only: shared look for the payment method cards.
-const methodCardClass = (selected: boolean) =>
-  `grid min-h-[72px] cursor-pointer grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-2xl border-2 p-4 sm:grid-cols-[2.75rem_minmax(0,1fr)_auto_auto] sm:gap-x-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-ink)] has-[:focus-visible]:ring-offset-2 ${
-    selected
-      ? "border-[var(--color-ink)] bg-[var(--color-butter)]/30 shadow-[var(--shadow-btn)]"
-      : "border-[var(--color-cream-line)] bg-white hover:border-[var(--color-line-strong)]"
-  }`;
+const methodCardClass = "grid min-h-[72px] cursor-pointer grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-2xl border-2 border-[var(--color-ink)] bg-[var(--color-butter)]/30 p-4 shadow-[var(--shadow-btn)] sm:grid-cols-[2.75rem_minmax(0,1fr)_auto_auto] sm:gap-x-4 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-ink)] has-[:focus-visible]:ring-offset-2";
 const methodRadioClass = "col-start-3 row-span-2 row-start-1 h-5 w-5 shrink-0 cursor-pointer justify-self-end accent-[var(--color-ink)] sm:col-start-4 sm:row-span-1";
 
 function CheckoutForm() {
@@ -115,8 +101,6 @@ function CheckoutForm() {
   const [isAuthenticated, setIsAuthenticated] = React.useState(false);
   const [existingPendingOrder, setExistingPendingOrder] = React.useState<PendingOrder | null>(null);
   const [isCancellingPending, setIsCancellingPending] = React.useState(false);
-  const [midtransQuote, setMidtransQuote] = React.useState<import('@/lib/payments/midtrans-checkout').MidtransQuoteDTO | null>(null);
-  const [quoteConsent, setQuoteConsent] = React.useState('');
   const [ownerId, setOwnerId] = React.useState('');
   const authReadEpoch = React.useRef(0);
   const authReadOwner = React.useRef<string | null>(null);
@@ -124,25 +108,19 @@ function CheckoutForm() {
   const [userPaidOrders, setUserPaidOrders] = React.useState<UserPaidOrder[]>([]);
 
   const [selectedTierType, setSelectedTierType] = React.useState<string>(tierParam || "complete");
-  const [paymentAccounts, setPaymentAccounts] = React.useState<PaymentAccount[]>([]);
-  const [selectedAccountId, setSelectedAccountId] = React.useState<string>("");
-  const [paymentMethodType, setPaymentMethodType] = React.useState<"manual_transfer" | "midtrans" | MidtransCoreMethod>("manual_transfer");
-  const [coreMethods, setCoreMethods] = React.useState<MidtransCoreMethod[]>([]);
+  const [qrisReady, setQrisReady] = React.useState<boolean | null>(null);
   const [coreQuote, setCoreQuote] = React.useState<{ key: string; amount: number; creditAmount: number; quoteHash: string } | null>(null);
   const [programModules, setProgramModules] = React.useState<SafePublicModuleDTO[]>([]);
   const [modulesError, setModulesError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [loadedCatalogProgramId, setLoadedCatalogProgramId] = React.useState<string | null>(null);
-  const [manualAccountsError, setManualAccountsError] = React.useState('');
-
   const [loadError, setLoadError] = React.useState("");
   const [checkoutUncertain, setCheckoutUncertain] = React.useState(false);
   const [checkoutCompleted, setCheckoutCompleted] = React.useState(false);
   const submitLock = React.useRef(false);
   const queryKey = JSON.stringify([programSlug, tierParam, modulesParam, checkoutQuery.invalidSelection]);
   const [settledQueryKey, setSettledQueryKey] = React.useState(queryKey);
-  const [accountsLoading, setAccountsLoading] = React.useState(true);
   const isQueryCurrent = settledQueryKey === queryKey;
   const isProgramCurrent = !!(program && programSlug && (program.slug === programSlug || program.id === programSlug.toLowerCase()));
 
@@ -264,20 +242,6 @@ function CheckoutForm() {
     };
   }, [program?.id]);
 
-  // Public active manual destinations only; empty/unavailable accounts cannot create an order.
-  React.useEffect(() => {
-    let cancelled = false;
-    getCheckoutPaymentAccounts().then((result) => {
-      if (cancelled) return;
-      if (!result || result.success !== true || !Array.isArray(result.accounts) || !result.accounts.every(a => a && isValidUuid(a.id) && a.is_active === true && ["bank_transfer", "ewallet"].includes(a.method_type))) throw new Error("Unavailable accounts");
-      setPaymentAccounts(result.accounts);
-      setSelectedAccountId(result.accounts[0]?.id || "");
-    }).catch(() => {
-      if (!cancelled) setManualAccountsError(t("err_accounts"));
-    }).finally(() => { if (!cancelled) setAccountsLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
-
   // 5. Unconditional memoized selections and calculations before any early returns (Rules of Hooks)
   const rawTier = selectedTierType || tierParam || "";
   const mappedTierType =
@@ -372,25 +336,23 @@ function CheckoutForm() {
 
   const isDiscounted = !isModularPackage && originalPrice > price;
   const quoteSelection = JSON.stringify([ownerId, program?.id, actualTierType, selectedModulesList.map(m => m.id).sort()]);
-  const [quotedSelection, setQuotedSelection] = React.useState('');
-  const nativeMethod = paymentMethodType !== 'manual_transfer' && paymentMethodType !== 'midtrans' ? paymentMethodType : null;
+  const nativeMethod = 'qris' as const;
   const coreSelectionKey = JSON.stringify([quoteSelection,nativeMethod]);
-  const nativeEnabled = nativeMethod !== null && coreMethods.includes(nativeMethod);
-  const activeCoreQuote = nativeEnabled && coreQuote?.key === coreSelectionKey ? coreQuote : null;
+  const activeCoreQuote = qrisReady && coreQuote?.key === coreSelectionKey ? coreQuote : null;
   React.useEffect(() => {
     let current = true;
-    setCoreMethods([]);
+    setQrisReady(null);
     if (ownerId && isAuthenticated) {
       getEnabledMidtransCoreMethodsAction().then(methods => {
-        if (current) setCoreMethods(methods.filter(method => Object.hasOwn(MIDTRANS_CORE_METHOD_LABELS, method)));
-      }).catch(() => {});
+        if (current) setQrisReady(methods.includes(nativeMethod));
+      }).catch(() => { if (current) setQrisReady(false); });
     }
     return () => { current = false; };
   }, [ownerId,isAuthenticated]);
   React.useEffect(() => {
     let current = true;
     setCoreQuote(null);
-    if (!nativeMethod || !nativeEnabled || !isAuthenticated || !program || selectionError || !['junior','expert','complete'].includes(actualTierType) ||
+    if (!qrisReady || !isAuthenticated || !program || selectionError || !['junior','expert','complete'].includes(actualTierType) ||
         (isModularPackage && !hasExplicitSelection)) return;
     const input = { programId:program.id, orderKind:isModularPackage ? 'modular' as const : 'bundle' as const,
       tierType:actualTierType as 'junior' | 'expert' | 'complete', moduleIds:isModularPackage ? selectedModulesList.map(m=>m.id).sort() : [], method:nativeMethod };
@@ -399,23 +361,7 @@ function CheckoutForm() {
           /^[a-f0-9]{64}$/.test(result.quote.quoteHash)) setCoreQuote({key:coreSelectionKey,...result.quote});
     }).catch(() => {});
     return () => { current = false; };
-  }, [coreSelectionKey,nativeEnabled,isAuthenticated,selectionError,hasExplicitSelection]);
-  React.useEffect(() => {
-    let cancelled = false;
-    setMidtransQuote(null);
-    setQuoteConsent('');
-    if (paymentMethodType !== 'midtrans' || !isAuthenticated || !program || selectionError || !['junior','expert','complete'].includes(actualTierType) || (isModularPackage && !hasExplicitSelection)) return;
-    const selectors = { programId: program.id, orderKind: isModularPackage ? 'modular' as const : 'bundle' as const,
-      tierType: actualTierType as 'junior' | 'expert' | 'complete', moduleIds: isModularPackage ? selectedModulesList.map(m => m.id).sort() : [] };
-    getMidtransCheckoutQuoteAction(selectors).then(result => {
-      if (cancelled) return;
-      if (result.success && result.quote.programId === selectors.programId && result.quote.tierType === selectors.tierType && JSON.stringify(result.quote.moduleIds) === JSON.stringify(selectors.moduleIds)) {
-        setMidtransQuote(result.quote);
-        setQuotedSelection(quoteSelection);
-      }
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [quoteSelection, paymentMethodType, isAuthenticated, selectionError, hasExplicitSelection]);
+  }, [coreSelectionKey,qrisReady,isAuthenticated,selectionError,hasExplicitSelection]);
   React.useEffect(() => {
     const client = createClient();
     const identity = initialOwnerContext(() => {
@@ -425,9 +371,7 @@ function CheckoutForm() {
       setExistingPendingOrder(null);
       setUserPaidOrders([]);
       setIsCheckingAuth(false);
-      setMidtransQuote(null);
-      setQuoteConsent('');
-      setCoreMethods([]);
+      setQrisReady(null);
       setCoreQuote(null);
       setIsAuthenticated(false);
       setOwnerId('');
@@ -438,11 +382,11 @@ function CheckoutForm() {
     return () => subscription.data.subscription.unsubscribe();
   }, []);
   React.useEffect(() => {
-    if (paymentMethodType === 'manual_transfer' || !ownerId) return;
+    if (!ownerId) return;
     // Hint only, never authority; no instructions/private payload persisted.
     // Retain the same intent key across revisits, including ambiguous starts.
     try {
-      const storageKey = nativeMethod ? 'midtrans-core-intent:' + coreSelectionKey : 'midtrans-intent:' + quoteSelection;
+      const storageKey = 'midtrans-core-intent:' + coreSelectionKey;
       const stored = window.sessionStorage?.getItem(storageKey);
       if (stored && /^[\x21-\x7e]{16,128}$/.test(stored)) requestKeyRef.current = stored;
       else {
@@ -450,20 +394,11 @@ function CheckoutForm() {
         window.sessionStorage?.setItem(storageKey, requestKeyRef.current);
       }
     } catch { requestKeyRef.current = ''; }
-  }, [quoteSelection,coreSelectionKey,paymentMethodType,ownerId]);
-  const midtransReady = coreMethods.length === 0 && !!midtransQuote?.eligible && quotedSelection === quoteSelection && quoteConsent === midtransQuote.quoteHash;
-  const finalPrice = activeCoreQuote?.amount ?? (paymentMethodType === 'midtrans' && quotedSelection === quoteSelection && midtransQuote ? midtransQuote.amount : price);
+  }, [coreSelectionKey,ownerId]);
+  const finalPrice = activeCoreQuote?.amount ?? price;
 
-  const bankAccounts = React.useMemo(() => {
-    return paymentAccounts.filter((a) => a.method_type === "bank_transfer");
-  }, [paymentAccounts]);
-
-  const ewalletAccounts = React.useMemo(() => {
-    return paymentAccounts.filter((a) => a.method_type === "ewallet");
-  }, [paymentAccounts]);
-
-  const intentKey = JSON.stringify([queryKey, program?.id, actualTierType, selectedAccountId, paymentMethodType,
-    selectedModulesList.map(m => m.id), finalPrice, activeCoreQuote?.quoteHash, midtransReady, existingPendingOrder?.id, existingPendingOrder?.payment_proof_url, isAuthenticated, loadError]);
+  const intentKey = JSON.stringify([queryKey, program?.id, actualTierType,
+    selectedModulesList.map(m => m.id), finalPrice, activeCoreQuote?.quoteHash, existingPendingOrder?.id, existingPendingOrder?.payment_proof_url, isAuthenticated, loadError]);
   const intentToken = React.useMemo(() => ({}), [intentKey]);
   const activeIntent = React.useRef<object | null>(null);
   // Publish only committed intent, before paint/events; no ref mutation during render.
@@ -539,7 +474,7 @@ function CheckoutForm() {
   const handleCreateOrder = async () => {
     // State alone cannot serialize two clicks captured before React rerenders.
     if (!isCurrentIntent() || submitLock.current || checkoutUncertain || checkoutCompleted) return;
-    if (isCheckingAuth || (paymentMethodType === 'manual_transfer' && accountsLoading) || !isAuthenticated || loadError || isLoadingProgram || !isQueryCurrent || !isProgramCurrent || !program) {
+    if (isCheckingAuth || !isAuthenticated || loadError || isLoadingProgram || !isQueryCurrent || !isProgramCurrent || !program) {
       setSubmitError(t("err_data_unchecked"));
       return;
     }
@@ -547,20 +482,16 @@ function CheckoutForm() {
       setSubmitError(t("err_invalid_tier"));
       return;
     }
-    if (paymentMethodType === 'manual_transfer' && isUpgrade) {
-      setSubmitError(t("err_upgrade_admin"));
-      return;
-    }
-    if (paymentMethodType === 'manual_transfer' && (manualAccountsError || !paymentAccounts.some(a => a.id === selectedAccountId && a.is_active === true))) {
-      setSubmitError(t("err_account"));
-      return;
-    }
-    if (existingPendingOrder && (isModularPackage || existingPendingOrder.payment_proof_url || existingPendingOrder.program_id !== program.id)) {
+    if (existingPendingOrder) {
       setSubmitError(t("err_finish_previous"));
       return;
     }
     if (isModularPackage && (isLoadingModules || modulesError || !hasExplicitSelection || selectedModulesList.length === 0)) {
       setSubmitError(t("err_min_module"));
+      return;
+    }
+    if (!activeCoreQuote || !requestKeyRef.current) {
+      setSubmitError(t(qrisReady === false ? "payment_unavailable" : "err_price_unverified"));
       return;
     }
     submitLock.current = true;
@@ -576,67 +507,18 @@ function CheckoutForm() {
     };
     const changedMessage = t("err_changed");
     try {
-      if (nativeMethod) {
-        if (!activeCoreQuote || existingPendingOrder || !requestKeyRef.current) {
-          setSubmitError(t("err_price_unverified")); return;
-        }
-        const result = await createMidtransCoreCheckoutAction({
-          programId:program.id,orderKind:isModularPackage ? 'modular' : 'bundle',tierType:actualTierType as 'junior' | 'expert' | 'complete',
-          moduleIds:isModularPackage ? selectedModulesList.map(m=>m.id).sort() : [],method:nativeMethod,
-          expectedQuoteHash:activeCoreQuote.quoteHash,requestKey:requestKeyRef.current,
-        });
-        if (!isCurrentIntent()) { uncertain(changedMessage); return; }
-        const next = result?.success === true && result.payment.programId === program.id && result.payment.method === nativeMethod && result.payment.amount === activeCoreQuote.amount
-          ? result.payment.orderId : result?.success === false && result.code === 'MIDTRANS_CORE_CHECK_ORDER' && 'orderId' in result ? result.orderId : null;
-        if (!isValidUuid(next)) { uncertain(); return; }
-        release = false;
-        setCheckoutCompleted(true);
-        router.push(`/pembeli/payment/${next}`);
-        return;
-      }
-      if (paymentMethodType === 'midtrans') {
-        if (!midtransReady || !midtransQuote || existingPendingOrder) { setSubmitError(t("err_quote_consent")); return; }
-        const result = await createMidtransCheckoutAction({
-          programId: program.id, orderKind: midtransQuote.orderKind, tierType: midtransQuote.tierType,
-          moduleIds: midtransQuote.moduleIds, expectedQuoteHash: midtransQuote.quoteHash,
-          requestKey: requestKeyRef.current,
-        });
-        if (!isCurrentIntent()) { uncertain(changedMessage); return; }
-        if (!result || !result.success || result.payment.programId !== program.id || !isValidUuid(result.payment.orderId)) {
-          uncertain(); return;
-        }
-        release = false;
-        setCheckoutCompleted(true);
-        router.push(`/pembeli/payment/${result.payment.orderId}`);
-        return;
-      }
-      if (isModularPackage) {
-        const modResult = await createModularOrder({ programId: program.id, moduleIds: selectedModulesList.map(m => m.id), paymentMethod: "manual_transfer", paymentAccountId: selectedAccountId, requestKey: requestKeyRef.current });
-        if (modResult?.success === false && (modResult.outcome === "not_started" || modResult.outcome === "rejected")) {
-          if (isCurrentIntent()) setSubmitError(modResult.code === "DB_MIGRATION_REQUIRED" ? t("err_db_migration") : t("err_order_not_processed"));
-          return;
-        }
-        if (!isCurrentIntent()) { uncertain(changedMessage); return; }
-        if (!isCheckoutCreated(modResult) || !Array.isArray(modResult.items) || modResult.items.length !== selectedModulesList.length
-          || typeof modResult.amount !== "number" || !Number.isSafeInteger(modResult.amount) || modResult.amount <= 0) {
-          uncertain(); return;
-        }
-        release = false;
-        setCheckoutCompleted(true);
-        router.push(`/pembeli/payment/${modResult.orderId}`);
-        return;
-      }
-      const result = await createCheckoutOrder({ programId: program.id, tierType: selectedTier.tier_type, paymentMethod: "manual_transfer", notes: `Selected account: ${selectedAccountId}` });
-      if (result?.success === false && "outcome" in result && result.outcome === "not_started") {
-        if (isCurrentIntent()) setSubmitError(t("err_order_not_started"));
-        return;
-      }
+      const result = await createMidtransCoreCheckoutAction({
+        programId:program.id,orderKind:isModularPackage ? 'modular' : 'bundle',tierType:actualTierType as 'junior' | 'expert' | 'complete',
+        moduleIds:isModularPackage ? selectedModulesList.map(m=>m.id).sort() : [],method:nativeMethod,
+        expectedQuoteHash:activeCoreQuote.quoteHash,requestKey:requestKeyRef.current,
+      });
       if (!isCurrentIntent()) { uncertain(changedMessage); return; }
-      // Other legacy bundle failures lack a reliable commit-status receipt. Do not infer rollback.
-      if (!isCheckoutCreated(result)) { uncertain(); return; }
+      const next = result?.success === true && result.payment.programId === program.id && result.payment.method === nativeMethod && result.payment.amount === activeCoreQuote.amount
+        ? result.payment.orderId : result?.success === false && result.code === 'MIDTRANS_CORE_CHECK_ORDER' && 'orderId' in result ? result.orderId : null;
+      if (!isValidUuid(next)) { uncertain(); return; }
       release = false;
       setCheckoutCompleted(true);
-      router.push(`/pembeli/payment/${result.orderId}`);
+      router.push(`/pembeli/payment/${next}`);
     } catch {
       uncertain();
     } finally {
@@ -1020,171 +902,22 @@ function CheckoutForm() {
             </h2>
             <p className="mt-1 mb-5 text-sm text-[var(--color-muted)]">{t("choose_method_sub")}</p>
 
-            <fieldset className="mb-5 space-y-5">
+            {qrisReady === null ? <p role="status" className="text-sm text-[var(--color-muted)]">{t("loading")}</p> : !qrisReady ? (
+              <p role="status" className="text-sm text-[var(--color-muted)]">{t("payment_unavailable")}</p>
+            ) : <fieldset className="mb-5 space-y-5">
               <legend className="sr-only">{t("method_legend")}</legend>
-              <div>
-                <p className="mb-2 text-sm font-bold text-[var(--color-ink-2)]">{t("manual_transfer")}</p>
-                <label className={methodCardClass(paymentMethodType === "manual_transfer")}>
-                  <span className="row-span-2 flex h-11 w-11 shrink-0 items-center justify-center self-start rounded-xl bg-[var(--color-paper)] text-[var(--color-ink)] sm:row-span-1 sm:self-center" aria-hidden="true">
-                    <Building className="w-5 h-5" />
-                  </span>
-                  <span className="col-start-2 row-start-1 min-w-0">
-                    <span className="block text-[15px] font-bold text-[var(--color-ink)]">{t("manual_transfer")}</span>
-                    <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">
-                      {t("manual_desc")}
-                    </span>
-                  </span>
-                  {paymentMethodType === "manual_transfer" && <strong className="col-start-2 row-start-2 font-mono text-sm text-[var(--color-ink)] sm:col-start-3 sm:row-start-1">{formatPrice(finalPrice)}</strong>}
-                  <input
-                    type="radio"
-                    name="paymentMethodType"
-                    value="manual_transfer"
-                    checked={paymentMethodType === "manual_transfer"}
-                    onChange={() => setPaymentMethodType("manual_transfer")}
-                    className={methodRadioClass}
-                  />
-                </label>
-              </div>
-
-              {coreMethods.length > 0 && ([
-                // One QRIS code is payable from every e-wallet and m-banking app, so no separate e-wallet choice is offered.
-                ['qris', 'QRIS', t("hint_qris"), QrCode],
-                ['bni_va', 'Virtual Account', t("hint_va"), Landmark],
-              ] as const).filter(([method]) => coreMethods.includes(method)).map(([method, group, hint, Icon]) => (
-                <div key={method}>
-                  <p className="mb-2 text-sm font-bold text-[var(--color-ink-2)]">{group}</p>
-                  <label className={methodCardClass(nativeMethod === method)}>
-                    <span className="row-span-2 flex h-11 w-11 shrink-0 items-center justify-center self-start rounded-xl bg-[var(--color-paper)] text-[var(--color-ink)] sm:row-span-1 sm:self-center" aria-hidden="true">
-                      <Icon className="w-5 h-5" />
-                    </span>
-                    <span className="col-start-2 row-start-1 min-w-0">
-                      <span className="block text-[15px] font-bold text-[var(--color-ink)]">{MIDTRANS_CORE_METHOD_LABELS[method]}</span>
-                      <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">{hint} {t("status_auto")}</span>
-                    </span>
-                    {nativeMethod === method && activeCoreQuote && <strong className="col-start-2 row-start-2 font-mono text-sm text-[var(--color-ink)] sm:col-start-3 sm:row-start-1">{formatPrice(activeCoreQuote.amount)}</strong>}
-                    <input type="radio" name="paymentMethodType" value={method} checked={nativeMethod === method} onChange={() => setPaymentMethodType(method)} className={methodRadioClass} />
-                  </label>
-                </div>
-              ))}
-
-              {coreMethods.length === 0 && <label className={methodCardClass(paymentMethodType === "midtrans")}>
+              <label className={methodCardClass}>
                 <span className="row-span-2 flex h-11 w-11 shrink-0 items-center justify-center self-start rounded-xl bg-[var(--color-paper)] text-[var(--color-ink)] sm:row-span-1 sm:self-center" aria-hidden="true">
                   <QrCode className="w-5 h-5" />
                 </span>
                 <span className="col-start-2 row-start-1 min-w-0">
-                  <span className="block text-[15px] font-bold text-[var(--color-ink)]">Midtrans Snap</span>
-                  <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">{t("snap_desc")}</span>
+                  <span className="block text-[15px] font-bold text-[var(--color-ink)]">{MIDTRANS_CORE_METHOD_LABELS[nativeMethod]}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-[var(--color-muted)]">{t("hint_qris")} {t("status_auto")}</span>
                 </span>
-                <input
-                  type="radio"
-                  name="paymentMethodType"
-                  value="midtrans"
-                  checked={paymentMethodType === "midtrans"}
-                  onChange={() => setPaymentMethodType("midtrans")}
-                  className={methodRadioClass}
-                />
-              </label>}
-            </fieldset>
-
-            {/* If Manual Transfer: Show accounts selector */}
-            {paymentMethodType === "manual_transfer" && (
-              <div className="pt-2 border-t border-slate-100">
-                <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">
-                  {t("select_account")}
-                </h3>
-                {manualAccountsError && <p role="alert" className="text-sm text-red-700">{manualAccountsError}</p>}
-                {accountsLoading ? (
-                  <p className="text-slate-500 text-sm">{t("loading_accounts")}</p>
-                ) : paymentAccounts.length === 0 ? (
-                  <div role="status" className="text-slate-600 text-sm">
-                    <p>{t("no_accounts")}</p>
-                    <Button onClick={() => window.location.reload()} className="mt-2">{t("reload_accounts")}</Button>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {bankAccounts.length > 0 && (
-                      <div>
-                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
-                          {t("bank_transfer")}
-                        </p>
-                        <div className="space-y-2">
-                          {bankAccounts.map((acc) => (
-                            <label
-                              key={acc.id}
-                              className={`flex items-start p-3 border rounded-lg cursor-pointer transition-all ${
-                                selectedAccountId === acc.id
-                                  ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900"
-                                  : "border-slate-200 hover:border-slate-300"
-                              }`}
-                            >
-                              <input
-                                type="radio"
-                                name="account"
-                                value={acc.id}
-                                checked={selectedAccountId === acc.id}
-                                onChange={(e) => setSelectedAccountId(e.target.value)}
-                                className="mt-0.5 w-4 h-4 text-slate-900 focus:ring-slate-900"
-                              />
-                              <div className="ml-3 flex-1">
-                                <div className="flex items-center gap-2 mb-1">
-                                  <Building className="w-4 h-4 text-slate-600" />
-                                  <span className="font-semibold text-slate-900">
-                                    {acc.provider_name}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-slate-600">
-                                  {acc.account_number} - {acc.account_holder}
-                                </p>
-                              </div>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {ewalletAccounts.length > 0 && (
-                      <div>
-                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
-                          {t("ewallet")}
-                        </p>
-                        <div className="space-y-2">
-                          {ewalletAccounts.map((acc) => (
-                            <label
-                              key={acc.id}
-                              className={`flex items-start p-3 border rounded-lg cursor-pointer transition-all ${
-                                selectedAccountId === acc.id
-                                  ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900"
-                                  : "border-slate-200 hover:border-slate-300"
-                              }`}
-                            >
-                              <input
-                                type="radio"
-                                name="account"
-                                value={acc.id}
-                                checked={selectedAccountId === acc.id}
-                                onChange={(e) => setSelectedAccountId(e.target.value)}
-                                className="mt-0.5 w-4 h-4 text-slate-900 focus:ring-slate-900"
-                              />
-                              <div className="ml-3 flex-1">
-                                <div className="flex items-center gap-2 mb-1">
-                                  <Wallet className="w-4 h-4 text-slate-600" />
-                                  <span className="font-semibold text-slate-900">
-                                    {acc.provider_name}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-slate-600">
-                                  {acc.account_number} - {acc.account_holder}
-                                </p>
-                              </div>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+                {activeCoreQuote && <strong className="col-start-2 row-start-2 font-mono text-sm text-[var(--color-ink)] sm:col-start-3 sm:row-start-1">{formatPrice(activeCoreQuote.amount)}</strong>}
+                <input type="radio" name="paymentMethodType" value={nativeMethod} checked readOnly className={methodRadioClass} />
+              </label>
+            </fieldset>}
 
           </div>
         </div>
@@ -1305,14 +1038,11 @@ function CheckoutForm() {
 
             <Button
               onClick={handleCreateOrder}
-              data-gateway-submit={paymentMethodType !== 'manual_transfer'}
+              data-gateway-submit={true}
               disabled={
                 isSubmitting || isCancellingPending || checkoutUncertain || checkoutCompleted || checkoutQuery.invalidSelection || !!loadError || !isQueryCurrent || !isProgramCurrent || isUnknownTier || !selectedTier ||
-                (paymentMethodType === 'manual_transfer' && (accountsLoading || !!manualAccountsError || !selectedAccountId || !!isUpgrade)) ||
-                (paymentMethodType === 'midtrans' && (!midtransReady || !!existingPendingOrder)) ||
-                (!!nativeMethod && (!activeCoreQuote || !!existingPendingOrder)) ||
-                (isModularPackage && (isLoadingModules || !!modulesError || !!selectionError || !hasExplicitSelection || !!existingPendingOrder)) ||
-                (!!existingPendingOrder && (!!existingPendingOrder.payment_proof_url || existingPendingOrder.program_id !== program?.id))
+                !activeCoreQuote || !!existingPendingOrder ||
+                (isModularPackage && (isLoadingModules || !!modulesError || !!selectionError || !hasExplicitSelection))
               }
               className="w-full bg-[var(--color-signal)] hover:bg-[var(--color-signal-hover)] text-[var(--color-ink)] font-black h-auto min-h-12 py-3.5 px-5 whitespace-normal leading-snug text-sm sm:text-base rounded-full shadow-[var(--shadow-gold)] focus-visible:ring-2 focus-visible:ring-[var(--color-signal-soft)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-ink)] disabled:opacity-60 disabled:shadow-none cursor-pointer disabled:cursor-not-allowed"
             >
@@ -1320,50 +1050,20 @@ function CheckoutForm() {
                 t("processing")
               ) : existingPendingOrder?.payment_proof_url ? (
                 t("btn_waiting_admin")
-              ) : existingPendingOrder && existingPendingOrder.program_id !== program.id ? (
+              ) : existingPendingOrder ? (
                 t("btn_finish_previous")
-              ) : existingPendingOrder && existingPendingOrder.program_id === program.id ? (
-                t("btn_update_continue")
-              ) : nativeMethod ? (
-                activeCoreQuote ? t("btn_continue_with", { method: MIDTRANS_CORE_METHOD_LABELS[nativeMethod], price: formatPrice(activeCoreQuote.amount) }) : t("btn_price_unverified")
-              ) : paymentMethodType === 'midtrans' ? (
-                !midtransReady && (coreMethods.length > 0 || !midtransQuote || quotedSelection !== quoteSelection || !midtransQuote.eligible)
-                  ? t("btn_auto_not_ready")
-                  : isModularPackage
-                  ? t("btn_buy_modules_midtrans", { count: selectedModulesList.length, price: formatPrice(finalPrice) })
-                  : isUpgrade
-                  ? t("btn_pay_upgrade_midtrans", { price: formatPrice(finalPrice) })
-                  : t("btn_pay_midtrans", { price: formatPrice(finalPrice) })
-              ) : isModularPackage ? (
-                !hasExplicitSelection
-                  ? t("btn_pick_modules")
-                  : !selectedAccountId
-                  ? t("btn_pick_account")
-                  : t("btn_buy_modules", { count: selectedModulesList.length, price: formatPrice(finalPrice) })
-              ) : isUpgrade ? (
-                t("btn_upgrade_admin")
+              ) : activeCoreQuote ? (
+                t("btn_continue_with", { method: MIDTRANS_CORE_METHOD_LABELS[nativeMethod], price: formatPrice(activeCoreQuote.amount) })
+              ) : !qrisReady ? (
+                t("btn_auto_not_ready")
               ) : (
-                t("checkout_btn")
+                t("btn_price_unverified")
               )}
             </Button>
 
-            {paymentMethodType === 'manual_transfer' && isUpgrade && <p role="alert">{t("upgrade_manual_alert")}</p>}
-            {nativeMethod && <p role="status" className="mt-3 text-sm text-slate-300">{activeCoreQuote
+            {qrisReady && <p role="status" className="mt-3 text-sm text-slate-300">{activeCoreQuote
               ? t("sandbox_note")
               : t("auto_cannot_continue")}</p>}
-            {paymentMethodType === 'midtrans' && coreMethods.length === 0 && <div className="mt-3 space-y-2">
-              {midtransQuote && quotedSelection === quoteSelection ? <>
-                <p>{t("catalog_price")}: {formatPrice(midtransQuote.pricing.catalogAmount)}</p>
-                <p>{t("validated_credit")}: {formatPrice(midtransQuote.pricing.creditAmount)}</p>
-                <p>{t("total_label")}: {formatPrice(midtransQuote.amount)} · {midtransQuote.pricing.ruleVersion}</p>
-                {midtransQuote.eligible ? <label><input type="checkbox" checked={quoteConsent === midtransQuote.quoteHash} onChange={event => setQuoteConsent(event.target.checked ? midtransQuote.quoteHash : '')} /> {t("agree_price")}</label> : <p>{t("upgrade_no_repay")}</p>}
-              </> : <p role="status">{t("price_unverified_pre")} <Link href="/pembeli/kelas-saya" className="underline">{t("check_your_orders")}</Link> {t("price_unverified_post")}</p>}
-            </div>}
-            {isModularPackage && paymentMethodType === 'manual_transfer' && (
-              <div className="mt-3 p-3 rounded-lg bg-teal-500/10 border border-teal-500/20 text-teal-300 text-[11px] text-center leading-relaxed">
-                {t("modular_admin_note")}
-              </div>
-            )}
 
             <p className="text-xs text-slate-400 text-center mt-4 flex items-center justify-center">
               <ShieldCheck className="w-4 h-4 mr-1.5 text-emerald-400" /> {t("data_secure")}

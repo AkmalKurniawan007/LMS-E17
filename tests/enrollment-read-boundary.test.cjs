@@ -70,13 +70,14 @@ function harness() {
       if (name === '@/lib/class-reminders.server') return load('worker');
       if (name === '@/lib/email-service') return { generateClassReminderEmailHtml: x => JSON.stringify(x), sendEmail: async x => { h.emails.push(x); } };
       if (name === '@/lib/notifications.server') return { sendInAppNotification: async x => { h.notifications.push(x); } };
+      if (name === 'node:crypto') return require(name);
       if (name === 'next/server') return { NextResponse: { json: (body, init) => ({ body, status: init?.status || 200 }) } };
       throw Error(`Unexpected dependency ${name}`);
     };
     // Source sees ONLY this fake env. No real process.env is read or modified.
     const fakeEnv = new Proxy({}, { get(_, key) { if (key === 'CRON_SECRET') return h.cronSecret; throw Error(`Forbidden env access: ${String(key)}`); } });
     vm.runInNewContext(result.outputText, { exports: mod.exports, module: mod, require: resolve,
-      process: { env: fakeEnv }, console: { error() {}, log() {} }, URL, Date, Intl, Set, Map }, { filename: file });
+      process: { env: fakeEnv }, console: { error() {}, log() {} }, URL, Date, Intl, Set, Map, Buffer }, { filename: file });
     h.modules[key] = mod.exports; return mod.exports;
   }
   h.load = load;
@@ -167,9 +168,9 @@ test('cron: real configured bearer authorizes internal worker WITHOUT user sessi
   assert.equal(res.status, 200); assert.equal(res.body.data.success, true); assert.equal(h.adminCreated, 1);
   assert.equal(h.queries.some(q => q.kind === 'session'), false);
 });
-test('cron: legacy valid query secret and verified admin fallback remain supported', async () => {
+test('cron: legacy query no longer authorizes; verified admin fallback remains supported', async () => {
   const h = harness(); h.user = null; h.cronSecret = 'fictional-test-secret';
-  assert.equal((await h.load('route').GET(h.request('?secret=fictional-test-secret'))).status, 200);
+  assert.equal((await h.load('route').GET(h.request('?secret=fictional-test-secret'))).status, 401);
   const admin = harness(); assert.equal((await admin.load('route').POST(admin.request('', { origin: 'https://example.invalid' }, 'POST'))).status, 200); assert.equal(admin.adminCreated, 1);
 });
 test('cron: cookie admin GET, missing Origin and cross-site POST cannot send', async () => {

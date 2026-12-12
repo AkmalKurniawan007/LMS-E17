@@ -15,14 +15,25 @@ test('unsafe fulfillment export removed; unbound creation/inquiry fail closed',a
  await assert.rejects(midtrans.createSnapTransaction({orderId:'order',amount:1}),/Canonical/);
  await assert.rejects(midtrans.getMidtransTransactionStatus('order',{}),/Canonical/);
 });
-test('canonical actions delegate exact arguments without extra authority; no legacy gateway wrappers exported',async()=>{
- const calls=[];
+test('canonical actions delegate QRIS and existing reconciliation only; no legacy gateway wrappers exported',async()=>{
+ const calls=[],input={programId:'x',tierType:'expert',method:'qris'};
+ let ready=['qris'];
  const actions=load('src/app/[locale]/(marketing)/checkout/actions.ts',{'@/lib/payments/midtrans-checkout.server':{
- startMidtransCheckout:async input=>{assert.deepEqual(input,{programId:'x',tierType:'expert'});calls.push('start');return {success:false};},
+ getEnabledMidtransCoreMethods:async()=>ready,
+ startMidtransCheckout:async()=>{calls.push('unexpected Snap start');},
+ startMidtransCoreCheckout:async actual=>{assert.deepEqual(actual,input);calls.push('qris');return {success:true};},
  reconcileMidtransPayment:async id=>{assert.equal(id,'x');calls.push('reconcile');return {success:false};},
  }});
- assert.equal((await actions.createMidtransCheckoutAction({programId:'x',tierType:'expert'})).success,false);
+ for(const method of ['bni_va','gopay']){
+  ready=[method,'qris'];
+  assert.equal((await actions.createMidtransCoreCheckoutAction({...input,method})).error,'Metode pembayaran ini tidak tersedia. Gunakan QRIS.');
+ }
+ ready=[];
+ assert.equal((await actions.createMidtransCoreCheckoutAction(input)).success,false);
+ ready=['qris'];
+ assert.equal((await actions.createMidtransCoreCheckoutAction(input)).success,true);
+ assert.equal((await actions.createMidtransCheckoutAction({programId:'x',tierType:'expert'})).error,'Metode pembayaran ini tidak tersedia. Gunakan QRIS.');
  assert.equal((await actions.reconcileMidtransPaymentAction('x')).success,false);
- assert.deepEqual(calls,['start','reconcile']);
+ assert.deepEqual(calls,['qris','reconcile']);
  for(const name of ['getGatewayReadinessAction','createGatewayCheckoutAction','getGatewayPaymentAction','reconcileGatewayPaymentAction','reconcileGatewayPaymentAsAdminAction','cancelGatewayCheckoutAction'])assert.equal(actions[name],undefined,name);
 });

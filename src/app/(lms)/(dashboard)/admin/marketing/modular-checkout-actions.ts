@@ -1,7 +1,6 @@
 'use server'
 
 import {
-  createModularOrderAction,
   confirmModularOrderAction,
   getModularOrderWithItems,
 } from '@/lib/modular-checkout.server'
@@ -14,9 +13,9 @@ import type {
 } from '@/lib/modular-checkout'
 
 export async function createModularOrder(
-  input: CreateModularOrderInput
+  _input: CreateModularOrderInput
 ): Promise<CreateModularOrderResult> {
-  return createModularOrderAction(input)
+  return { success: false, outcome: 'not_started', code: 'BAD_REQUEST', error: 'Metode pembayaran ini tidak tersedia. Gunakan QRIS.' }
 }
 
 export async function confirmModularOrder(

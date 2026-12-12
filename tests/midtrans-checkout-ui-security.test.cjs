@@ -22,23 +22,20 @@ test('placement explicit batch uses session RPC exact scope then fresh DTO',asyn
 test('placement malformed receipt never claims active',async()=>{const h=placementHarness({badReceipt:true});assert.equal((await h.api.placeCheckoutBundle({orderId:ORDER,batchId:OTHER})).success,false);assert.equal(h.events.includes('fresh'),false);});
 test('placement missing explicit batch cannot default',async()=>{const h=placementHarness();assert.equal((await h.api.placeCheckoutBundle({orderId:ORDER})).success,false);assert.deepEqual(h.events,[]);});
 const payment={contractVersion:2,provider:'midtrans',environment:'sandbox',orderId:ORDER,programId:PROGRAM,orderKind:'bundle',tierType:'expert',amount:200000,currency:'IDR',pricing:{catalogAmount:500000,creditAmount:300000,ruleVersion:'verified-package-difference-v1',sourceOrderId:OTHER},paymentState:'received',materialState:'available',placementState:'pending',canPay:false,canReconcile:true,instructions:null,reviewReason:null};
-const quote={contractVersion:2,provider:'midtrans',environment:'sandbox',programId:PROGRAM,programName:'Program P',orderKind:'bundle',tierType:'expert',tierLabel:'Expert',moduleIds:[],items:[],amount:200000,currency:'IDR',pricing:payment.pricing,quoteHash:'a'.repeat(64),eligible:true,reviewReason:null};
-async function checkoutReady(h){h.render();await h.settle();h.render();await h.settle();return h.render();}
-test('actual checkout consumes canonical quote consent and stable key, ambiguous ACK holds double clicks',async()=>{
- const h=harness({query:'program=p&tier=expert',midtransQuote:{success:true,quote}});let tree=await checkoutReady(h);
- nodes(tree).find(n=>n.type==='input'&&n.props.value==='midtrans').props.onChange();h.render();await h.settle();tree=h.render();
- const consent=nodes(tree).find(n=>n.type==='input'&&n.props.type==='checkbox');assert.ok(consent);consent.props.onChange({target:{checked:true}});tree=h.render();
- const button=nodes(tree).find(n=>n.props['data-gateway-submit']!==undefined);assert.equal(button.props.disabled,false);await button.props.onClick();await button.props.onClick();tree=h.render();
- const starts=h.calls.filter(c=>c[0]==='midtrans-create');assert.equal(starts.length,1);assert.deepEqual({...starts[0][1],requestKey:'key'},{programId:PROGRAM,orderKind:'bundle',tierType:'expert',moduleIds:[],expectedQuoteHash:quote.quoteHash,requestKey:'key'});assert.ok(starts[0][1].requestKey.length>=16);assert.equal(h.nav.length,0);assert.match(text(tree),/belum dapat dipastikan/);assert.equal(nodes(tree).find(n=>n.props['data-gateway-submit']!==undefined).props.disabled,true);
+const quote={method:'qris',amount:200000,creditAmount:300000,quoteHash:'a'.repeat(64)};
+async function checkoutReady(h){h.render();await h.settle();h.render();await h.settle();h.render();await h.settle();return h.render();}
+test('actual QRIS checkout uses the canonical quote and stable key, ambiguous ACK holds double clicks',async()=>{
+ const h=harness({query:'program=p&tier=expert',coreEnabled:['qris'],coreQuote:{success:true,quote}});let tree=await checkoutReady(h);
+ const button=nodes(tree).find(n=>n.props['data-gateway-submit']===true);assert.equal(button.props.disabled,false);await button.props.onClick();await button.props.onClick();tree=h.render();
+ const starts=h.calls.filter(c=>c[0]==='core-create');assert.equal(starts.length,1);assert.deepEqual({...starts[0][1],requestKey:'key'},{programId:PROGRAM,orderKind:'bundle',tierType:'expert',moduleIds:[],method:'qris',expectedQuoteHash:quote.quoteHash,requestKey:'key'});assert.ok(starts[0][1].requestKey.length>=16);assert.equal(h.nav.length,0);assert.match(text(tree),/belum dapat dipastikan/);assert.equal(nodes(tree).find(n=>n.props['data-gateway-submit']===true).props.disabled,true);
 });
 test('checkout offers only the enabled native methods, locks quoted total and never goes to Snap',async()=>{
  const h=harness({query:'program=p&tier=expert',coreEnabled:['qris','bni_va'],coreQuote:{success:true,quote:{method:'qris',amount:210000,creditAmount:0,quoteHash:'a'.repeat(64)}},coreCreate:{success:true,payment:{...coreOwnerStub}}});
- let tree=await checkoutReady(h);
+ const tree=await checkoutReady(h);
  const methods=nodes(tree).filter(x=>x.type==='input'&&x.props.name==='paymentMethodType');
- assert.deepEqual(methods.map(x=>x.props.value),['manual_transfer','qris','bni_va']);
- assert.equal(methods.filter(x=>x.props.checked).map(x=>x.props.value).join(','),'manual_transfer');
+ assert.deepEqual(methods.map(x=>x.props.value),['qris']);
+ assert.equal(methods[0].props.checked,true);
  assert.equal(h.calls.filter(c=>c[0]==='core-create').length,0);
- methods.find(x=>x.props.value==='qris').props.onChange();h.render();await h.settle();tree=h.render();
  const buy=nodes(tree).find(x=>x.props['data-gateway-submit']===true);
  assert.equal(buy.props.disabled,false);assert.match(text(buy),/QRIS.*210000/);
  await buy.props.onClick();await buy.props.onClick();
@@ -47,21 +44,21 @@ test('checkout offers only the enabled native methods, locks quoted total and ne
  assert.deepEqual(h.nav,[`/pembeli/payment/${ORDER}`]);
 });
 const coreOwnerStub={orderId:ORDER,programId:PROGRAM,method:'qris',amount:210000};
-test('checkout offers QRIS for all e-wallets and Virtual Account, never a separate GoPay choice',async()=>{
+test('checkout offers QRIS for all e-wallets, never separate VA or GoPay choices',async()=>{
  const h=harness({query:'program=p&tier=expert',coreEnabled:['qris','bni_va','gopay']});
  const tree=await checkoutReady(h);
  const methods=nodes(tree).filter(x=>x.type==='input'&&x.props.name==='paymentMethodType').map(x=>x.props.value);
- assert.deepEqual(methods,['manual_transfer','qris','bni_va']);
+ assert.deepEqual(methods,['qris']);
  assert.match(text(tree),/GoPay, DANA, OVO, ShopeePay/);
 });
 test('unverified automatic checkout offers no fake channel menu or payable CTA',async()=>{
- const h=harness({query:'program=p&tier=expert'});let tree=await checkoutReady(h);
+ const h=harness({query:'program=p&tier=expert'});const tree=await checkoutReady(h);
  assert.doesNotMatch(text(tree),/QRIS \/ VA|ShopeePay/i);
- nodes(tree).find(n=>n.type==='input'&&n.props.value==='midtrans').props.onChange();h.render();await h.settle();tree=h.render();
+ assert.equal(nodes(tree).some(n=>n.props.name==='paymentMethodType'),false);
  const checkout=nodes(tree).find(n=>n.props['data-gateway-submit']===true);
  assert.equal(checkout.props.disabled,true);
  assert.match(text(checkout),/Pembayaran otomatis belum siap/);
- assert.match(text(tree),/Harga belum terverifikasi/);
+ assert.match(text(tree),/Pembayaran sedang tidak tersedia, hubungi admin/);
  assert.equal(h.calls.some(c=>c[0]==='midtrans-create'),false);
 });
 for(const clientKey of ['SB-Mid-client-test','Mid-client-test'])test('actual panel uses validated Sandbox redirect only, never SDK callback payment authority '+clientKey,async()=>{

@@ -67,16 +67,16 @@ for (const event of ['SIGNED_IN', 'TOKEN_REFRESHED']) {
     assert.ok(redirect(h.render(snapFile, props, 'MidtransPaymentPanel')));
   });
 
-  test(`resume ${event} keeps verified checkout available`, async () => {
-    const h = harness({ query: 'program=p&tier=expert' });
-    const methods = tree => nodes(tree).filter(n => n.type === 'input' && n.props.name === 'paymentMethodType');
+  test(`resume ${event} keeps verified QRIS checkout available`, async () => {
+    const h = harness({ query: 'program=p&tier=expert', coreEnabled: ['qris'] });
+    const methods = tree => nodes(tree).filter(n => n.type === 'input' && n.props.name === 'paymentMethodType').map(n => n.props.value);
     h.render(); await h.settle(); h.render(); await h.settle();
-    assert.ok(methods(h.render()).length > 0);
+    assert.deepEqual(methods(h.render()), ['qris']);
     h.emitAuth(event, USER);
     await h.settle();
     const resumed = h.render();
     assert.doesNotMatch(text(resumed), /Sesi berubah/);
-    assert.ok(methods(resumed).length > 0);
+    assert.deepEqual(methods(resumed), ['qris']);
   });
 }
 
