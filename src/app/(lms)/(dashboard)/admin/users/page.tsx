@@ -356,7 +356,7 @@ export default function AdminUsersPage() {
 
               <div className="bg-amber-50 p-4 rounded-lg border border-amber-200 mt-6">
                 <p className="text-xs text-amber-800">
-                  <strong>Penting:</strong> Sandi awal otomatis akan diatur menjadi <code className="font-bold bg-amber-100 px-1 py-0.5 rounded">password123</code>. Pengguna dapat mengubahnya sendiri nanti.
+                  <strong>Penting:</strong> Pengguna akan menerima email untuk membuat kata sandi.
                 </p>
               </div>
 

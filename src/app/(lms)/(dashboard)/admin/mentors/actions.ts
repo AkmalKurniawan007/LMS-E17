@@ -1,6 +1,7 @@
 'use server'
 
 import { createAdminClient } from '@/utils/supabase/admin'
+import { accountSetupMessage, sendAccountSetupEmail } from '@/lib/account-setup-email.server'
 import { logAction } from '@/utils/logger-actions'
 import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
 
@@ -21,7 +22,6 @@ export async function createMentorAccount(formData: FormData) {
     // Create user in auth.users
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: email.trim(),
-      password: 'password123', // Default password (pre-existing baseline)
       email_confirm: true,
       user_metadata: {
         full_name: fullName.trim(),
@@ -52,7 +52,8 @@ export async function createMentorAccount(formData: FormData) {
 
     await logAction('admin', 'Pembuatan Akun Mentor', `Membuat akun mentor baru untuk ${email}`, { target_id: userId, user_id: auth.user.id })
 
-    return { success: true, message: `Mentor ${fullName} berhasil dibuat dengan sandi default: password123` }
+    const delivery = await sendAccountSetupEmail(supabaseAdmin.auth.admin, userId, email.trim())
+    return { success: true, message: accountSetupMessage(delivery, email.trim()) }
   } catch (error: any) {
     return { success: false, message: error.message || 'Terjadi kesalahan saat membuat akun mentor.' }
   }

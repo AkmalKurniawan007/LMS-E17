@@ -244,25 +244,22 @@ export default function SiswaDashboardClient({
                   </div>
                   <h3 className="text-xl font-bold text-e17-dark mb-1">{nextSession.title}</h3>
                   {nextSession.mode === 'Offline' && <SessionLocation session={nextSession} />}
-                  {nextSession.mode === 'Online' && (
-                     <p className="text-sm text-slate-600">Passcode Zoom: <strong className="text-e17-navy">{nextSession.passcode}</strong></p>
-                  )}
                 </div>
-                <div className="shrink-0 w-full sm:w-auto mt-2 sm:mt-0">
-                  {nextSession.mode === 'Online' ? (
-                    <a href={nextSession.link} target="_blank" rel="noopener noreferrer" className="block">
-                      <Button variant="orange" size="lg" className="w-full font-bold shadow-md text-base h-12">
-                        <Video className="mr-2 h-5 w-5" /> Gabung Kelas
+                {nextSession.mode === 'Online' && (
+                  <div className="shrink-0 w-full sm:w-auto mt-2 sm:mt-0">
+                    {nextSession.link ? (
+                      <Button asChild variant="orange" size="lg" className="w-full font-bold shadow-md text-base h-12">
+                        <a href={nextSession.link} target="_blank" rel="noopener noreferrer">
+                          <Video className="mr-2 h-5 w-5" /> Gabung Kelas
+                        </a>
                       </Button>
-                    </a>
-                  ) : (
-                    <Link href="/siswa/courses" className="block">
-                      <Button variant="orange" size="lg" className="w-full font-bold shadow-md text-base h-12">
-                        <ChevronRight className="mr-2 h-5 w-5" /> Masuk Ruang Kelas
+                    ) : (
+                      <Button disabled variant="outline" className="w-full h-12">
+                        Link kelas belum tersedia
                       </Button>
-                    </Link>
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
               </div>
               ) : (
                 <div className="text-center py-6 text-slate-500">
@@ -320,7 +317,7 @@ export default function SiswaDashboardClient({
                   <div className="space-y-2">
                     {selectedDayEvents.map(ev => (
                       <div key={ev.id} className="border-l-2 border-e17-primary pl-2">
-                        <p className="text-[10px] font-bold text-e17-navy">{ev.time} WIB</p>
+                        <p className="text-[10px] font-bold text-e17-navy">{ev.time}</p>
                         <p className="text-xs font-semibold text-slate-800 leading-tight">{ev.title}</p>
                       </div>
                     ))}

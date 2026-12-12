@@ -122,7 +122,7 @@ export async function sendDailyClassReminders(options?: ReminderOptions): Promis
           meetingLink: blockedStudents && !blockedStudents.has(user.id) ? session.meeting_link : null })
         await sendEmail({ to: user.email, subject: `[Pengingat Kelas] Sesi ${session.order_number}: ${session.title} - ${batchName}`, html })
         await sendInAppNotification({ userId: user.id, title: `Kelas Hari Ini: Sesi ${session.order_number}`,
-          message: `Sesi "${session.title}" (${batchName}) akan dimulai pada pukul ${timeFormatted}. Siapkan diri Anda!`, actionUrl: `/siswa/learn/${session.id}` })
+          message: `Sesi "${session.title}" (${batchName}) akan dimulai pada pukul ${timeFormatted}. Siapkan diri Anda!`, actionUrl: '/siswa/courses' })
         studentEmails.push(user.email); totalEmailsSent++
       }
       // Existing non-atomic send/log lifecycle remains a residual; no retry is added here.

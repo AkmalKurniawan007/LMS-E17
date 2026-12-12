@@ -89,6 +89,22 @@ test('Bootcamp: mulai, verifikasi tanpa penanda dalam action, dan simpan sampai 
   assert.match(done, /href="\/login"[^>]*>Masuk Sekarang<\/a>/)
 })
 
+test('setup hanya untuk LMS, tanpa nama Bootcamp atau bukti di URL bersih', async () => {
+  const query = `${incoming}&context=lms&flow=setup`
+  const f = fixture(query)
+  const start = f.render()
+  assert.match(start, /Buat Kata Sandi.*tautan undangan.*>Lanjutkan<\/button>/s)
+  assert.doesNotMatch(start, /Bootcamp/)
+  await f.submit()
+  assert.deepEqual(f.calls, [['verify', { context: 'lms', locale: 'id', token_hash: proof }]])
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(f.history[0])), { context: 'lms', locale: 'id', flow: 'setup' })
+  assert.match(f.render(), />Simpan Kata Sandi<\/button>/)
+  await f.submit()
+  assert.match(f.render(), /Kata sandi berhasil dibuat/)
+  assert.match(fixture(query, { marketing: true }).render(), /Lanjutkan Reset/)
+  assert.match(fixture(`${incoming}&flow=setup`).render(), /Lanjutkan Reset/)
+})
+
 test('Bootcamp: penanda saja dan tautan gagal tidak membuka form sandi', async () => {
   const clean = fixture(invite)
   assert.match(clean.render(), /Minta Tautan Baru/)

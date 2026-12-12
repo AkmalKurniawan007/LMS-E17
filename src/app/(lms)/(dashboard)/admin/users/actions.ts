@@ -1,6 +1,7 @@
 'use server'
 
 import { createAdminClient } from '@/utils/supabase/admin'
+import { accountSetupMessage, sendAccountSetupEmail } from '@/lib/account-setup-email.server'
 import { logAction } from '@/utils/logger-actions'
 import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
 
@@ -59,8 +60,7 @@ export async function createInternalUser(formData: FormData) {
 
     // Create user in Supabase Auth bypassing email verification
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-      email: email,
-      password: 'password123', // Default password for new staff (pre-existing baseline)
+      email: email.trim(),
       email_confirm: true,
       user_metadata: {
         full_name: name,
@@ -91,7 +91,8 @@ export async function createInternalUser(formData: FormData) {
 
     await logAction('admin', 'Pembuatan Akun Staf', `Membuat akun ${role} baru untuk ${email}`, { target_id: userId, user_id: auth.user.id })
 
-    return { success: true, message: `Akun ${role} berhasil dibuat dengan sandi default: password123` }
+    const delivery = await sendAccountSetupEmail(supabaseAdmin.auth.admin, userId, email.trim())
+    return { success: true, message: accountSetupMessage(delivery, email.trim()) }
   } catch (error: any) {
     return { success: false, message: error.message || 'Terjadi kesalahan sistem.' }
   }

@@ -14,15 +14,16 @@ import { updatePassword, verifyRecoveryLink } from "./actions"
 
 export default function UpdatePasswordForm() {
   const search = useSearchParams()
-  const bootcamp = singleRecoveryString(search, 'flow') === 'bootcamp' && singleRecoveryString(search, 'context') === 'lms'
+  const flow = singleRecoveryString(search, 'flow')
+  const invitation = singleRecoveryString(search, 'context') === 'lms' && (flow === 'bootcamp' || flow === 'setup') ? flow : undefined
   return (
     <>
       <div className="text-center mb-6">
         <h2 className="text-2xl font-extrabold text-slate-900 drop-shadow-sm">
-          {bootcamp ? 'Buat Kata Sandi' : 'Perbarui Kata Sandi'}
+          {invitation ? 'Buat Kata Sandi' : 'Perbarui Kata Sandi'}
         </h2>
       </div>
-      <RecoveryForm search={search} bootcamp={bootcamp} />
+      <RecoveryForm search={search} invitation={invitation} />
     </>
   )
 }
@@ -38,9 +39,9 @@ export function MarketingUpdatePasswordForm() {
   )
 }
 
-function RecoveryForm({ search, bootcamp = false, marketing }: {
+function RecoveryForm({ search, invitation, marketing }: {
   search: ReturnType<typeof useSearchParams>
-  bootcamp?: boolean
+  invitation?: 'bootcamp' | 'setup'
   marketing?: { locale: string; t: ReturnType<typeof useTranslations<'Auth'>> }
 }) {
   const context = getRecoveryContext({
@@ -78,7 +79,7 @@ function RecoveryForm({ search, bootcamp = false, marketing }: {
       try { result = await verifyRecoveryLink(null, verification) }
       catch { result = recoveryState('invalid_proof', context) }
       // Keep the cosmetic marker in the clean URL, not in the verification payload.
-      if (bootcamp) params.set('flow', 'bootcamp')
+      if (invitation) params.set('flow', invitation)
       window.history.replaceState(null, '', `?${params}`)
       return result
     }
@@ -97,7 +98,7 @@ function RecoveryForm({ search, bootcamp = false, marketing }: {
       <div className="mt-8 text-center animate-in fade-in" role="status">
         <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl mb-6">
           <CheckCircle className="h-8 w-8 text-emerald-600 mx-auto mb-2" aria-hidden />
-          <p className="text-base font-bold text-slate-900">{bootcamp ? 'Kata sandi berhasil dibuat' : copy('reset_success', 'Kata sandi berhasil diganti')}</p>
+          <p className="text-base font-bold text-slate-900">{invitation ? 'Kata sandi berhasil dibuat' : copy('reset_success', 'Kata sandi berhasil diganti')}</p>
           <p className="text-sm text-slate-700 mt-1">
             {copy('reset_link_used', 'Tautan ini sudah tidak berlaku.')} {toLogin
               ? copy('reset_success_login', 'Silakan masuk dengan kata sandi baru Anda.')
@@ -129,10 +130,10 @@ function RecoveryForm({ search, bootcamp = false, marketing }: {
   if (!ready) return (
     <form className="mt-8 space-y-6" action={formAction}>
       <p className="text-center text-sm text-slate-700 font-medium">
-        {bootcamp ? 'Verifikasi tautan undangan ini untuk membuat kata sandi akun Bootcamp Anda.' : copy('reset_verify_intro', 'Verifikasi tautan pemulihan ini sebelum membuat kata sandi baru.')}
+        {invitation ? `Verifikasi tautan undangan ini untuk membuat kata sandi akun ${invitation === 'bootcamp' ? 'Bootcamp ' : ''}Anda.` : copy('reset_verify_intro', 'Verifikasi tautan pemulihan ini sebelum membuat kata sandi baru.')}
       </p>
       <Button type="submit" variant={marketing ? 'default' : 'orange'} className={buttonClass} disabled={isPending || !supported || state.status !== 'idle'}>
-        {isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden /> {copy('reset_verifying', 'Memverifikasi...')}</> : (bootcamp ? 'Lanjutkan' : copy('reset_continue', 'Lanjutkan Reset'))}
+        {isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden /> {copy('reset_verifying', 'Memverifikasi...')}</> : (invitation ? 'Lanjutkan' : copy('reset_continue', 'Lanjutkan Reset'))}
       </Button>
     </form>
   )
@@ -162,7 +163,7 @@ function RecoveryForm({ search, bootcamp = false, marketing }: {
         </div>
       </div>
       <Button type="submit" variant={marketing ? 'default' : 'orange'} className={buttonClass} disabled={isPending}>
-        {isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden /> {copy('reset_saving', 'Menyimpan...')}</> : (bootcamp ? 'Simpan Kata Sandi' : copy('fp_submit', 'Perbarui Kata Sandi'))}
+        {isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden /> {copy('reset_saving', 'Menyimpan...')}</> : (invitation ? 'Simpan Kata Sandi' : copy('fp_submit', 'Perbarui Kata Sandi'))}
       </Button>
     </form>
   )

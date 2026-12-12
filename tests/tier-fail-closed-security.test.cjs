@@ -1128,6 +1128,10 @@ test('SUITE 6: Siswa Dashboard Page fail-closed handling', async t => {
   let mockSupabase;
 
   const dashboardPage = load('src/app/(lms)/(dashboard)/siswa/page.tsx', name => {
+    if (name === '@/lib/session-schedule-window') return load('src/lib/session-schedule-window.ts', dep => {
+      assert.equal(dep, '@/app/(lms)/(dashboard)/admin/batches/[batchId]/session-schedule');
+      return load('src/app/(lms)/(dashboard)/admin/batches/[batchId]/session-schedule.ts', () => assert.fail('Unexpected schedule dependency'));
+    });
     if (name === '@/utils/supabase/server') return { createClient: async () => mockSupabase };
     if (name === 'next/navigation') return { redirect: url => { throw new Error(`REDIRECT:${url}`); } };
     if (name === 'react/jsx-runtime') return {

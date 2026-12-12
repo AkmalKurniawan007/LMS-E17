@@ -1,6 +1,7 @@
 'use server'
 
 import { createAdminClient } from '@/utils/supabase/admin'
+import { accountSetupMessage, sendAccountSetupEmail } from '@/lib/account-setup-email.server'
 import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
 import { isEnrollmentTier, type EnrollmentTier } from '@/lib/access-tier'
 
@@ -71,6 +72,8 @@ export async function processBulkImport(
 
   let successCount = 0
   let existingUserCount = 0
+  let emailSent = 0
+  let emailFailed = 0
   let failureCount = 0
   const logDetails: any[] = []
 
@@ -196,7 +199,6 @@ export async function processBulkImport(
         try {
           authResult = await supabaseAdmin.auth.admin.createUser({
             email: student.email,
-            password: 'password123',
             email_confirm: true,
             user_metadata: {
               full_name: student.full_name,
@@ -454,9 +456,15 @@ export async function processBulkImport(
       }
 
       successCount++
-      if (isExisting) existingUserCount++
-
-      const msg = isExisting ? 'Akun lama, berhasil dimasukkan ke kelas ini' : 'Akun baru berhasil dibuat'
+      let msg = 'Akun lama, berhasil dimasukkan ke kelas ini'
+      if (isExisting) {
+        existingUserCount++
+      } else {
+        const delivery = await sendAccountSetupEmail(supabaseAdmin.auth.admin, userId, rowEmail)
+        if (delivery === 'sent') emailSent++
+        else emailFailed++
+        msg = accountSetupMessage(delivery, rowEmail)
+      }
       logDetails.push({ email: student.email, status: 'success', message: msg })
     } catch (error: any) {
       failureCount++
@@ -469,6 +477,9 @@ export async function processBulkImport(
     failureCount === 0 ? 'completed' : (successCount === 0 ? 'failed' : 'partial_success')
 
   let finalMessage = `Selesai memproses. ${successCount} berhasil, ${failureCount} gagal.`
+  if (emailSent || emailFailed) {
+    finalMessage += ` Email untuk membuat kata sandi: ${emailSent} terkirim, ${emailFailed} belum terkirim.`
+  }
   if (existingUserCount > 0) {
     finalMessage += ` (Terdapat ${existingUserCount} akun lama yang ditambahkan ke kelas ini).`
   }

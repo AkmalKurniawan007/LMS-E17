@@ -274,6 +274,7 @@ const mockAdminSupabase = {
 // Module interception
 const origResolve = Module._resolveFilename;
 Module._resolveFilename = function(request, parent, isMain, options) {
+  if (request === '@/lib/email-service') return 'mock-email';
   if (request === 'server-only') return 'mock-server-only';
   if (request === '@/utils/supabase/server') return 'mock-supabase-server';
   if (request === '@/utils/supabase/admin') return 'mock-supabase-admin';
@@ -304,6 +305,13 @@ require.cache['mock-logger-actions'] = {
   id: 'mock-logger-actions', filename: 'mock-logger-actions', loaded: true,
   exports: { logAction: async () => ({ success: true }) }
 };
+
+const deliveries = [];
+require.cache['mock-email'] = { loaded: true, exports: { sendEmail: async mail => {
+  deliveries.push(mail);
+  if (mail.to.startsWith('fail')) throw new Error(mail.text);
+  return { success: true, simulated: mail.to.startsWith('simulated') };
+} } };
 
 // Import actual production code!
 const adminUsersActions = require('../src/app/(lms)/(dashboard)/admin/users/actions');
@@ -507,6 +515,86 @@ test('SUITE 2: Staff Role Allowlists & Promotion Error Propagation', async (t) =
     assert.strictEqual(detail.status, 'error');
     assert.match(detail.reason, /Gagal memperbarui peran siswa/i);
   });
+});
+
+test('src has no shared default password', () => {
+  const root = path.join(__dirname, '../src');
+  for (const file of fs.readdirSync(root, { recursive: true })) {
+    if (/\.[jt]sx?$/.test(file)) assert.ok(!fs.readFileSync(path.join(root, file), 'utf8').includes('password123'), file);
+  }
+});
+
+test('Admin account setup: only new accounts receive a safe first-password link', async t => {
+  process.env.NEXT_PUBLIC_SITE_URL = 'https://course.invalid';
+  t.after(() => { delete process.env.NEXT_PUBLIC_SITE_URL; });
+  const generated = [];
+  const proof = 'fixture_proof';
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'warn', () => {});
+  mockAdminSupabase.auth.admin.generateLink = async params => {
+    generated.push(params);
+    const user = mockAuthAdminCreatedUsers.find(u => u.email === params.email);
+    return { error: null, data: { user, properties: { hashed_token: proof } } };
+  };
+  t.after(() => { delete mockAdminSupabase.auth.admin.generateLink; });
+  t.beforeEach(() => {
+    resetMockState();
+    mockSessionUser = { id: 'admin-1' };
+    mockUsersTable['admin-1'] = { id: 'admin-1', role: 'admin' };
+    deliveries.length = generated.length = 0;
+  });
+  function checkAccounts(emails) {
+    assert.deepEqual(mockAuthAdminCreatedUsers.map(u => u.email), emails);
+    for (const user of mockAuthAdminCreatedUsers) {
+      assert.equal('password' in user, false);
+      assert.equal(user.email_confirm, true);
+    }
+    assert.deepEqual(generated, emails.map(email => ({ type: 'recovery', email })));
+    assert.deepEqual(deliveries.map(mail => mail.to), emails);
+    for (const mail of deliveries) {
+      assert.equal(mail.logSafe, true);
+      assert.match(mail.subject, /E17 Course/);
+      assert.doesNotMatch(mail.html + mail.text, /Bootcamp/);
+      assert.equal(mail.html.match(/<a /g).length, 1);
+      assert.match(mail.html, />Buat Kata Sandi<\/a>/);
+      assert.match(mail.text, /masa berlaku/);
+      const link = new URL(mail.text.match(/https:\/\/\S+/)[0]);
+      assert.equal(link.origin + link.pathname, 'https://course.invalid/update-password');
+      assert.deepEqual(Object.fromEntries(link.searchParams), { token_hash: proof, type: 'recovery', flow: 'setup', locale: 'id', context: 'lms' });
+    }
+  }
+  for (const create of [adminUsersActions.createInternalUser, adminMentorsActions.createMentorAccount, adminStudentsActions.addManualStudent]) {
+    for (const email of ['new@example.invalid', 'fail@example.invalid']) await t.test(`${create.name} ${email}`, async () => {
+      const form = new FormData();
+      for (const [key, value] of Object.entries({ name: 'Test', full_name: 'Test', email, role: 'admin', batch_id: 'batch-1', tier: 'expert' })) form.set(key, value);
+      const result = await create(form);
+      assert.equal(result.success, true);
+      checkAccounts([email]);
+      assert.equal(result.message, email.startsWith('fail') ? "Akun dibuat, tetapi email belum terkirim. Minta pemilik akun memilih 'Lupa kata sandi?' di halaman masuk LMS." : `Akun dibuat. Email untuk membuat kata sandi sudah dikirim ke ${email}.`);
+    });
+  }
+  await t.test('CSV separates delivery counts and skips existing accounts', async () => {
+    mockUsersTable.old = { id: 'old', role: 'siswa', email: 'old@example.invalid' };
+    const emails = ['new@example.invalid', 'fail@example.invalid', 'old@example.invalid'];
+    const result = await adminImportActions.processBulkImport(emails.map(email => ({ email, full_name: 'Test' })), 'batch-1', 'expert');
+    checkAccounts(emails.slice(0, 2));
+    assert.match(result.message, /3 berhasil, 0 gagal.*1 terkirim, 1 belum terkirim/);
+    assert.doesNotMatch(JSON.stringify(result), /fixture_proof|password123/);
+  });
+  await t.test('wrong owner, invalid proof, untrusted origin and simulation fail closed', async () => {
+    const { sendAccountSetupEmail } = require('../src/lib/account-setup-email.server');
+    const email = 'simulated@example.invalid';
+    const admin = token => ({ generateLink: async () => ({ error: null, data: { user: { id: 'owner' }, properties: { hashed_token: token } } }) });
+    assert.equal(await sendAccountSetupEmail(admin(proof), 'other', email), 'failed');
+    assert.equal(await sendAccountSetupEmail(admin('?'), 'owner', email), 'failed');
+    assert.equal(deliveries.length, 0);
+    assert.equal(await sendAccountSetupEmail(admin(proof), 'owner', email), 'failed');
+    process.env.NEXT_PUBLIC_SITE_URL = 'http://course.invalid';
+    assert.equal(await sendAccountSetupEmail(admin(proof), 'owner', email), 'failed');
+    assert.equal(deliveries.length, 1);
+  });
+  for (const fn of [console.log, console.error, console.warn]) assert.equal(fn.mock.callCount(), 0);
 });
 
 test('SUITE 3: Explicit enrollment tiers before provisioning side effects', async (t) => {

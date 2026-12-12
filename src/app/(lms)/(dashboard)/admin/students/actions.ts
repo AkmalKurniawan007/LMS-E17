@@ -3,6 +3,7 @@
 import { createAdminClient } from '@/utils/supabase/admin'
 import { verifyMarketingAdmin } from '@/utils/marketing-admin-auth'
 import { isEnrollmentTier } from '@/lib/access-tier'
+import { accountSetupMessage, sendAccountSetupEmail } from '@/lib/account-setup-email.server'
 import { requestPasswordRecovery } from '@/lib/password-recovery.server'
 
 export async function addManualStudent(formData: FormData) {
@@ -30,7 +31,6 @@ export async function addManualStudent(formData: FormData) {
     // 1. Create user in auth.users
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: email.trim(),
-      password: 'password123', // Default password (pre-existing baseline)
       email_confirm: true,
       user_metadata: {
         full_name: fullName.trim(),
@@ -110,7 +110,8 @@ export async function addManualStudent(formData: FormData) {
         }, { onConflict: 'user_id,program_id' })
     }
 
-    return { success: true }
+    const delivery = await sendAccountSetupEmail(supabaseAdmin.auth.admin, userId, email.trim())
+    return { success: true, message: accountSetupMessage(delivery, email.trim()) }
   } catch (error: any) {
     return { success: false, error: error.message || 'Terjadi kesalahan sistem.' }
   }

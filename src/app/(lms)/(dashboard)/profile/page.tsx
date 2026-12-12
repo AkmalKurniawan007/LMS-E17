@@ -5,6 +5,7 @@ import { User, Mail, Camera, Save, Globe, CheckCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/utils/supabase/client"
+import { resetProfilePassword } from "./actions"
 import PublicationConsentSettings from "@/components/portfolio/PublicationConsentSettings"
 
 // Simulasi Role (Bisa diubah ke "Mentor" atau "Admin" untuk tes)
@@ -98,19 +99,16 @@ export default function ProfileSettingsPage() {
   }, [])
 
   const handleResetPassword = async () => {
-    if (!profile.email) return
     setIsResettingPassword(true)
-    
-    const { error } = await supabase.auth.resetPasswordForEmail(profile.email, {
-      redirectTo: `${window.location.origin}/update-password`,
-    })
-    
+    const status = await resetProfilePassword().catch(() => "request_unavailable")
     setIsResettingPassword(false)
-    if (!error) {
+    if (status === "request_accepted") {
       setResetSent(true)
       setTimeout(() => setResetSent(false), 8000)
     } else {
-      alert("Gagal mengirim email reset kata sandi: " + error.message)
+      alert(status === "rate_limited"
+        ? "Tunggu beberapa saat sebelum meminta tautan lagi."
+        : "Gagal meminta tautan reset kata sandi. Silakan coba lagi.")
     }
   }
 
@@ -123,7 +121,7 @@ export default function ProfileSettingsPage() {
           full_name: profile.name,
           phone: profile.phone,
           domicile: profile.domicile,
-          birth_date: profile.birth_date,
+          birth_date: profile.birth_date || null,
           institution: profile.institution,
           tagline: profile.tagline,
           bio: profile.bio,
@@ -351,7 +349,7 @@ export default function ProfileSettingsPage() {
                 {resetSent ? (
                   <div className="bg-emerald-100 text-emerald-800 px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 whitespace-nowrap">
                     <CheckCircle className="h-4 w-4" />
-                    Tautan Terkirim!
+                    Permintaan diterima!
                   </div>
                 ) : (
                   <Button 
@@ -366,7 +364,7 @@ export default function ProfileSettingsPage() {
               </div>
               {resetSent && (
                 <p className="text-xs text-emerald-600 mt-3 font-medium">
-                  Cek kotak masuk (atau folder spam) di email <span className="font-bold">{profile.email}</span> untuk memperbarui kata sandi Anda.
+                  Cek kotak masuk atau folder spam di email akun Anda untuk memperbarui kata sandi.
                 </p>
               )}
             </div>

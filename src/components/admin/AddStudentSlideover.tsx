@@ -33,6 +33,7 @@ export function AddStudentSlideover({ isOpen, onClose, batches, onSuccess }: Add
     startTransition(async () => {
       const result = await addManualStudent(formData)
       if (result.success) {
+        alert(result.message)
         onSuccess()
         onClose()
       } else {
@@ -111,7 +112,7 @@ export function AddStudentSlideover({ isOpen, onClose, batches, onSuccess }: Add
                   <option key={b.id} value={b.id}>{b.name}</option>
                 ))}
               </select>
-              <p className="text-xs text-slate-500 mt-1">Status enroll otomatis: <b>Aktif</b>. <br/>Password otomatis: <b>password123</b>.</p>
+              <p className="text-xs text-slate-500 mt-1">Status enroll otomatis: <b>Aktif</b>. <br/>Siswa akan menerima email untuk membuat kata sandi.</p>
             </div>
 
             <div className="space-y-1.5">

@@ -85,7 +85,7 @@ test('one lookup for eligible student recipients, including a blocked user on an
   assertMeetingLink(mails.get(email(mentor)));
   assert.equal(mails.size, 4);
   assert.deepEqual(rpcCalls, [['bootcamp_reminder_blocked_users_v1', [blocked, complete, unmarked]]]);
-  assert.equal(notifications.find(x => x.userId === blocked).actionUrl, `/siswa/learn/${uid(7)}`);
+  assert.equal(notifications.find(x => x.userId === blocked).actionUrl, '/siswa/courses');
 });
 
 test('healthy empty array preserves each student meeting CTA', async () => {

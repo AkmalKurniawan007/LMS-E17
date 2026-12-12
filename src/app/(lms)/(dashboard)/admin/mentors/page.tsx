@@ -373,7 +373,7 @@ export default function AdminMentorsPage() {
 
               <div className="bg-blue-50 p-4 rounded-lg border border-blue-200 mt-6">
                 <p className="text-xs text-blue-800">
-                  <strong>Catatan:</strong> Mentor akan dibuat dengan sandi default: <code className="bg-blue-100 px-1 rounded">password123</code>. Mentor dapat mengubahnya setelah login pertama.
+                  <strong>Catatan:</strong> Mentor akan menerima email untuk membuat kata sandi.
                 </p>
               </div>
 

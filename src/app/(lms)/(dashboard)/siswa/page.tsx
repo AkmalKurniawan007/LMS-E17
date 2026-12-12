@@ -4,8 +4,26 @@ import SiswaDashboardClient from "./client"
 import { syncUserRoleIfEnrolled } from "@/lib/auth.server"
 import { Tier, hasCapability, isEnrollmentTier, TIER_RANK } from "@/lib/access-tier"
 import { getOwnedClassEnrollments } from '@/lib/enrollment-authority-actions'
+import { resolveBatchTimezone } from '@/lib/session-schedule-window'
 
 export const revalidate = 0;
+
+function sessionSchedule({ scheduled_at, start_time, end_time }: {
+  scheduled_at: string; start_time: string | null; end_time: string | null
+}, timezone?: string | null) {
+  const zone = resolveBatchTimezone(timezone) ?? resolveBatchTimezone('WIB')!
+  const date = scheduled_at.slice(0, 10)
+  const start = start_time?.slice(0, 5)
+  const end = end_time?.slice(0, 5)
+  if (start) return { date, time: `${end ? `${start}–${end}` : start} ${zone.label}` }
+
+  // Hanya timestamp lama yang perlu dikonversi; tengah malam UTC adalah token tanggal.
+  const ms = Date.parse(scheduled_at)
+  if (!Number.isFinite(ms) || ms % 86400000 === 0) return { date, time: 'Waktu menyusul' }
+  const local = new Date(ms + zone.offsetMinutes * 60000).toISOString()
+  const time = local.slice(11, 16)
+  return { date: local.slice(0, 10), time: time === '00:00' ? 'Waktu menyusul' : `${time} ${zone.label}` }
+}
 
 export default async function SiswaDashboardPage() {
   const supabase = await createClient()
@@ -49,6 +67,7 @@ export default async function SiswaDashboardPage() {
         batches (
           id,
           name,
+          timezone,
           batch_mentors ( users ( full_name ) )
         )
       `)
@@ -138,7 +157,7 @@ export default async function SiswaDashboardPage() {
       // 2. Fetch Sessions for Progress and Calendar
       const { data: sessions } = await supabase
         .from('sessions')
-        .select('id, title, scheduled_at, session_type, location_type, location_name, location_maps_url, status, batches(name)')
+        .select('id, title, scheduled_at, start_time, end_time, meeting_link, meeting_link_status, session_type, location_type, location_name, location_maps_url, status, batches(name)')
         .eq('batch_id', batchId)
         .order('order_number', { ascending: true })
 
@@ -180,18 +199,21 @@ export default async function SiswaDashboardPage() {
         
         let formattedNextSession = null
         if (upcomingSession) {
-          const dateObj = new Date(upcomingSession.scheduled_at)
+          const schedule = sessionSchedule(upcomingSession, currentBatch.timezone)
+          const dateObj = new Date(schedule.date)
+          const link = upcomingSession.meeting_link
+          const canJoin = upcomingSession.session_type === 'online' && upcomingSession.meeting_link_status === 'approved'
+            && link && /^https:\/\//i.test(link) && URL.canParse(link)
           formattedNextSession = {
             id: upcomingSession.id,
             title: upcomingSession.title,
-            date: dateObj.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+            date: `${dateObj.toLocaleDateString('id-ID', { dateStyle: 'medium', timeZone: 'UTC' })}, ${schedule.time}`,
             mode: upcomingSession.session_type === 'online' ? 'Online' : 'Offline',
             session_type: upcomingSession.session_type,
             location_type: upcomingSession.location_type,
             location_name: upcomingSession.location_name,
             location_maps_url: upcomingSession.location_maps_url,
-            link: "Menunggu link...", 
-            passcode: "Menunggu..."
+            link: canJoin ? link : null,
           }
         }
 
@@ -199,15 +221,13 @@ export default async function SiswaDashboardPage() {
         const eventsMap: Record<string, any[]> = {}
         sessions.forEach((s: any) => {
           if (!s.scheduled_at) return
-          const dateObj = new Date(s.scheduled_at)
-          const dateStr = s.scheduled_at.substring(0, 10)
-          const timeStr = dateObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+          const { date: dateStr, time } = sessionSchedule(s, currentBatch.timezone)
           
           if (!eventsMap[dateStr]) eventsMap[dateStr] = []
           eventsMap[dateStr].push({
             id: s.id,
             title: `[${(s.batches as any)?.name || 'Batch'}] ${s.title}`,
-            time: timeStr,
+            time,
             type: s.session_type,
             metadata: { batch: (s.batches as any)?.name }
           })

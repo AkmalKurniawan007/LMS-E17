@@ -774,6 +774,7 @@ const ALLOWED_IMPORT_EXACT = new Set([
   'server-only',
   '@/utils/supabase/server',
   '@/utils/supabase/admin',
+  '@/lib/account-setup-email.server',
 ]);
 
 const origResolve = Module._resolveFilename;
@@ -806,6 +807,9 @@ Module._resolveFilename = function(request, parent, isMain, options) {
   throw new Error(`STRICT POLICY VIOLATION: unexpected third-party or network import '${request}'`);
 };
 
+require.cache['mock---lib-account-setup-email.server'] = {
+  loaded: true, exports: { sendAccountSetupEmail: async () => 'sent', accountSetupMessage: () => 'Akun dibuat.' }
+};
 require.cache['mock-server-only'] = {
   id: 'mock-server-only',
   filename: 'mock-server-only',

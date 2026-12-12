@@ -339,7 +339,7 @@ export default function AdminBulkImportPage() {
                <p>Gunakan fitur ini untuk mempercepat pendaftaran siswa dalam jumlah besar.</p>
                <ul className="list-disc pl-5 space-y-2">
                  <li>Pastikan header CSV menggunakan format <strong>email</strong> dan <strong>full_name</strong>.</li>
-                 <li>Password bawaan (*default*) untuk akun baru adalah <strong>password123</strong>.</li>
+                 <li>Hanya pemilik akun baru yang akan menerima email untuk membuat kata sandi.</li>
                  <li>Siswa tidak perlu lagi verifikasi email (langsung aktif).</li>
                </ul>
              </div>
