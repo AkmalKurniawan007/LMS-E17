@@ -1,5 +1,6 @@
 'use server'
 
+import { isLateSubmission } from '@/lib/task-deadline'
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { logAction } from '@/utils/logger-actions'
@@ -15,6 +16,7 @@ async function getFinalProjectPackage(batchId: string | null, userId: string) {
 }
 
 export type SubmissionItem = {
+  isLate: boolean
   id: string
   student: string
   studentEmail: string
@@ -252,6 +254,7 @@ export async function getMentorSubmissions(): Promise<SubmissionItem[]> {
       score: scoreVal,
       time: formatRelativeTime(sub.submitted_at),
       submittedAt: formatDateTime(sub.submitted_at),
+      isLate: isLateSubmission(taskObj?.deadline, sub.submitted_at),
       link: fileUrl,
       comment: sub.feedback || '',
     }

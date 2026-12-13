@@ -1,12 +1,14 @@
 import BackgroundSlider from "./background-slider"
-import Image from "next/image"
+import { getAppSettings } from "@/lib/app-settings.server"
 import Link from "next/link"
 
-export default function AuthLayout({
+export default async function AuthLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const { institutionName, logoUrl } = await getAppSettings()
+  const logo = logoUrl || "/assets/logo-square.png"
   return (
     <div className="min-h-screen w-full flex bg-white font-sans">
       {/* Left side: Image/Branding (hidden on mobile, visible on lg screens) */}
@@ -18,12 +20,8 @@ export default function AuthLayout({
         <div className="relative z-10 flex flex-col justify-between h-full w-full p-12 max-w-2xl text-white">
           <div className="pt-8">
             <Link href="/" className="inline-block transition-transform hover:scale-105">
-              <Image 
-                src="/assets/logo-square.png" 
-                alt="E17 Logo" 
-                width={70} 
-                height={70} 
-                className="drop-shadow-2xl"
+              <img src={logo} alt={institutionName} referrerPolicy="no-referrer"
+                width={70} height={70} className="size-[70px] object-contain drop-shadow-2xl"
               />
             </Link>
           </div>
@@ -62,12 +60,8 @@ export default function AuthLayout({
         {/* Mobile Logo */}
         <div className="lg:hidden absolute top-8 left-6 sm:left-10">
           <Link href="/">
-             <Image 
-                src="/assets/logo-square.png" 
-                alt="E17 Logo" 
-                width={48} 
-                height={48}
-                className="drop-shadow-sm"
+              <img src={logo} alt={institutionName} referrerPolicy="no-referrer"
+                width={48} height={48} className="size-12 object-contain drop-shadow-sm"
               />
           </Link>
         </div>

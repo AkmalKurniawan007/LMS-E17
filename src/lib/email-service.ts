@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer'
+import { getAppSettings } from '@/lib/app-settings.server'
 
 export interface SendEmailOptions {
   to: string | string[]
@@ -59,7 +60,6 @@ function getTransporter(): Transporter | null {
  * Mengirimkan email menggunakan SMTP transport atau mode simulasi jika SMTP belum diset
  */
 export async function sendEmail(options: SendEmailOptions): Promise<EmailSendResult> {
-  const from = process.env.EMAIL_FROM || '"E17 Course" <no-reply@e17course.com>'
   const transporter = getTransporter()
 
   if (!transporter) {
@@ -77,12 +77,20 @@ export async function sendEmail(options: SendEmailOptions): Promise<EmailSendRes
   }
 
   try {
+    const { institutionName, contactEmail } = await getAppSettings()
+    const configured = process.env.EMAIL_FROM?.trim() || 'no-reply@e17course.com'
+    const address = configured.match(/<([^<>]+)>$/)?.[1].trim() || configured
+    const name = institutionName.replace(/[\r\n"'<>]/g, '').trim() || 'E17 Course'
+    const mailto = encodeURIComponent(contactEmail).replace('%40', '@')
+    const footer = `<div class="footer" style="padding:16px;text-align:center;font-size:13px;color:#475569">${escHtml(institutionName)} · <a href="mailto:${escHtml(mailto)}">${escHtml(contactEmail)}</a></div>`
+    const end = options.html.search(/<\/body\s*>/i)
+    const html = end < 0 ? options.html + footer : options.html.slice(0, end) + footer + options.html.slice(end)
     const info = await transporter.sendMail({
-      from,
+      from: { name, address },
       to: options.to,
       subject: options.subject,
-      text: options.text,
-      html: options.html,
+      text: options.text === undefined ? undefined : `${options.text}\n\n${institutionName} · ${contactEmail}`,
+      html,
     })
 
     return {
@@ -278,10 +286,6 @@ export function generateClassReminderEmailHtml(params: ClassReminderEmailParams)
     }
     .footer {
       background-color: #f1f5f9;
-      padding: 24px 28px;
-      text-align: center;
-      font-size: 12px;
-      color: #64748b;
       border-top: 1px solid #e2e8f0;
     }
     .footer a {
@@ -358,11 +362,6 @@ export function generateClassReminderEmailHtml(params: ClassReminderEmailParams)
             : 'Pastikan koneksi internet stabil, siapkan catatan, dan masuk ke ruang kelas 5-10 menit sebelum kelas dimulai.'
         }
       </div>
-    </div>
-
-    <div class="footer">
-      <p style="margin: 0 0 8px 0;">Email ini dikirim secara otomatis oleh sistem <strong>E17 Course LMS</strong>.</p>
-      <p style="margin: 0;">Ada pertanyaan? Hubungi admin melalui <a href="mailto:support@e17course.com">support@e17course.com</a> atau WhatsApp Resmi.</p>
     </div>
   </div>
 </body>

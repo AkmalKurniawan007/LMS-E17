@@ -24,7 +24,9 @@ const [blocked, complete, unmarked, mentor, noEmail, ineligible] = [1, 2, 3, 4, 
 const email = id => `${id}@example.invalid`;
 const link = 'https://meeting.example.invalid/room';
 const targetDate = '2026-12-09';
-const { generateClassReminderEmailHtml } = load('email-service.ts', { nodemailer: {} });
+const { generateClassReminderEmailHtml } = load('email-service.ts', { nodemailer: {},
+  '@/lib/app-settings.server': { getAppSettings: async () => ({ institutionName: 'Fixture', contactEmail: 'info@example.invalid' }) },
+});
 
 async function remind({ lookup, sessionType = 'online', meetingLink = link, sessionExtra = {}, students = [blocked, complete, unmarked, noEmail, ineligible] }) {
   const mails = new Map(), rpcCalls = [], notifications = [];

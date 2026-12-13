@@ -41,7 +41,7 @@ test('sidebar hides Paket 2 locked menus; upgraded access overrides physical exp
       if (node.type === 'link') found.push(node.props.href)
       walk(node.props.children)
     }
-    walk(Sidebar({ role: 'Siswa', tier: 'expert', classAssignmentTier }))
+    walk(Sidebar({ role: 'Siswa', tier: 'expert', classAssignmentTier, branding: {} }))
     return found
   }
   const locked = links('expert')
@@ -61,7 +61,7 @@ test('sidebar hides Paket 2 locked menus; upgraded access overrides physical exp
       if (node.type === 'link' && node.props.href === '/siswa/projects') found = node
       walk(node.props.children)
     }
-    walk(Sidebar({ role: 'Siswa', tier: 'expert', classAssignmentTier }))
+    walk(Sidebar({ role: 'Siswa', tier: 'expert', classAssignmentTier, branding: {} }))
     return JSON.stringify(found ?? null).includes(`"${name}"`)
   }
   assert.ok(!icon('expert', 'Lock') && !icon('expert', 'Trophy'), 'Paket 2 tidak melihat Proyek Akhir')

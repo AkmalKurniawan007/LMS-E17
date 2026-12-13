@@ -3,6 +3,7 @@
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { requireCapability } from '@/lib/access-tier.server'
+import { getAppSettings } from '@/lib/app-settings.server'
 import { logAction } from '@/utils/logger-actions'
 
 /**
@@ -50,7 +51,7 @@ async function guardRegularQuiz(quizId: string): Promise<GuardedQuiz | Fail> {
     return fail('Hak kuis pada batch ini tidak tersedia.')
   }
 
-  const maxRetries = Number(quiz.max_retries)
+  const maxRetries = Number(quiz.max_retries ?? (await getAppSettings()).maxQuizRetries)
   return {
     userId: user.id,
     quiz: {
@@ -86,6 +87,7 @@ export async function getRegularQuizQuestions(quizId: string) {
 
   return {
     success: true as const,
+    maxRetries: guard.quiz.max_retries,
     questions: (data || []).map((q) => ({
       id: String(q.id),
       text: String(q.question_text ?? ''),

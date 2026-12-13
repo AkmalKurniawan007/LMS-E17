@@ -2,48 +2,52 @@
 
 import { cookies } from 'next/headers';
 import { createClient } from '@/utils/supabase/server';
+import { getAppSettings } from '@/lib/app-settings.server';
 import {
   SESSION_ACTIVITY_COOKIE_NAME,
-  SESSION_IDLE_TIMEOUT_MS,
+  SESSION_ACTIVITY_MAX_AGE,
+  idleSessionId,
+  sessionActivityTime,
   isSessionIdleExpired,
 } from '@/lib/session-idle';
 
 /**
  * Memperbarui timestamp aktivitas sesi di server cookie (httpOnly).
- * Jika sesi terbukti sudah expired (> 12 jam tanpa aktivitas), otomatis signOut.
+ * Jika sesi sudah kedaluwarsa, otomatis signOut.
  */
-export async function touchSession(): Promise<{ success: boolean; expired?: boolean; timestamp?: number }> {
+export async function touchSession(expectedSessionId: string): Promise<{ success: boolean; expired?: boolean; timestamp?: number; idleTimeoutMinutes?: number }> {
   try {
     const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
+    const { data: { user }, error } = await supabase.auth.getUser();
+    if (error || !user) return { success: false };
+    const sessionId = idleSessionId((await supabase.auth.getSession()).data.session);
+    if (!sessionId || sessionId !== expectedSessionId) {
       return { success: false };
     }
 
     const cookieStore = await cookies();
+    const { idleTimeoutMinutes } = await getAppSettings();
     const lastActivityStr = cookieStore.get(SESSION_ACTIVITY_COOKIE_NAME)?.value;
     const now = Date.now();
 
     if (lastActivityStr) {
-      const lastActivity = parseInt(lastActivityStr, 10);
-      if (isSessionIdleExpired(lastActivity, now)) {
-        await supabase.auth.signOut();
+      const lastActivity = sessionActivityTime(lastActivityStr, sessionId);
+      if (isSessionIdleExpired(lastActivity, now, idleTimeoutMinutes)) {
+        await supabase.auth.signOut({ scope: 'local' });
         cookieStore.delete(SESSION_ACTIVITY_COOKIE_NAME);
         return { success: false, expired: true };
       }
     }
 
-    // Perbarui cookie last activity (masa berlaku 12 jam)
-    cookieStore.set(SESSION_ACTIVITY_COOKIE_NAME, now.toString(), {
+    cookieStore.set(SESSION_ACTIVITY_COOKIE_NAME, `${now}.${sessionId}`, {
       path: '/',
       httpOnly: true,
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
-      maxAge: Math.floor(SESSION_IDLE_TIMEOUT_MS / 1000),
+      maxAge: SESSION_ACTIVITY_MAX_AGE,
     });
 
-    return { success: true, timestamp: now };
+    return { success: true, timestamp: now, idleTimeoutMinutes };
   } catch (err) {
     console.error('touchSession error:', err);
     return { success: false };

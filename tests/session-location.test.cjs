@@ -65,16 +65,19 @@ test('wiring: components use the module and select only office keys', () => {
 test('settings save merges into stored data (keeps unknown keys, drops legacy smtp secrets) and rejects bad Maps URL', async () => {
   const saved = [];
   const stored = { smtpPassword: 'secret', unknownKey: 1, officeName: 'old' };
-  const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { data: stored } }) }) }),
-    upsert: async row => { saved.push(row); return { error: null }; } }) };
+  const db = { from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { data: stored, updated_at: null } }) }) }),
+    update: row => ({ eq() { return this; }, is() { return this; }, select() { return this; },
+      maybeSingle() { saved.push(row); return { data: { id: 1, updated_at: row.updated_at } }; } }) }) };
   const m = { exports: {} };
   const code = ts.transpileModule(read('src/app/(lms)/(dashboard)/admin/settings/actions.ts'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   new Function('require', 'module', 'exports', code)(name => ({
+    '@/utils/marketing-admin-auth': { verifyMarketingAdmin: async () => ({ ok: true, client: db }) },
+    '@/lib/app-settings.server': { APP_SETTINGS_DEFAULTS: {}, parseAppSettings: () => ({}), invalidateAppSettings() {} },
     'next/cache': { revalidatePath() {} }, '@/utils/supabase/server': { createClient: async () => db }, '@/lib/session-location': mod })[name], m, m.exports);
-  const bad = await m.exports.updateSettings({ officeMapsUrl: 'https://evil.com' });
+  const bad = await m.exports.updateSettings({ officeMapsUrl: 'https://evil.com' }, null);
   assert.equal(bad.success, false); assert.equal(saved.length, 0);
-  const ok = await m.exports.updateSettings({ officeName: 'Kantor', officeAddress: 'Jl', officeMapsUrl: ' https://maps.app.goo.gl/a ' });
+  const ok = await m.exports.updateSettings({ officeName: 'Kantor', officeAddress: 'Jl', officeMapsUrl: ' https://maps.app.goo.gl/a ' }, null);
   assert.equal(ok.success, true);
   assert.deepEqual({ ...saved[0].data }, { unknownKey: 1, officeName: 'Kantor', officeAddress: 'Jl', officeMapsUrl: 'https://maps.app.goo.gl/a' });
 });

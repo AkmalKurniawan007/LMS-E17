@@ -1,5 +1,7 @@
 'use server'
 
+import { getAppSettings } from '@/lib/app-settings.server'
+import { submissionClosed } from '@/lib/task-deadline'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { requireCapability } from '@/lib/access-tier.server'
@@ -62,7 +64,7 @@ async function submitTask(taskId: string, fileUrl: string, submissionType: Submi
   const enrollmentId = isFinal ? await requireFinalProjectEnrollment(user.id, batchId)
     : (await requireCapability(user.id, batchId, isBnsp ? 'bnsp_exam' : 'class_assignments').catch(() => null))?.enrollmentId
   if (!enrollmentId) throw new Error('Hak tugas pada batch ini tidak tersedia.')
-  if (task.deadline && new Date(task.deadline) < new Date()) throw new Error('Batas pengumpulan telah lewat.')
+  if (task.deadline && submissionClosed(task.deadline, (await getAppSettings()).lateGraceHours)) throw new Error('Batas pengumpulan telah lewat.')
   if (submissionType === 'file_upload') {
     const { file } = parseSubmissionValue(fileUrl)
     const path = extractTaskSubmissionPath(file, user.id)

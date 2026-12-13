@@ -69,6 +69,7 @@ export default function SiswaQuizEnginePage({
       setIsLoading(false)
       return
     }
+    let maxRetries = quizData.max_retries
     if (quizData.is_bnsp) {
       try {
         const bnspRes = await getBnspQuizQuestions(quizId)
@@ -92,8 +93,10 @@ export default function SiswaQuizEnginePage({
         setIsLoading(false)
         return
       }
+      maxRetries = regularRes.maxRetries
       setQuiz({
         ...quizData,
+        max_retries: maxRetries,
         sessionTitle: quizData.sessions?.title || 'Sesi',
         questions: regularRes.questions,
       })
@@ -110,7 +113,7 @@ export default function SiswaQuizEnginePage({
     if (attemptData && attemptData.length > 0) {
       setAttemptCount(attemptData.length)
       const bestScore = Math.max(...attemptData.map((a: any) => Number(a.score)))
-      if (bestScore === 100 || attemptData.length >= quizData.max_retries) {
+      if (bestScore === 100 || attemptData.length >= maxRetries) {
         setScore(bestScore)
         setIsSubmitted(true)
       }

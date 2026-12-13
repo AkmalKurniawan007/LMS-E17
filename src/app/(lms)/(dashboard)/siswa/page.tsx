@@ -4,6 +4,8 @@ import SiswaDashboardClient from "./client"
 import { syncUserRoleIfEnrolled } from "@/lib/auth.server"
 import { Tier, hasCapability, isEnrollmentTier, TIER_RANK } from "@/lib/access-tier"
 import { getOwnedClassEnrollments } from '@/lib/enrollment-authority-actions'
+import { getAppSettings } from '@/lib/app-settings.server'
+import { submissionClosed } from '@/lib/task-deadline'
 import { resolveBatchTimezone } from '@/lib/session-schedule-window'
 
 export const revalidate = 0;
@@ -169,6 +171,7 @@ export default async function SiswaDashboardPage() {
         ? Promise.all([
             supabase.from('tasks').select('id, title, deadline, sessions(title)').in('session_id', allSessionIds),
             supabase.from('task_submissions').select('task_id').eq('user_id', userId),
+            getAppSettings(),
           ])
         : null
       const onlineAttP = onlineSessionIdsEarly.length > 0
@@ -260,7 +263,7 @@ export default async function SiswaDashboardPage() {
       // Ringkasan tugas hanya memakai sesi dari batch terpilih dengan tier efektif Paket 3.
       const sessionIds = sessions?.map((s: any) => s.id) ?? []
       if (sessionIds.length > 0 && hasCapability(resolvedTier, 'class_assignments')) {
-        const [{ data: tasks, error: tasksError }, { data: submissions, error: subsError }] = await tasksP!
+        const [{ data: tasks, error: tasksError }, { data: submissions, error: subsError }, { lateGraceHours }] = await tasksP!
 
         if (tasksError) {
           console.error('[siswa/page] Error fetching tasks:', tasksError)
@@ -279,7 +282,7 @@ export default async function SiswaDashboardPage() {
              deadlineRaw: t.deadline,
              deadline: t.deadline ? new Date(t.deadline).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : "Tidak ada",
              status: "Belum Dikerjakan"
-           })).filter(t => !t.deadlineRaw || new Date() < new Date(t.deadlineRaw)) 
+           })).filter(t => !submissionClosed(t.deadlineRaw, lateGraceHours))
            
            initialData.pendingTasks = pending
         }

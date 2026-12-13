@@ -4,6 +4,8 @@ import * as React from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { ArrowLeft, UploadCloud, Link as LinkIcon, FileText, CheckCircle2, MessageSquare, Loader2, Clock as ClockIcon } from "lucide-react"
+import { useAcademicSettings } from '@/lib/academic-settings-context'
+import { taskDeadline } from '@/lib/task-deadline'
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import { taskSubmissionFileHref, taskSubmissionObjectPath } from "@/lib/private-file-links"
@@ -15,6 +17,7 @@ import { canSubmitFinalProject, FINAL_PROJECT_PACKAGE_ONLY } from '@/lib/mentori
 import { getOwnedClassEnrollment } from '@/lib/enrollment-authority-actions'
 
 export default function ProjectSubmissionPage() {
+  const { lateGraceHours } = useAcademicSettings()
   const params = useParams()
   const projectId = params.projectId as string
   const supabase = createClient()
@@ -113,7 +116,7 @@ export default function ProjectSubmissionPage() {
     // 3. Hanya setelah otorisasi batch lolos, ambil detail lengkap tugas
     const { data: task, error: taskError } = await supabase
       .from('tasks')
-      .select('*, sessions(title)')
+      .select('*, sessions(title,batches(timezone))')
       .eq('id', projectId)
       .single()
 
@@ -234,7 +237,7 @@ export default function ProjectSubmissionPage() {
   }
 
   const isSubmitted = !!submissionData
-  const isPastDeadline = taskData.deadline ? new Date() > new Date(taskData.deadline) : false
+  const deadline = taskDeadline(taskData.deadline, lateGraceHours, taskData.sessions?.batches?.timezone, submissionData?.submitted_at)
   const score = submissionData?.manual_grades ? (Array.isArray(submissionData.manual_grades) ? submissionData.manual_grades[0]?.score : submissionData.manual_grades.score) : null
 
   let parsedSubmissionFileUrl = submissionData?.file_url
@@ -286,7 +289,8 @@ export default function ProjectSubmissionPage() {
                 Sertifikasi BNSP
               </span>
             )}
-            {isPastDeadline && (
+            {deadline.notice && <span className="text-sm font-semibold text-amber-800">{deadline.notice}</span>}
+            {!isSubmitted && deadline.closed && (
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
                 Lewat Batas Waktu
               </span>
@@ -296,7 +300,7 @@ export default function ProjectSubmissionPage() {
             {renderTextWithLinks(taskData.description)}
           </p>
           <p className="text-sm text-gray-500 mt-3">
-            Batas Waktu: {taskData.deadline ? new Date(taskData.deadline).toLocaleString('id-ID') : 'Tidak ada'}
+            Batas Waktu: {deadline.label}
           </p>
           {taskData.pdf_url && (
             <a href={taskData.pdf_url} target="_blank" rel="noreferrer" className="inline-flex items-center mt-3 text-sm font-bold text-e17-navy">
@@ -308,7 +312,7 @@ export default function ProjectSubmissionPage() {
         {/* Action Panel */}
         <div className="border-t border-gray-100 pt-6">
           {!isSubmitted ? (
-            isPastDeadline ? (
+            deadline.closed ? (
               <div className="p-6 bg-rose-50 border border-rose-200 rounded-lg text-center">
                 <h4 className="font-bold text-rose-700 mb-2">Waktu Pengumpulan Habis</h4>
                 <p className="text-sm text-rose-600">Anda sudah tidak bisa mengumpulkan proyek akhir ini karena melewati batas waktu.</p>

@@ -691,7 +691,7 @@
     "login_title": "Log In",
     "login_sub": "Please log in to continue.",
     "idle_title": "Your Session Has Ended",
-    "idle_desc": "There was no activity for 12 hours. Please log in again to continue.",
+    "idle_desc": "Your session timed out due to inactivity. Please log in again to continue.",
     "profile_not_ready": "Account Profile Not Ready",
     "profile_not_ready_desc": "Your sign-in session is active, but your profile data could not be verified yet. No duplicate account was created. Please try again shortly or sign out.",
     "or_email": "or with email",

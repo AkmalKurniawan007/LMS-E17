@@ -45,8 +45,8 @@ function loadTsModule(relativePath, mocks = {}, env = {}) {
     return require(id);
   };
 
-  const fn = new Function('module', 'exports', 'require', 'process', transpiled.outputText);
-  fn(m, m.exports, customRequire, { env: { ...process.env, ...env } });
+  const fn = new Function('module', 'exports', 'require', 'process', 'fetch', transpiled.outputText);
+  fn(m, m.exports, customRequire, { env: { ...process.env, ...env } }, mocks.fetch);
   return m.exports;
 }
 
@@ -248,6 +248,122 @@ test('idle LMS recovery clears stale cookies and bypasses login only for the exa
     assert.equal(target.searchParams.get('next'), `${pathname}?fixture=1`);
   }
   assert.equal(signOuts, 4);
+});
+
+function platform(settings, role) {
+  const { NextRequest, NextResponse } = require('next/server');
+  const stats = { roles: 0, reads: 0, logout: 0 };
+  const mw = loadTsModule('src/utils/supabase/middleware.ts', {
+    '@supabase/ssr': { createServerClient: () => ({
+      auth: { getUser: async () => ({ data: { user: role ? { id: 'u' } : null } }), signOut: () => stats.logout++ },
+      from: () => ({ select: () => ({ eq: () => ({ single: () => { stats.roles++; return { data: { id: 'u', role } }; } }) }) }),
+    }) },
+  });
+  const { proxy } = loadTsModule('src/proxy.ts', {
+    '@/utils/supabase/middleware': mw, './i18n/routing': { routing: {} },
+    'next-intl/middleware': () => () => NextResponse.next(),
+    fetch: async url => {
+      stats.reads++; stats.select = new URL(url).searchParams.get('select');
+      if (!settings) throw Error('offline');
+      return Response.json([settings]);
+    },
+  }, { NEXT_PUBLIC_SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'mock' });
+  return { stats, get: (path, age = 0) => proxy(new NextRequest('https://course.test' + path,
+    { headers: { cookie: `e17_last_activity=${Date.now() - age * 60000}` } })) };
+}
+
+test('maintenance: HTML and API 503; exemptions and cached narrow read', async () => {
+  const { get, stats } = platform({ maintenanceMode: true });
+  for (const path of ['/', '/en/kelas', '/admin', '/login-extra', '/checkout']) {
+    const res = await get(path); assert.equal(res.status, 503, path); assert.ok(res.headers.get('retry-after'));
+    assert.match(await res.text(), /pemeliharaan/i);
+  }
+  const api = await get('/api/orders'); assert.equal(api.status, 503); assert.ok((await api.json()).error);
+  for (const path of ['/login', '/forgot-password', '/update-password', '/auth/callback', '/auth/lms-callback', '/api/auth/google', '/api/cron/task', '/api/webhooks/midtrans'])
+    assert.equal((await get(path)).status, 200, path);
+  assert.equal(stats.reads, 1); assert.equal(stats.select, 'data->maintenanceMode,data->idleTimeoutMinutes');
+});
+
+test('maintenance checks admin once, fails open on read error and skips normal public role lookup', async () => {
+  for (const role of ['admin', 'mentor']) {
+    const { get, stats } = platform({ maintenanceMode: true }, role);
+    for (const path of ['/', '/admin', '/api/orders']) assert.equal((await get(path)).status, role === 'admin' ? 200 : 503);
+    assert.equal(stats.roles, 3);
+  }
+  for (const settings of [null, { maintenanceMode: false }]) {
+    const { get, stats } = platform(settings, 'mentor'); assert.equal((await get('/')).status, 200);
+    assert.equal(stats.roles, 0); assert.equal(stats.reads, 1);
+  }
+});
+
+test('configured idle timeout controls server cookie, logout and watcher', async () => {
+  const { get, stats } = platform({ idleTimeoutMinutes: 15 }, 'admin');
+  const marker = (await get('/admin', 10)).cookies.get('e17_last_activity');
+  assert.equal(marker.maxAge, 400 * 86400);
+  const reopened = await get('/admin', marker.maxAge > 16 * 60 ? 16 : 0);
+  assert.equal(reopened.status, 307); assert.equal(stats.logout, 1);
+  assert.match(fs.readFileSync('src/app/layout.tsx', 'utf8'), /<IdleSessionWatcher idleTimeoutMinutes=/);
+});
+
+test('cold machine routes skip settings; only exact public buyer recovery bypasses maintenance', async () => {
+  const { get, stats } = platform({ maintenanceMode: true });
+  for (const p of ['/api/cron/task', '/api/webhooks/midtrans']) assert.equal((await get(p)).status, 200);
+  assert.equal(stats.reads, 0);
+  for (const p of ['/pembeli/atur-ulang-password', '/en/pembeli/atur-ulang-password']) assert.equal((await get(p)).status, 200);
+  for (const p of ['/api/cron-test', '/pembeli/atur-ulang-password/x', '/pembeli/kelas-saya', '/en/pembeli/login']) assert.equal((await get(p)).status, 503);
+});
+
+test('policy GET through proxy never refreshes activity, rejects guests and expires idle server session', async () => {
+  const path = '/api/session/policy';
+  const { get, stats } = platform({ idleTimeoutMinutes: 15 }, 'mentor');
+  const response = await get(path, 14);
+  assert.equal(response.cookies.has('e17_last_activity'), false);
+  assert.deepEqual(await response.json(), { idleTimeoutMinutes: 15 });
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  assert.equal((await get(path, 16)).status, 401); assert.equal(stats.logout, 1);
+  assert.equal((await platform({}).get(path)).status, 401);
+});
+
+test('temporary Auth failures preserve activity and deny policy and protected requests; missing/invalid stays 401', async () => {
+  const { NextRequest } = require('next/server');
+  let error, throws = false, logouts = 0;
+  const { updateSession } = loadTsModule('src/utils/supabase/middleware.ts', {
+    '@supabase/ssr': { createServerClient: () => ({ auth: {
+      getUser: () => { if (throws === 'sync') throw error; return throws ? Promise.reject(error) : Promise.resolve({ data: { user: null }, error }); },
+      signOut: () => logouts++,
+    } }) },
+  });
+  const get = path => updateSession(new NextRequest('https://course.test' + path, { headers: { cookie: 'e17_last_activity=1' } }));
+  for (throws of [false, true, 'sync']) {
+    error = { name: 'AuthRetryableFetchError', status: 503 };
+    for (const path of ['/api/session/policy', '/admin']) {
+      const response = await get(path); assert.equal(response.status, 503);
+      assert.match(response.headers.get('cache-control'), /no-store/);
+      assert.equal(response.cookies.has('e17_last_activity'), false);
+    }
+  }
+  throws = false;
+  for (error of [{ name: 'AuthSessionMissingError', status: 400 }, { status: 401 }, { code: 'bad_jwt', status: 400 }])
+    assert.equal((await get('/api/session/policy')).status, 401);
+  assert.equal(logouts, 0);
+});
+
+test('server idle marker belongs to the verified session, not the account; logout is local', async () => {
+  const { NextRequest } = require('next/server');
+  let id = 'A'; const logouts = [];
+  const { updateSession } = loadTsModule('src/utils/supabase/middleware.ts', {
+    '@supabase/ssr': { createServerClient: () => ({ auth: {
+      getUser: async () => ({ data: { user: { id: 'u' } } }),
+      getSession: async () => ({ data: { session: { access_token: `fixture.${Buffer.from(JSON.stringify({ session_id: id })).toString('base64url')}.fixture` } } }),
+      signOut: options => logouts.push(options?.scope),
+    } }) },
+  });
+  const get = cookie => updateSession(new NextRequest('https://course.test/', { headers: { cookie } }));
+  const marker = (await get('')).cookies.get('e17_last_activity').value;
+  assert.doesNotMatch(marker, /fixture/);
+  const stale = 'e17_last_activity=' + marker.replace(/^\d+/, '1');
+  id = 'B'; assert.equal((await get(stale)).status, 200);
+  id = 'A'; assert.equal((await get(stale)).status, 307); assert.deepEqual(logouts, ['local']);
 });
 
 // Original outer query must be reconciled before middleware bypasses the auth page.

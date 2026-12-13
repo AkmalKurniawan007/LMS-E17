@@ -7,12 +7,13 @@ import { Topbar } from "@/components/layout/topbar"
 import { usePathname } from "next/navigation"
 import { sanitizeLmsAreaNextPath } from "@/lib/lms-auth-redirect"
 import { createClient } from "@/utils/supabase/client"
+import { APP_SETTINGS_DEFAULTS, lmsAccentStyle, parseAppSettings, type AppSettings } from '@/lib/app-settings'
 import { Tier, isEnrollmentTier, getHighestValidEnrollmentTier, isEqualOrHigher } from "@/lib/access-tier"
 import { checkAndSyncStudentRole } from "@/app/(lms)/actions"
 import { getOwnedClassEnrollments } from '@/lib/enrollment-authority-actions'
 
 type VerifiedOwner = { owner: string; role: UserRole; tier: Tier }
-type VerifiedAccess = VerifiedOwner & { name: string; avatar?: string; mountKey: number; classAssignmentTier: Tier }
+type VerifiedAccess = VerifiedOwner & { branding: AppSettings; name: string; avatar?: string; mountKey: number; classAssignmentTier: Tier }
 
 type View = {
   path: string
@@ -157,11 +158,13 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        const { data: userData, error: userError, status: userStatus } = await supabase
-          .from('users')
-          .select('full_name, avatar_url, role')
-          .eq('id', user.id)
-          .single()
+        const [{ data: userData, error: userError, status: userStatus }, branding] = await Promise.all([
+          supabase.from('users').select('full_name, avatar_url, role').eq('id', user.id).single(),
+          retained?.branding ?? supabase.from('global_settings')
+            .select('data->institutionName, data->contactEmail, data->logoUrl, data->accentColor')
+            .eq('id', 1).maybeSingle()
+            .then(({ data, error }) => error ? APP_SETTINGS_DEFAULTS : parseAppSettings(data), () => APP_SETTINGS_DEFAULTS),
+        ])
 
         if (!isCurrent()) return
         if (userError || !userData) {
@@ -192,7 +195,7 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
           const verified = { owner: user.id, role, tier }
           lastVerified.current = verified
           authSignal.current = { owner: user.id, signedOut: false }
-          const access: VerifiedAccess = { ...verified, mountKey: retained?.mountKey ?? generation, classAssignmentTier,
+          const access: VerifiedAccess = { ...verified, branding, mountKey: retained?.mountKey ?? generation, classAssignmentTier,
             name: userData.full_name || user.email || defaultName, avatar: userData.avatar_url || undefined }
           verifiedCache.current = { access, at: Date.now() }
           setView({ path: pathname, phase: 'ready', access })
@@ -260,9 +263,10 @@ export default function LmsLayout({ children }: { children: React.ReactNode }) {
   const firstCheck = !hasChecked && (current?.phase === 'checking' || !current)
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-gray-50" data-lms-accent={access?.branding.accentColor || undefined}
+      style={lmsAccentStyle(access?.branding.accentColor || '') as React.CSSProperties}>
       {ready && access ? (
-        <Sidebar role={access.role} tier={access.tier} classAssignmentTier={access.classAssignmentTier} isMobileOpen={isMobileMenuOpen}
+        <Sidebar branding={access.branding} role={access.role} tier={access.tier} classAssignmentTier={access.classAssignmentTier} isMobileOpen={isMobileMenuOpen}
           onMobileClose={() => setIsMobileMenuOpen(false)} />
       ) : (
         <aside aria-hidden="true" className={firstCheck ? 'hidden' : 'hidden w-64 shrink-0 bg-e17-navy lg:block'} />

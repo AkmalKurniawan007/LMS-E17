@@ -29,7 +29,7 @@ function loader(mocks) {
         fileName: filename,
         compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
       })
-      compiled.set(file, new Function('require', 'exports', 'module', 'console', 'FormData', outputText))
+      compiled.set(file, new Function('require', 'exports', 'module', 'console', 'FormData', 'process', 'fetch', outputText))
     }
     const module = { exports: {} }
     modules.set(file, module)
@@ -37,7 +37,7 @@ function loader(mocks) {
       if (Object.hasOwn(mocks, name)) return mocks[name]
       if (name.startsWith('@/')) return load(`src/${name.slice(2)}.ts`)
       return require(name)
-    }, module.exports, module, mocks.console ?? console, mocks.FormData ?? FormData)
+    }, module.exports, module, mocks.console ?? console, mocks.FormData ?? FormData, mocks.process ?? process, mocks.fetch)
     return module.exports
   }
 }
@@ -492,7 +492,12 @@ function routeFixture({ missing = ['pas_foto'], readError, throwRead, role = 'si
   const { NextRequest } = require('next/server')
   const calls = [], logs = []
   const load = loader({
-    '@/utils/supabase/middleware': { updateSession: request => load('src/utils/supabase/middleware.ts').updateSession(request) },
+    process: { env: { NEXT_PUBLIC_SUPABASE_URL: 'https://supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'synthetic' } },
+    fetch: async url => {
+      assert.match(url, /^https:\/\/supabase\.test\/rest\/v1\/global_settings\?/)
+      return Response.json([{ maintenanceMode: false, idleTimeoutMinutes: 720 }])
+    },
+    '@/utils/supabase/middleware': { updateSession: (...args) => load('src/utils/supabase/middleware.ts').updateSession(...args) },
     'next-intl/middleware': { __esModule: true, default: () => request => { calls.push('marketing'); return require('next/server').NextResponse.next({ request }) } },
     './i18n/routing': { routing: {} },
     '@supabase/ssr': { createServerClient: (_url, _key, { cookies }) => ({
@@ -651,6 +656,7 @@ test('the active siswa passes the existing LMS client wrapper on the profile doc
   const client = {
     auth: { onAuthStateChange: () => ({ data: null }), getUser: async () => ok({ user: { id: uid } }) },
     from(table) {
+      if (table === 'global_settings') return { select: () => ({ eq: () => ({ maybeSingle: async () => ok(null) }) }) }
       if (table === 'users') return { select: () => ({ eq: () => ({ single: async () => ok({ role: 'siswa', full_name: 'Fixture' }) }) }) }
       assert.equal(table, 'enrollments')
       return { select: () => ({ eq: () => ({ eq: async () => ok([{ tier: 'bootcamp' }]) }) }) }

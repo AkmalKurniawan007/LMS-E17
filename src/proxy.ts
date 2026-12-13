@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from 'next/server'
+import { type NextRequest } from 'next/server'
 import { updateSession } from '@/utils/supabase/middleware'
 import createMiddleware from 'next-intl/middleware'
 import { routing } from './i18n/routing'
@@ -7,16 +7,50 @@ const intlMiddleware = createMiddleware(routing)
 // Recovery links explicitly select the locale in their path, even if the device prefers another.
 const recoveryIntlMiddleware = createMiddleware({ ...routing, localeDetection: false })
 
-export async function proxy(request: NextRequest) {
-  // 1. Run Supabase auth middleware
-  const supabaseResponse = await updateSession(request)
+// Next's data cache is unavailable in Proxy. Share only these two public settings per instance.
+let cached: Promise<{ maintenanceMode: boolean; idleTimeoutMinutes: number }> | undefined
+let expiresAt = 0
+let warned = false
 
-  // If Supabase redirects, return early
-  if (supabaseResponse.status >= 300 && supabaseResponse.status < 400) {
+async function readProxySettings() {
+  try {
+    const base = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+    if (!base || !key) throw new Error()
+    const response = await fetch(`${base}/rest/v1/global_settings?id=eq.1&select=data->maintenanceMode,data->idleTimeoutMinutes`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(3000),
+      redirect: 'error',
+    })
+    if (!response.ok) throw new Error()
+    const [settings] = await response.json()
+    if (!settings) throw new Error()
+    warned = false
+    const minutes = settings.idleTimeoutMinutes
+    return {
+      maintenanceMode: settings.maintenanceMode === true,
+      idleTimeoutMinutes: Number.isInteger(minutes) && minutes >= 15 && minutes <= 10080 ? minutes : 720,
+    }
+  } catch {
+    if (!warned) console.warn('[proxy] Pengaturan tidak dapat dibaca, menggunakan bawaan.')
+    warned = true
+    return { maintenanceMode: false, idleTimeoutMinutes: 720 }
+  }
+}
+
+export async function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname
+  if (/^\/api\/(?:webhooks|cron)(?:\/|$)/.test(pathname)) return updateSession(request)
+  if (!cached || Date.now() >= expiresAt) {
+    expiresAt = Date.now() + 60_000
+    cached = readProxySettings()
+  }
+  const supabaseResponse = await updateSession(request, await cached)
+
+  // Never replace a redirect or maintenance response with a locale rewrite.
+  if (supabaseResponse.status >= 300) {
     return supabaseResponse
   }
-
-  const pathname = request.nextUrl.pathname
 
   // 2. Identify if the current route is a marketing page (needs i18n)
   const isMarketing = 

@@ -11,6 +11,7 @@ import { getSidebarCounts } from "@/app/(lms)/sidebar-counts"
 export type UserRole = "Super Admin" | "Mentor" | "Siswa"
 
 interface SidebarProps {
+  branding: { institutionName: string; contactEmail: string; logoUrl: string }
   role: UserRole
   tier?: Tier
   classAssignmentTier?: Tier
@@ -19,7 +20,7 @@ interface SidebarProps {
   onMobileClose?: () => void
 }
 
-export function Sidebar({ role, tier, classAssignmentTier = 'junior', className, isMobileOpen, onMobileClose }: SidebarProps) {
+export function Sidebar({ branding: { institutionName, contactEmail, logoUrl }, role, tier, classAssignmentTier = 'junior', className, isMobileOpen, onMobileClose }: SidebarProps) {
   const pathname = usePathname()
   const router = useRouter()
   const [adminMode, setAdminMode] = React.useState<"lms" | "marketing">("lms")
@@ -152,10 +153,7 @@ export function Sidebar({ role, tier, classAssignmentTier = 'junior', className,
         {/* Logo Area */}
         <div className="flex h-16 items-center px-6 bg-e17-navy border-b border-white/10 shrink-0">
           <Link href="/" className="flex items-center">
-            {/* The wide logo for E17 Course */}
-            <img 
-              src="/assets/logo-wide.png" 
-              alt="E17 Course" 
+            <img src={logoUrl || "/assets/logo-wide.png"} alt={institutionName} referrerPolicy="no-referrer"
               className="h-8 w-auto object-contain"
             />
           </Link>
@@ -252,12 +250,10 @@ export function Sidebar({ role, tier, classAssignmentTier = 'junior', className,
             </Link>
             
             <div className="flex flex-col items-center justify-center gap-2">
-              <img 
-                src="/assets/logo-wide.png" 
-                alt="E17 Course" 
+              <img src={logoUrl || "/assets/logo-wide.png"} alt={institutionName} referrerPolicy="no-referrer"
                 className="h-6 w-auto object-contain opacity-50 grayscale hover:grayscale-0 hover:opacity-100 transition-all"
               />
-              <p className="text-[10px] text-blue-200/50 font-medium">© 2026 E17 Course</p>
+              <p className="text-xs text-center text-blue-200 font-medium [overflow-wrap:anywhere]">© {new Date().getFullYear()} {institutionName} · {contactEmail}</p>
             </div>
           </div>
         </div>

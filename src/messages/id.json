@@ -691,7 +691,7 @@
     "login_title": "Masuk Akun",
     "login_sub": "Silakan masuk untuk melanjutkan.",
     "idle_title": "Sesi Anda Telah Berakhir",
-    "idle_desc": "Tidak ada aktivitas selama 12 jam. Silakan masuk kembali untuk melanjutkan.",
+    "idle_desc": "Sesi berakhir karena tidak ada aktivitas. Silakan masuk kembali untuk melanjutkan.",
     "profile_not_ready": "Profil Akun Belum Siap",
     "profile_not_ready_desc": "Sesi autentikasi Anda aktif, namun data profil akun belum dapat diverifikasi di sistem. Akun tidak diduplikasi. Silakan coba beberapa saat lagi atau keluar akun.",
     "or_email": "atau dengan email",

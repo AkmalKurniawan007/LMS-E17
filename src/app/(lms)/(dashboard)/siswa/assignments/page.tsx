@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import { UploadCloud, Clock, CheckCircle, FileText, AlertCircle, Loader2, CheckSquare } from "lucide-react"
+import { useAcademicSettings } from '@/lib/academic-settings-context'
+import { taskDeadline } from '@/lib/task-deadline'
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import { taskSubmissionFileHref, taskSubmissionObjectPath } from "@/lib/private-file-links"
@@ -14,6 +16,7 @@ import { getOwnedClassEnrollments, getOwnedClassEnrollment } from '@/lib/enrollm
 export default function SiswaAssignmentsPage() {
   const supabase = createClient()
   const [assignmentsLocked, setAssignmentsLocked] = React.useState(false)
+  const { lateGraceHours } = useAcademicSettings()
   const [assignments, setAssignments] = React.useState<any[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
   const [uploadingTaskId, setUploadingTaskId] = React.useState<string | null>(null)
@@ -64,7 +67,7 @@ export default function SiswaAssignmentsPage() {
     // 2. Fetch Tasks linked to sessions in these batches
     const { data: sessionsData, error: sessionsError } = await supabase
       .from('sessions')
-      .select('id, title, batch_id, tasks(*), batches(name)')
+      .select('id, title, batch_id, tasks(*), batches(name, timezone)')
       .in('batch_id', batchIds)
       .order('order_number', { ascending: true })
 
@@ -123,7 +126,8 @@ export default function SiswaAssignmentsPage() {
              batchTier: batchTier,
              batchName: session.batches?.name || 'Kelas Tidak Diketahui',
              deadlineRaw: task.deadline,
-             deadline: new Date(task.deadline).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+             timezone: session.batches?.timezone,
+             submittedAt: submission?.submitted_at,
              status: submission ? 'submitted' : 'pending',
              description: task.description,
              score: grade,
@@ -238,7 +242,9 @@ export default function SiswaAssignmentsPage() {
            <div className="text-center py-12 text-slate-500 bg-white rounded-xl border border-slate-200">Belum ada tugas yang diberikan.</div>
         )}
         
-        {assignments.map((assignment) => (
+        {assignments.map((assignment) => {
+          const deadline = taskDeadline(assignment.deadlineRaw, lateGraceHours, assignment.timezone, assignment.submittedAt)
+          return (
           <div key={assignment.id} className="card-clean overflow-hidden flex flex-col">
             <div className="p-6 border-b border-slate-100">
               <div className="flex justify-between items-start mb-4">
@@ -273,8 +279,9 @@ export default function SiswaAssignmentsPage() {
               <div className="flex flex-wrap items-center gap-4 mb-4">
                 <div className="flex items-center text-sm text-slate-600 bg-slate-50 p-2.5 rounded-md border border-slate-100 w-fit">
                   <AlertCircle className="w-4 h-4 mr-2 text-slate-400" />
-                  Batas Waktu: <strong className="ml-1 text-e17-dark">{assignment.deadline}</strong>
+                  Batas Waktu: <strong className="ml-1 text-e17-dark">{deadline.label}</strong>
                 </div>
+                {deadline.notice && <span className="text-sm font-semibold text-amber-800">{deadline.notice}</span>}
                 {assignment.pdfUrl && (
                   <a href={assignment.pdfUrl} target="_blank" rel="noreferrer" className="flex items-center text-sm text-e17-navy font-bold bg-blue-50 p-2.5 rounded-md border border-blue-100 hover:bg-blue-100 transition-colors w-fit">
                     <FileText className="w-4 h-4 mr-2" />
@@ -290,7 +297,7 @@ export default function SiswaAssignmentsPage() {
 
             <div className="p-6 bg-slate-50/50 flex-1">
               {assignment.status === "pending" ? (
-                new Date() > new Date(assignment.deadlineRaw) ? (
+                deadline.closed ? (
                   <div className="text-center p-8 bg-rose-50 rounded-xl border border-rose-200">
                     <AlertCircle className="w-10 h-10 text-rose-500 mx-auto mb-3" />
                     <h3 className="font-bold text-rose-700">Waktu Pengumpulan Habis</h3>
@@ -428,7 +435,8 @@ export default function SiswaAssignmentsPage() {
               )}
             </div>
           </div>
-        ))}
+          )
+        })}
       </div>
     </div>
   )

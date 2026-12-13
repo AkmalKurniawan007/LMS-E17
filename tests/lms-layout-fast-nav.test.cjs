@@ -21,7 +21,7 @@ function harness() {
   global.window = { location: { href: '' } };
   const h = { values: [], effects: [], pending: [], index: 0, dirty: true, pathname: '/siswa', user: { id: 'u' }, authError: null,
     users: [{ id: 'u', role: 'siswa', full_name: 'N' }], enrollments: [{ id: 'e', tier: 'complete', status: 'aktif' }],
-    usersFail: null, authCallback: null, reads: 0 };
+    usersFail: null, authCallback: null, reads: 0, projections: [] };
   const hooks = {
     useState(initial) { const i = h.index++; if (!(i in h.values)) h.values[i] = initial;
       return [h.values[i], v => { const n = typeof v === 'function' ? v(h.values[i]) : v; if (!Object.is(n, h.values[i])) { h.values[i] = n; h.dirty = true; } }]; },
@@ -30,7 +30,9 @@ function harness() {
       if (!old || deps.some((d, j) => !Object.is(d, old.deps[j]))) h.pending.push({ i, fn, deps }); },
   };
   hooks.useLayoutEffect = hooks.useEffect;
-  const query = table => { const chain = { select: () => chain, eq: () => chain,
+  const query = table => { const chain = {
+    select: fields => { if (table === 'global_settings') h.projections.push(fields); return chain; }, eq: () => chain,
+    maybeSingle: async () => ({ data: { institutionName: 'Academy', accentColor: '#000000', logoUrl: 'http://invalid' } }),
     single: async () => table === 'users' ? (h.usersFail ? h.usersFail() : { data: h.users[0], error: null }) : null,
     then: (a, b) => Promise.resolve({ data: h.enrollments, error: null }).then(a, b) }; return chain; };
   const client = { from: query, auth: {
@@ -46,6 +48,7 @@ function harness() {
     if (name === '@/components/layout/sidebar') return { Sidebar: 'Sidebar' };
     if (name === '@/components/layout/topbar') return { Topbar: 'Topbar' };
     if (name === '@/lib/access-tier') return tier;
+    if (name === '@/lib/app-settings') return load('src/lib/app-settings.ts', n => { throw Error(n); });
     if (name === '@/lib/lms-auth-redirect') return { sanitizeLmsAreaNextPath: p => p };
     if (name === '@/app/(lms)/actions') return { checkAndSyncStudentRole: async () => {} };
     if (name === '@/lib/enrollment-authority-actions') return { getOwnedClassEnrollments: async () => ({ data: [], error: null }) };
@@ -61,6 +64,15 @@ function harness() {
   return h;
 }
 async function ready() { const h = harness(); await h.flush(); assert.equal(h.page().length, 1); return h; }
+test('branding reads only public keys once and reuses validated settings on navigation', async () => {
+  const h = await ready();
+  h.navigate('/siswa/courses'); await h.flush();
+  assert.deepEqual(h.projections.map(s => s.replaceAll(' ', '')), ['data->institutionName,data->contactEmail,data->logoUrl,data->accentColor']);
+  assert.equal(h.tree.props.style['--lms-on-accent'], '#fff');
+  const branding = h.nodes(n => n.type === 'Sidebar')[0].props.branding;
+  assert.equal(branding.institutionName, 'Academy');
+  assert.equal(branding.logoUrl, '');
+});
 const realNow = Date.now;
 const withNow = fn => async () => { try { await fn(); } finally { Date.now = realNow; } };
 

@@ -73,7 +73,7 @@ function LoginForm() {
           <Clock className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
           <div>
             <p className="font-bold">Sesi Anda Telah Berakhir</p>
-            <p className="mt-0.5 text-xs text-amber-700">Tidak ada aktivitas selama 12 jam. Silakan masuk kembali untuk melanjutkan.</p>
+            <p className="mt-0.5 text-xs text-amber-700">Sesi berakhir karena tidak ada aktivitas. Silakan masuk kembali untuk melanjutkan.</p>
           </div>
         </div>
       )}

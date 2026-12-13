@@ -11,6 +11,7 @@ type Tab = 'umum' | 'keamanan' | 'notifikasi' | 'tema'
 export default function AdminSettingsPage() {
   const [isLoading, setIsLoading] = React.useState(true)
   const [isSaving, setIsSaving] = React.useState(false)
+  const [version, setVersion] = React.useState<string | null>()
   const [activeTab, setActiveTab] = React.useState<Tab>('umum')
   
   const [settings, setSettings] = React.useState<SystemSettings>({
@@ -19,18 +20,15 @@ export default function AdminSettingsPage() {
     minAttendance: 80,
     timezone: 'Asia/Jakarta',
     passingGrade: 70,
-    gracePeriodHours: 24,
+    lateGraceHours: 0,
     maintenanceMode: false,
-    sessionTimeoutMinutes: 60,
-    maxActiveDevices: 2,
-    primaryColor: '#1e3a8a',
+    idleTimeoutMinutes: 720,
+    accentColor: '',
     logoUrl: '',
     weightAttendance: 10,
     weightTaskAndQuiz: 40,
     weightProject: 50,
     maxQuizRetries: 3,
-    defaultCertificateUrl: '',
-    requirePortfolioValidation: true,
     officeName: '',
     officeAddress: '',
     officeMapsUrl: ''
@@ -38,37 +36,44 @@ export default function AdminSettingsPage() {
 
   React.useEffect(() => {
     async function loadSettings() {
-      const data = await getSettings()
-      setSettings(data)
+      const data = await getSettings().catch(() => null)
+      if (!active) return
+      if (data) {
+        setSettings(data.settings)
+        setVersion(data.version)
+      }
       setIsLoading(false)
     }
+    let active = true
     loadSettings()
+    return () => { active = false }
   }, [])
 
   const handleSave = async () => {
+    if (version === undefined || isSaving) return
     const mapsUrl = (settings.officeMapsUrl ?? '').trim()
     if (mapsUrl && !isValidMapsUrl(mapsUrl)) { alert("Link Google Maps kantor tidak valid (harus https dari Google Maps)."); return }
     setIsSaving(true)
     const sanitized = {
       ...settings,
-      gracePeriodHours: Number(settings.gracePeriodHours) || 0,
+      lateGraceHours: Number(settings.lateGraceHours),
       minAttendance: Number(settings.minAttendance) || 0,
       passingGrade: Number(settings.passingGrade) || 0,
       maxQuizRetries: Number(settings.maxQuizRetries) || 0,
       weightAttendance: Number(settings.weightAttendance) || 0,
       weightTaskAndQuiz: Number(settings.weightTaskAndQuiz) || 0,
       weightProject: Number(settings.weightProject) || 0,
-      sessionTimeoutMinutes: Number(settings.sessionTimeoutMinutes) || 0,
-      maxActiveDevices: Number(settings.maxActiveDevices) || 0,
+      idleTimeoutMinutes: Number(settings.idleTimeoutMinutes),
     }
-    const result = await updateSettings(sanitized)
+    const result = await updateSettings(sanitized, version).catch(() => null)
     setIsSaving(false)
-    if (result.success) {
+    if (result?.success && result.version) {
+      setVersion(result.version)
       const { logAction } = await import('@/utils/logger-actions')
       await logAction('admin', 'Ubah Pengaturan Global', `Mengubah Nama Institusi menjadi ${settings.institutionName}`)
       alert("Pengaturan berhasil disimpan!")
     } else {
-      alert("Gagal menyimpan pengaturan.")
+      alert(result?.error || "Gagal menyimpan pengaturan.")
     }
   }
 
@@ -102,7 +107,7 @@ export default function AdminSettingsPage() {
             variant="orange" 
             className="font-bold shadow-sm" 
             onClick={handleSave} 
-            disabled={isSaving || isLoading || ((settings.weightAttendance || 0) + (settings.weightTaskAndQuiz || 0) + (settings.weightProject || 0) !== 100)}
+            disabled={isSaving || isLoading || version === undefined || ((settings.weightAttendance || 0) + (settings.weightTaskAndQuiz || 0) + (settings.weightProject || 0) !== 100)}
           >
             {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />} 
             {isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
@@ -128,6 +133,8 @@ export default function AdminSettingsPage() {
               <div className="py-12 flex justify-center items-center text-slate-400">
                 <Loader2 className="w-8 h-8 animate-spin" />
               </div>
+            ) : version === undefined ? (
+              <p role="alert" className="text-sm text-red-700">Pengaturan gagal dimuat. Muat ulang halaman untuk mencoba lagi.</p>
             ) : (
               <div className="space-y-6">
                 
@@ -145,6 +152,7 @@ export default function AdminSettingsPage() {
                           onChange={(e) => setSettings({...settings, institutionName: e.target.value})}
                           className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
                         />
+                        <p className="text-xs text-slate-500 mt-1">Nama pengirim email sistem dan institusi di bagian bawah LMS.</p>
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">Email Kontak Utama</label>
@@ -154,21 +162,25 @@ export default function AdminSettingsPage() {
                           onChange={(e) => setSettings({...settings, contactEmail: e.target.value})}
                           className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
                         />
+                        <p className="text-xs text-slate-500 mt-1">Kontak di bagian bawah email dan LMS, bukan alamat pengirim.</p>
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">Nama Kantor</label>
                         <input type="text" value={settings.officeName ?? ''} onChange={(e) => setSettings({...settings, officeName: e.target.value})}
                           className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" />
+                        <p className="text-xs text-slate-500 mt-1">Nama lokasi untuk sesi tatap muka di kantor.</p>
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">Alamat Kantor</label>
                         <input type="text" value={settings.officeAddress ?? ''} onChange={(e) => setSettings({...settings, officeAddress: e.target.value})}
                           className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" />
+                        <p className="text-xs text-slate-500 mt-1">Alamat yang dilihat peserta sesi di kantor.</p>
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">Link Google Maps Kantor</label>
                         <input type="url" value={settings.officeMapsUrl ?? ''} onChange={(e) => setSettings({...settings, officeMapsUrl: e.target.value})} placeholder="https://maps.app.goo.gl/..."
                           className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" />
+                        <p className="text-xs text-slate-500 mt-1">Petunjuk arah ke kantor untuk peserta.</p>
                         {settings.officeMapsUrl && !isValidMapsUrl(settings.officeMapsUrl.trim()) && <p className="text-xs text-red-600 mt-1">Link harus https dari Google Maps.</p>}
                       </div>
                     </div>
@@ -178,13 +190,14 @@ export default function AdminSettingsPage() {
                         <label className="block text-sm font-medium text-slate-700 mb-1">Zona Waktu Default</label>
                         <select 
                           value={settings.timezone}
-                          onChange={(e) => setSettings({...settings, timezone: e.target.value})}
+                          onChange={(e) => setSettings({...settings, timezone: e.target.value as SystemSettings['timezone']})}
                           className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy"
                         >
                           <option value="Asia/Jakarta">WIB (Asia/Jakarta)</option>
                           <option value="Asia/Makassar">WITA (Asia/Makassar)</option>
                           <option value="Asia/Jayapura">WIT (Asia/Jayapura)</option>
                         </select>
+                        <p className="text-xs text-slate-500 mt-1">Pilihan awal saat membuat batch baru.</p>
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">Toleransi Keterlambatan Tugas</label>
@@ -192,13 +205,15 @@ export default function AdminSettingsPage() {
                           <input 
                             type="number" 
                             placeholder="0"
-                            value={settings.gracePeriodHours ?? ''}
+                            min={0} max={168} aria-label="Toleransi keterlambatan dalam jam"
+                            value={settings.lateGraceHours}
                             onFocus={(e) => e.target.select()}
-                            onChange={(e) => setSettings({...settings, gracePeriodHours: e.target.value === '' ? ('' as any) : (parseInt(e.target.value) || 0)})}
+                            onChange={(e) => setSettings({...settings, lateGraceHours: Number(e.target.value)})}
                             className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy pr-12" 
                           />
                           <span className="absolute right-3 top-2.5 text-sm text-slate-500">Jam</span>
                         </div>
+                        <p className="text-xs text-slate-500 mt-1">Tambahan 0–168 jam setelah tenggat. Tugas tetap ditandai terlambat.</p>
                       </div>
                     </div>
 
@@ -213,6 +228,7 @@ export default function AdminSettingsPage() {
                           onChange={(e) => setSettings({...settings, minAttendance: e.target.value === '' ? ('' as any) : (parseInt(e.target.value) || 0)})}
                           className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
                         />
+                        <p className="text-xs text-slate-500 mt-1">Persentase kehadiran minimum untuk lulus.</p>
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">KKM / Nilai Kelulusan Minimal</label>
@@ -224,6 +240,7 @@ export default function AdminSettingsPage() {
                           onChange={(e) => setSettings({...settings, passingGrade: e.target.value === '' ? ('' as any) : (parseInt(e.target.value) || 0)})}
                           className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
                         />
+                        <p className="text-xs text-slate-500 mt-1">Nilai akhir minimum untuk lulus.</p>
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">Maksimal Pengulangan Kuis</label>
@@ -231,6 +248,7 @@ export default function AdminSettingsPage() {
                           <input 
                             type="number" 
                             placeholder="0"
+                            min={1} max={20}
                             value={settings.maxQuizRetries ?? ''}
                             onFocus={(e) => e.target.select()}
                             onChange={(e) => setSettings({...settings, maxQuizRetries: e.target.value === '' ? ('' as any) : (parseInt(e.target.value) || 0)})}
@@ -238,6 +256,7 @@ export default function AdminSettingsPage() {
                           />
                           <span className="absolute right-3 top-2.5 text-sm text-slate-500">Kali</span>
                         </div>
+                        <p className="text-xs text-slate-500 mt-1">Bawaan 1–20 kali untuk kuis baru atau tanpa batas khusus, kecuali BNSP.</p>
                       </div>
                     </div>
 
@@ -260,6 +279,7 @@ export default function AdminSettingsPage() {
                             />
                             <span className="absolute right-3 top-2 text-sm text-slate-500">%</span>
                           </div>
+                          <p className="text-xs text-slate-500 mt-1">Porsi kehadiran dalam nilai akhir.</p>
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 mb-1">Bobot Evaluasi Rutin (Tugas/Quiz)</label>
@@ -274,6 +294,7 @@ export default function AdminSettingsPage() {
                             />
                             <span className="absolute right-3 top-2 text-sm text-slate-500">%</span>
                           </div>
+                          <p className="text-xs text-slate-500 mt-1">Porsi tugas dan kuis dalam nilai akhir.</p>
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 mb-1">Bobot Project Akhir</label>
@@ -288,6 +309,7 @@ export default function AdminSettingsPage() {
                             />
                             <span className="absolute right-3 top-2 text-sm text-slate-500">%</span>
                           </div>
+                          <p className="text-xs text-slate-500 mt-1">Porsi proyek dalam nilai akhir.</p>
                         </div>
                       </div>
                       {(() => {
@@ -313,25 +335,11 @@ export default function AdminSettingsPage() {
                         />
                         <div>
                           <span className="block text-sm font-bold text-red-800">Mode Maintenance</span>
-                          <span className="block text-xs text-red-600">Aktifkan untuk menutup akses siswa dan mentor sementara waktu.</span>
+                          <span className="block text-xs text-red-600">Tutup sementara Course dan LMS untuk semua orang kecuali Admin. Perubahan berlaku dalam sekitar 1 menit.</span>
                         </div>
                       </label>
                     </div>
 
-                    <div className="pt-2">
-                      <label className="flex items-center space-x-3 bg-blue-50 p-4 rounded-lg border border-blue-100">
-                        <input 
-                          type="checkbox" 
-                          checked={settings.requirePortfolioValidation}
-                          onChange={(e) => setSettings({...settings, requirePortfolioValidation: e.target.checked})}
-                          className="h-5 w-5 rounded border-blue-300 text-blue-600 focus:ring-blue-600"
-                        />
-                        <div>
-                          <span className="block text-sm font-bold text-blue-800">Wajibkan Validasi Mentor untuk Portofolio</span>
-                          <span className="block text-xs text-blue-600">Jika mati, portofolio siswa langsung dipublikasi tanpa menunggu persetujuan.</span>
-                        </div>
-                      </label>
-                    </div>
                   </div>
                 )}
 
@@ -347,26 +355,15 @@ export default function AdminSettingsPage() {
                           <input 
                             type="number" 
                             placeholder="0"
-                            value={settings.sessionTimeoutMinutes ?? ''}
+                            min={15} max={10080} aria-label="Sesi kedaluwarsa dalam menit"
+                            value={settings.idleTimeoutMinutes}
                             onFocus={(e) => e.target.select()}
-                            onChange={(e) => setSettings({...settings, sessionTimeoutMinutes: e.target.value === '' ? ('' as any) : (parseInt(e.target.value) || 0)})}
+                            onChange={(e) => setSettings({...settings, idleTimeoutMinutes: Number(e.target.value)})}
                             className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy pr-16" 
                           />
                           <span className="absolute right-3 top-2.5 text-sm text-slate-500">Menit</span>
                         </div>
-                        <p className="text-xs text-slate-500 mt-1">Pengguna akan otomatis logout jika tidak ada aktivitas.</p>
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Maksimal Perangkat Aktif</label>
-                        <input 
-                          type="number" 
-                          placeholder="0"
-                          value={settings.maxActiveDevices ?? ''}
-                          onFocus={(e) => e.target.select()}
-                          onChange={(e) => setSettings({...settings, maxActiveDevices: e.target.value === '' ? ('' as any) : (parseInt(e.target.value) || 0)})}
-                          className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
-                        />
-                        <p className="text-xs text-slate-500 mt-1">Batas perangkat yang bisa login bersamaan per akun.</p>
+                        <p className="text-xs text-slate-500 mt-1">Keluar otomatis setelah {Math.floor(settings.idleTimeoutMinutes / 60)} jam {settings.idleTimeoutMinutes % 60} menit tanpa aktivitas. Batas 15 menit–7 hari, bawaan 12 jam.</p>
                       </div>
                     </div>
                   </div>
@@ -396,18 +393,20 @@ export default function AdminSettingsPage() {
                         <div className="flex items-center gap-3">
                           <input 
                             type="color" 
-                            value={settings.primaryColor}
-                            onChange={(e) => setSettings({...settings, primaryColor: e.target.value})}
+                            aria-label="Pilih warna aksen LMS"
+                            value={/^#[a-f0-9]{6}$/i.test(settings.accentColor) ? settings.accentColor : '#ffd400'}
+                            onChange={(e) => setSettings({...settings, accentColor: e.target.value})}
                             className="h-10 w-20 rounded cursor-pointer border border-slate-300" 
                           />
                           <input 
                             type="text" 
-                            value={settings.primaryColor}
-                            onChange={(e) => setSettings({...settings, primaryColor: e.target.value})}
+                            aria-label="Kode warna aksen LMS" placeholder="Bawaan"
+                            value={settings.accentColor}
+                            onChange={(e) => setSettings({...settings, accentColor: e.target.value})}
                             className="flex h-10 flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy font-mono" 
                           />
                         </div>
-                        <p className="text-xs text-slate-500 mt-2">Warna yang digunakan untuk tombol dan elemen sorotan utama.</p>
+                        <p className="text-xs text-slate-500 mt-2">Warna aksen LMS (#RRGGBB). Kosongkan untuk menggunakan warna bawaan.</p>
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">Logo Institusi URL</label>
@@ -418,23 +417,13 @@ export default function AdminSettingsPage() {
                           onChange={(e) => setSettings({...settings, logoUrl: e.target.value})}
                           className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
                         />
-                        {settings.logoUrl && (
+                        <p className="text-xs text-slate-500 mt-1">Logo di menu dan halaman masuk LMS. Gunakan HTTPS atau kosongkan untuk logo bawaan.</p>
+                        {settings.logoUrl.startsWith('https://') && (
                           <div className="mt-3 p-3 border border-slate-200 rounded-md bg-slate-50 flex justify-center">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={settings.logoUrl} alt="Logo Preview" className="max-h-12 object-contain" />
                           </div>
                         )}
-                      </div>
-                      <div className="md:col-span-2">
-                        <label className="block text-sm font-medium text-slate-700 mb-1">URL Template Sertifikat Default</label>
-                        <input 
-                          type="text" 
-                          placeholder="https://example.com/certificate-template.png"
-                          value={settings.defaultCertificateUrl}
-                          onChange={(e) => setSettings({...settings, defaultCertificateUrl: e.target.value})}
-                          className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy" 
-                        />
-                        <p className="text-xs text-slate-500 mt-2">Gambar desain sertifikat yang digunakan jika kelas tidak memiliki desain sendiri.</p>
                       </div>
                     </div>
                   </div>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, Archivo, JetBrains_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import { getLocale } from "next-intl/server";
+import { getAppSettings } from "@/lib/app-settings.server";
 import { getSiteUrl } from "@/lib/seo";
 import IdleSessionWatcher from "@/components/session/IdleSessionWatcher";
 import "./globals.css";
@@ -32,7 +33,7 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Locale dari next-intl (marketing /en -> "en"); halaman LMS jatuh ke default "id".
-  const locale = await getLocale();
+  const [locale, { idleTimeoutMinutes }] = await Promise.all([getLocale(), getAppSettings()]);
   return (
     <html
       lang={locale}
@@ -40,7 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       className={`${plusJakarta.variable} ${archivo.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body suppressHydrationWarning className="min-h-full flex flex-col font-sans">
-        <IdleSessionWatcher />
+        <IdleSessionWatcher idleTimeoutMinutes={idleTimeoutMinutes} />
         {children}
         <Toaster position="top-right" richColors />
       </body>

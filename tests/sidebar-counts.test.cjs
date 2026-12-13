@@ -134,7 +134,7 @@ function mentorLink(counts, href) {
     '@/lib/access-tier': accessTier,
     '@/app/(lms)/sidebar-counts': { getSidebarCounts: async () => counts },
   });
-  return renderToStaticMarkup(React.createElement(Sidebar, { role: 'Mentor' }))
+  return renderToStaticMarkup(React.createElement(Sidebar, { role: 'Mentor', branding: {} }))
     .split(`<a href="${href}"`)[1].split('</a>')[0];
 }
 

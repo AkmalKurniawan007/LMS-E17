@@ -62,6 +62,7 @@ function editor(kind, status = 'pending', timezone = 'WITA') {
     } }; },
   }) };
   const mocks = {
+    '@/lib/academic-settings-context': { useAcademicSettings: () => ({ maxQuizRetries: 3 }) },
     react: mockReact, 'next/link': 'a', 'lucide-react': new Proxy({}, { get: (_, icon) => `icon-${icon}` }),
     '@/components/ui/button': { Button: 'button' }, '@/components/ui/input': { Input: 'input' },
     '@/utils/supabase/client': { createClient: () => db }, 'react-datepicker': 'date-picker',

@@ -39,12 +39,22 @@
   --color-e17-navy: #0F172A;
   --color-e17-navy-hover: #1E293B;
   --color-e17-navy-active: #0B1120;
-  --color-e17-primary: #FFD400;
   --color-e17-dark: #1E293B;
   
   --font-sans: var(--font-plus-jakarta), 'Plus Jakarta Sans', Arial, sans-serif;
   --font-display: var(--font-archivo), 'Archivo', sans-serif;
   --font-mono: var(--font-jetbrains-mono), 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+/* Keep this token out of @theme inline so LMS descendants inherit the override. */
+@theme {
+  --color-e17-primary: #FFD400;
+}
+
+[data-lms-accent] .bg-e17-primary,
+[data-lms-accent] .hover\:bg-e17-primary:hover {
+  background-color: var(--color-e17-primary);
+  color: var(--lms-on-accent);
 }
 
 :root {

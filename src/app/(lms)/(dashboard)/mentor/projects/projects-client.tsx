@@ -193,6 +193,7 @@ export default function ProjectsClient({ initialSubmissions }: ProjectsClientPro
                     <td className="px-6 py-4 text-center">
                       <p className="text-slate-700 font-medium text-xs">{sub.time}</p>
                       <p className="text-[10px] text-slate-400 mt-0.5">{sub.submittedAt}</p>
+                      {sub.isLate && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">Terlambat</span>}
                     </td>
                     <td className="px-6 py-4 text-center">
                       <span className={`inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${

@@ -9,6 +9,7 @@ import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
 import { adminMeetingLinkUpdate, formatSessionDate, sessionDateToStorage, sessionDateToken } from "../../session-schedule"
 import { SessionLocation, SessionLocationFields } from "@/components/SessionLocation"
+import { useAcademicSettings } from '@/lib/academic-settings-context'
 import { buildLocationPayload } from "@/lib/session-location"
 
 export default function AdminSessionDetailPage({
@@ -17,6 +18,7 @@ export default function AdminSessionDetailPage({
   params: Promise<{ batchId: string, sessionId: string }>
 }) {
   const { batchId, sessionId } = use(params)
+  const { maxQuizRetries } = useAcademicSettings()
   const supabase = createClient()
   
   const [activeTab, setActiveTab] = React.useState<"info" | "materials" | "attendance">("info")
@@ -526,7 +528,7 @@ export default function AdminSessionDetailPage({
                                   <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 rounded uppercase">BNSP</span>
                                 )}
                               </div>
-                              <p className="text-xs text-slate-500 mt-0.5">KUM: {quiz.passing_grade} | Max Percobaan: {quiz.max_retries}x</p>
+                              <p className="text-xs text-slate-500 mt-0.5">KUM: {quiz.passing_grade} | Max Percobaan: {quiz.is_bnsp && quiz.max_retries == null ? '–' : `${quiz.max_retries ?? maxQuizRetries}x`}</p>
                             </div>
                           </div>
                           <div className="mt-3 sm:mt-0 flex items-center gap-3">

@@ -8,7 +8,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/utils/supabase/client"
 
+import { useAcademicSettings } from '@/lib/academic-settings-context'
+
 function CreateBatchForm() {
+  const { batchTimezone } = useAcademicSettings()
   const router = useRouter()
   const searchParams = useSearchParams()
   const preselectedProgramId = searchParams.get('programId') || ""
@@ -25,7 +28,7 @@ function CreateBatchForm() {
     mentor_id: "",
     start_date: "",
     end_date: "",
-    timezone: "WIB",
+    timezone: batchTimezone as string,
     quiz_weight: 40,
     task_weight: 60
   })

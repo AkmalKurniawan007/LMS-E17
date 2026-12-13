@@ -23,10 +23,11 @@ function fixture(configured) {
     text: 'secret-token/body', html: '<p>secret-token/body</p>',
   }
   const transport = { sendMail: async (data) => {
-    assert.equal(data.text, payload.text)
+    assert.ok(data.text.startsWith(payload.text))
     throw new Error(`rejected ${data.to} ${data.text}`)
   } }
   const fakeRequire = (key) => {
+    if (key === '@/lib/app-settings.server') return { getAppSettings: async () => ({ institutionName: 'Fixture', contactEmail: 'help@example.invalid' }) }
     assert.equal(key, 'nodemailer')
     return { createTransport: () => transport }
   }
@@ -58,7 +59,7 @@ test('pemanggil lama mempertahankan perilaku simulasi tanpa logSafe', async () =
   assert.ok(f.logs.some((line) => line.includes(f.payload.subject)))
 })
 
-function invitation({ origin = 'https://e17.example.invalid', token = 'synthetic_proof', receipt = { success: true } } = {}) {
+function invitation({ service, origin = 'https://e17.example.invalid', token = 'synthetic_proof', receipt = { success: true } } = {}) {
   const userId = '00000000-0000-4000-8000-000000000001'
   const email = 'test@example.invalid'
   const messages = [], requests = [], states = []
@@ -78,18 +79,44 @@ function invitation({ origin = 'https://e17.example.invalid', token = 'synthetic
   const mocks = {
     'server-only': {},
     '@/lib/password-recovery': helpers,
-    '@/lib/email-service': { sendEmail: async (message) => { messages.push(message); return receipt } },
+    '@/lib/email-service': service ?? { sendEmail: async (message) => { messages.push(message); return receipt } },
     '@/lib/sensitive-read-auth.server': { isStrictUuid: (value) => value === userId },
     '@/utils/supabase/admin': { createAdminClient: () => ({ auth: { admin } }) },
   }
   const exports = {}
-  bootcampInvite((key) => { assert.ok(Object.hasOwn(mocks, key), key); return mocks[key] }, exports,
-    { env: { NEXT_PUBLIC_SITE_URL: origin, NODE_ENV: 'production' } })
+  const resolve = key => { assert.ok(Object.hasOwn(mocks, key), key); return mocks[key] }
+  const process = { env: { NEXT_PUBLIC_SITE_URL: origin, NODE_ENV: 'production' } }
+  bootcampInvite(resolve, exports, process)
+  if (service) compile('account-setup-email.server.ts')(resolve, exports, process)
   const query = {
     select: () => query, eq: () => query, limit: () => query,
     maybeSingle: async () => ({ error: null, data: { enrollment_id: userId } }),
   }
-  return { run: () => exports.sendBootcampPasswordInvite({ from: () => query }, userId), messages, requests, states }
+  return { run: () => exports.sendBootcampPasswordInvite({ from: () => query }, userId), messages, requests, states,
+    setup: () => exports.sendAccountSetupEmail(admin, userId, email) }
+}
+
+for (const flow of ['setup', 'bootcamp']) {
+  test(`SMTP ${flow}: satu kontak per format tanpa mengubah tombol dan bukti`, async () => {
+    const service = {}, sent = []
+    const mocks = {
+      '@/lib/app-settings.server': { getAppSettings: async () => ({ institutionName: 'A & B', contactEmail: 'help@example.invalid' }) },
+      nodemailer: { createTransport: () => ({ sendMail: async mail => { sent.push(mail); return {} } }) },
+    }
+    emailService(key => mocks[key], service, { env: { SMTP_HOST: 'fixture', SMTP_USER: 'fixture', SMTP_PASS: 'fixture' } }, console)
+    const f = invitation({ service })
+    assert.equal(await (flow === 'setup' ? f.setup() : f.run()), 'sent')
+    assert.equal(sent.length, 1)
+    const { html, text } = sent[0]
+    const link = `https://e17.example.invalid/update-password?token_hash=synthetic_proof&type=recovery&context=lms&locale=id&flow=${flow}`
+    assert.ok(html.includes(`href="${link.replaceAll('&', '&amp;')}"`))
+    assert.ok(text.includes(`Buat Kata Sandi: ${link}`))
+    assert.equal(html.split('>Buat Kata Sandi</a>').length, 2)
+    assert.equal(html.split('A &amp; B').length, 2)
+    assert.equal(html.split('>help@example.invalid</a>').length, 2)
+    assert.equal(text.split('A & B').length, 2)
+    assert.equal(text.split('help@example.invalid').length, 2)
+  })
 }
 
 test('undangan Bootcamp punya identitas, satu tombol, teks biasa, dan tautan LMS recovery bertanda', async () => {

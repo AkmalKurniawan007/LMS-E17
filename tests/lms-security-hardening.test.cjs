@@ -81,7 +81,7 @@ function fakeDb(rows, writes) {
   };
 }
 
-function load(file, { user = null, rows = seed() } = {}) {
+function load(file, { user = null, rows = seed(), lateGraceHours = 0 } = {}) {
   const writes = [];
   const db = fakeDb(rows, writes);
   const session = Object.assign(fakeDb(rows, writes), {
@@ -89,6 +89,7 @@ function load(file, { user = null, rows = seed() } = {}) {
   });
   const stubs = {
     'server-only': {},
+    '@/lib/app-settings.server': { getAppSettings: async () => ({ lateGraceHours }) },
     'next/cache': { revalidatePath() {} },
     'next/server': {
       NextResponse: {
@@ -128,6 +129,23 @@ const LOGGER = 'src/utils/logger-actions.ts';
 const FINAL_ACTION = 'src/app/(lms)/(dashboard)/siswa/assignments/bnsp-actions.ts';
 const ROSTER = 'src/app/(lms)/(dashboard)/mentor/batches/[batchId]/actions.ts';
 const FINAL_TASK = '11111111-1111-4111-8111-111111111111';
+
+test('batas toleransi tugas inklusif, nol mempertahankan tenggat asli', async t => {
+  const deadline = '2026-12-12T10:00:00Z';
+  let now;
+  t.mock.method(Date, 'now', () => now);
+  for (const lateGraceHours of [0, 2]) {
+    for (const delta of [-1, 0, 1]) {
+      now = Date.parse(deadline) + lateGraceHours * 3600000 + delta;
+      const rows = stage4Rows('complete');
+      rows.tasks.at(-1).deadline = deadline;
+      const h = load(FINAL_ACTION, { user: S1, rows, lateGraceHours });
+      const result = await h.mod.submitFinalProject(FINAL_TASK, 'Jawaban', 'text');
+      assert.equal(result.success, delta <= 0);
+      assert.equal(h.writes.length, delta <= 0 ? 1 : 0);
+    }
+  }
+});
 
 function stage4Rows(tier, status = 'aktif') {
   const rows = seed();
@@ -215,6 +233,16 @@ function reviewRows(file, tier = 'complete') {
 for (const file of [ASSIGN, PROJECT]) {
   const label = file.includes('projects') ? 'proyek' : 'tugas';
   const as = (user) => load(file, { user, rows: reviewRows(file) });
+  test(`badge terlambat (${label}) hanya setelah tenggat`, async () => {
+    const rows = reviewRows(file);
+    const sub = rows.task_submissions[0];
+    sub.tasks.deadline = '2026-12-12T10:00:00Z';
+    for (const [time, late] of [['10:00:00', false], ['10:00:01', true]]) {
+      sub.submitted_at = `2026-12-12T${time}Z`;
+      const list = await load(file, { user: M1, rows }).mod.getMentorSubmissions();
+      assert.equal(list.find(row => row.id === sub.id).isLate, late);
+    }
+  });
   test(`gradeSubmission (${label}): mentor batch lain ditolak tanpa menulis apa pun`, async () => {
     const h = as(M1);
     const r = await h.mod.gradeSubmission(SUB2, 90, 'bagus');

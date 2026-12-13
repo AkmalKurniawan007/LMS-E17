@@ -40,6 +40,7 @@ function harness({ quiz = {}, attempts = [], capability = true, user = USER, ins
   const session = { auth: { getUser: async () => ({ data: { user: user ? { id: user } : null }, error: null }) } };
   const capCalls = [];
   const mods = {
+    '@/lib/app-settings.server': { getAppSettings: async () => ({ maxQuizRetries: 1 }) },
     '@/utils/supabase/server': { createClient: async () => session },
     '@/utils/supabase/admin': { createAdminClient: () => service },
     '@/lib/access-tier.server': { requireCapability: async (...args) => { capCalls.push(args); if (!capability) throw Error('UNAUTHORIZED_NO_ACCESS'); return { tier: 'complete', enrollmentId: 'e1' }; } },
@@ -69,6 +70,16 @@ test('nilai dihitung di server dari kunci DB dan disimpan sebagai percobaan beri
   assert.equal(r.isPassed, false);
   assert.equal(r.attemptNumber, 2);
   assert.deepEqual(h.inserts[0].row, { quiz_id: QUIZ, user_id: USER, score: 50, is_passed: false, attempt_number: 2 });
+});
+
+test('batas kuis NULL ikut pengaturan, nilai eksplisit tetap berlaku', async () => {
+  for (const max_retries of [null, 3]) {
+    const h = harness({ quiz: { max_retries }, attempts: [{ score: 10 }] });
+    const questions = await h.action.getRegularQuizQuestions(QUIZ);
+    assert.equal(questions.maxRetries, max_retries ?? 1);
+    const r = await h.action.submitQuizAttempt(QUIZ, { q1: 'A' });
+    assert.equal(r.success, max_retries === 3);
+  }
 });
 
 test('jawaban benar semua lulus', async () => {

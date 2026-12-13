@@ -86,7 +86,10 @@ function harness(page) {
     throw Error(`Unexpected purchases server dependency ${name}`);
   };
   const jsx = (type, props, key) => ({ type, props: props || {}, key });
-  const mod = load(pages[page], name => {
+  const mod = load(pages[page], function resolve(name) {
+    if (name === '@/lib/app-settings') return load('src/lib/app-settings.ts', resolve);
+    if (name === '@/lib/academic-settings-context') return { useAcademicSettings: () => ({ lateGraceHours: h.grace ?? 0 }) };
+    if (name === '@/lib/task-deadline') return load('src/lib/task-deadline.ts', resolve);
     if (page === 'purchases' && name === '@/lib/initial-owner-context') return load('src/lib/initial-owner-context.ts',ownerBoundary);
     if (page === 'purchases' && name === './actions') return load('src/app/[locale]/(marketing)/pembeli/kelas-saya/actions.ts',ownerBoundary);
     if (page === 'purchases' && name === '@/lib/payments/midtrans-presentation') return load('src/lib/payments/midtrans-presentation.ts',ownerBoundary);
@@ -184,6 +187,19 @@ test('actual courses: Paket 3 in a different batch does not unlock regular items
   h.dirty = true; await h.flush();
   assert.equal(h.nodes(n => ['/siswa/assignments/taskA', '/siswa/quiz/quizA'].includes(n.props.href)).length, 2);
 });
+test('actual assignments: toleransi WITA dan tanda kiriman terlambat', async () => {
+  for (const submitted of [false, true]) {
+    const h = harness('assignments'); h.grace = 2;
+    const deadline = new Date(Date.now() - 3600000).toISOString();
+    h.tables.enrollments = [en('A', 'complete')];
+    h.tables.sessions = [{ ...session('sA', 'A', [{ ...task('t'), deadline }]), batches: { timezone: 'WITA' } }];
+    if (submitted) h.tables.task_submissions = [{ task_id: 't', user_id: h.user.id, submitted_at: new Date().toISOString() }];
+    await h.flush();
+    assert.match(h.text(), submitted ? /Terlambat/ : /Terlambat \(masih bisa dikumpulkan sampai .* WITA\)/);
+    assert.equal(h.nodes(n => n.type === 'textarea').length, submitted ? 0 : 1);
+  }
+});
+
 test('actual assignments: only batches with effective Paket 3 are queried and rendered', async () => {
   const h = harness('assignments'); h.tables.enrollments = [en('A', 'complete'), en('B', 'expert'), en('legacy', null)];
   h.tables.sessions = [session('sA', 'A', [task('taskA'), task('bnspA', true)]), session('sB', 'B', [task('taskB'), task('bnspB', true)]), session('sL', 'legacy', [task('leak')])];

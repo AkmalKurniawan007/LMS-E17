@@ -4,6 +4,8 @@ import * as React from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { ArrowLeft, UploadCloud, Link as LinkIcon, FileText, CheckCircle2, MessageSquare, Loader2 } from "lucide-react"
+import { useAcademicSettings } from '@/lib/academic-settings-context'
+import { taskDeadline } from '@/lib/task-deadline'
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/utils/supabase/client"
@@ -16,6 +18,7 @@ import { isEnrollmentTier, hasCapability } from '@/lib/access-tier'
 import { ClassFeatureLockedBanner } from '../locked-banner'
 
 export default function AssignmentSubmissionPage() {
+  const { lateGraceHours } = useAcademicSettings()
   const params = useParams()
   const assignmentId = params.assignmentId as string
   const supabase = createClient()
@@ -45,7 +48,7 @@ export default function AssignmentSubmissionPage() {
     // 1. Fetch Task Details
     const { data: task, error: taskError } = await supabase
       .from('tasks')
-      .select('*, sessions(title,batch_id)')
+      .select('*, sessions(title,batch_id,batches(timezone))')
       .eq('id', assignmentId)
       .single()
 
@@ -150,7 +153,7 @@ export default function AssignmentSubmissionPage() {
   }
 
   const isSubmitted = !!submissionData
-  const isPastDeadline = taskData.deadline ? new Date() > new Date(taskData.deadline) : false
+  const deadline = taskDeadline(taskData.deadline, lateGraceHours, taskData.sessions?.batches?.timezone, submissionData?.submitted_at)
   const score = submissionData?.manual_grades ? (Array.isArray(submissionData.manual_grades) ? submissionData.manual_grades[0]?.score : submissionData.manual_grades.score) : null
 
   let parsedSubmissionFileUrl = submissionData?.file_url
@@ -196,9 +199,10 @@ export default function AssignmentSubmissionPage() {
             <h2 className="text-lg font-bold text-gray-900">{taskData.title}</h2>
             <div className="flex items-center space-x-2 text-sm">
               <span className="text-gray-500">Batas Waktu:</span>
-              <span className="font-semibold text-red-600">{new Date(taskData.deadline).toLocaleString('id-ID')}</span>
+              <span className="font-semibold text-red-600">{deadline.label}</span>
             </div>
           </div>
+          {deadline.notice && <p className="mb-3 text-sm font-semibold text-amber-800">{deadline.notice}</p>}
           <div className="prose prose-sm text-gray-600 whitespace-pre-wrap">
             <p>{renderTextWithLinks(taskData.description)}</p>
           </div>
@@ -246,7 +250,7 @@ export default function AssignmentSubmissionPage() {
           </h3>
           
           {!isSubmitted ? (
-            isPastDeadline ? (
+            deadline.closed ? (
               <div className="p-6 bg-rose-50 border border-rose-200 rounded-lg text-center">
                  <h4 className="font-bold text-rose-700 mb-2">Waktu Pengumpulan Habis</h4>
                  <p className="text-sm text-rose-600">Anda sudah tidak bisa mengumpulkan tugas ini karena melewati batas waktu.</p>

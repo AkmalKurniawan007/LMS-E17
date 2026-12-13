@@ -2,7 +2,9 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import {
   SESSION_ACTIVITY_COOKIE_NAME,
-  SESSION_IDLE_TIMEOUT_MS,
+  SESSION_ACTIVITY_MAX_AGE,
+  idleSessionId,
+  sessionActivityTime,
   isSessionIdleExpired,
 } from '@/lib/session-idle'
 import { parseMarketingQueryParams, sanitizeMarketingReturnPath } from '@/lib/marketing-return-path'
@@ -28,7 +30,21 @@ async function birthDateIsMissing(supabase: ReturnType<typeof createServerClient
   return false
 }
 
-export async function updateSession(request: NextRequest) {
+function maintenanceResponse(path: string) {
+  const headers = { 'Retry-After': '60', 'Cache-Control': 'private, no-store' }
+  if (/^\/api(?:\/|$)/.test(path)) {
+    return NextResponse.json({ error: 'Layanan sedang dalam pemeliharaan.' }, { status: 503, headers })
+  }
+  return new NextResponse(`<!doctype html><html lang="id"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1"><title>Pemeliharaan | E17 Course</title>
+    <style>body{margin:0;display:grid;place-items:center;min-height:100vh;background:#f8fafc;color:#0f172a;font:1rem/1.6 system-ui}main{padding:2rem;max-width:34rem}h1{line-height:1.2}</style></head>
+    <body><main><strong>E17 Course</strong><h1>Situs sedang dalam pemeliharaan</h1>
+    <p>Silakan coba lagi beberapa saat nanti.</p></main></body></html>`, {
+    status: 503, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' },
+  })
+}
+
+export async function updateSession(request: NextRequest, { maintenanceMode = false, idleTimeoutMinutes = 720 } = {}) {
   let supabaseResponse = NextResponse.next({
     request,
   })
@@ -66,9 +82,13 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Refresh session if expired - required for Server Components
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const verification = await Promise.resolve().then(() => supabase.auth.getUser())
+    .catch((error: unknown) => ({ data: { user: null }, error }))
+  const authError = verification.error as { name?: string; code?: string; status?: number } | null
+  const unavailable = authError && authError.name !== 'AuthSessionMissingError' &&
+    ![401, 403].includes(authError.status ?? 0) &&
+    !['bad_jwt', 'invalid_jwt', 'session_expired', 'session_not_found', 'refresh_token_not_found', 'refresh_token_already_used'].includes(authError.code ?? '')
+  const user = authError ? null : verification.data.user
 
   // Normalize optional /en or /id locale prefix before classification
   let strippedPath = request.nextUrl.pathname
@@ -100,20 +120,45 @@ export async function updateSession(request: NextRequest) {
   const isBuyerRoute = strippedPath.startsWith('/checkout')
   const isRecoveryPage = request.nextUrl.pathname === '/update-password' || /^\/pembeli\/atur-ulang-password\/?$/.test(strippedPath)
 
-  // Enforce 12-hour inactivity timeout for authenticated users
+  const exempt = /^(?:\/en)?\/pembeli\/atur-ulang-password\/?$/.test(request.nextUrl.pathname) || /^\/(?:login|forgot-password|update-password|auth\/(?:lms-)?callback)\/?$|^\/api\/(?:auth|webhooks|cron)(?:\/|$)/.test(request.nextUrl.pathname)
+  const maintenanceProfile = maintenanceMode && !exempt && user
+    ? await supabase.from('users').select('id, role').eq('id', user.id).single()
+    : null
+  if (maintenanceMode && !exempt && (maintenanceProfile?.error || maintenanceProfile?.data?.role !== 'admin')) {
+    const response = maintenanceResponse(strippedPath)
+    supabaseResponse.cookies.getAll().forEach(cookie => response.cookies.set(cookie))
+    return response
+  }
+
+  // Answer here so polling uses the enforcement policy without refreshing activity.
+  const policyRead = request.method === 'GET' && request.nextUrl.pathname === '/api/session/policy'
+  if (unavailable && (policyRead || isDashboardPage || isBuyerRoute)) {
+    return NextResponse.json({ error: 'Verifikasi sesi sementara tidak tersedia.' }, {
+      status: 503, headers: { 'Cache-Control': 'private, no-store' },
+    })
+  }
+  function policyResponse(active: boolean) {
+    const response = NextResponse.json(active ? { idleTimeoutMinutes } : { expired: true }, {
+      status: active ? 200 : 401, headers: { 'Cache-Control': 'private, no-store' },
+    })
+    supabaseResponse.cookies.getAll().forEach(cookie => response.cookies.set(cookie))
+    return response
+  }
+
+  // Enforce inactivity timeout for authenticated users
   if (user) {
+    const sessionId = idleSessionId((await supabase.auth.getSession?.())?.data.session)
     const lastActivityCookie = request.cookies.get(SESSION_ACTIVITY_COOKIE_NAME)?.value
     const now = Date.now()
 
     if (lastActivityCookie) {
-      const lastActivity = parseInt(lastActivityCookie, 10)
-      if (isSessionIdleExpired(lastActivity, now)) {
-        // Inactivity timeout exceeded (> 12 hours) -> Sign out and redirect
-        await supabase.auth.signOut()
-        if (isRecoveryPage) {
+      const lastActivity = sessionActivityTime(lastActivityCookie, sessionId)
+      if (isSessionIdleExpired(lastActivity, now, idleTimeoutMinutes)) {
+        await supabase.auth.signOut({ scope: 'local' })
+        if (policyRead || isRecoveryPage) {
           // Public recovery must remain reachable, without copying the one-time proof into a login redirect.
           supabaseResponse.cookies.delete(SESSION_ACTIVITY_COOKIE_NAME)
-          return supabaseResponse
+          return policyRead ? policyResponse(false) : supabaseResponse
         }
 
         const redirectUrl = request.nextUrl.clone()
@@ -131,19 +176,21 @@ export async function updateSession(request: NextRequest) {
       }
     }
 
+    if (policyRead) return policyResponse(true)
     // Refresh last activity cookie on response
-    supabaseResponse.cookies.set(SESSION_ACTIVITY_COOKIE_NAME, now.toString(), {
+    supabaseResponse.cookies.set(SESSION_ACTIVITY_COOKIE_NAME, sessionId ? `${now}.${sessionId}` : String(now), {
       path: '/',
       httpOnly: true,
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
-      maxAge: Math.floor(SESSION_IDLE_TIMEOUT_MS / 1000),
+      maxAge: SESSION_ACTIVITY_MAX_AGE,
     })
   } else {
     // If not authenticated, ensure no stale activity cookie remains
-    if (request.cookies.has(SESSION_ACTIVITY_COOKIE_NAME)) {
+    if (!unavailable && request.cookies.has(SESSION_ACTIVITY_COOKIE_NAME)) {
       supabaseResponse.cookies.delete(SESSION_ACTIVITY_COOKIE_NAME)
     }
+    if (policyRead) return policyResponse(false)
   }
 
   if (!user) {
@@ -174,7 +221,7 @@ export async function updateSession(request: NextRequest) {
     if (isMarketingAuthPage && request.method === 'POST') return supabaseResponse
 
     if (isMarketingAuthPage || strippedPath === '/login') {
-      const profile = await supabase.from('users').select('id, role').eq('id', user.id).single()
+      const profile = maintenanceProfile ?? await supabase.from('users').select('id, role').eq('id', user.id).single()
       if (!isLmsProfileReceiptValid(profile, user.id)) {
         const url = request.nextUrl.clone()
         url.searchParams.set('error', 'profile_unavailable')
@@ -230,7 +277,7 @@ export async function updateSession(request: NextRequest) {
 
   // Basic Role-Based Protection for specific routes
   if (user && isDashboardPage) {
-    const { data: userData } = await supabase.from('users').select('role').eq('id', user.id).single()
+    const { data: userData } = maintenanceProfile ?? await supabase.from('users').select('role').eq('id', user.id).single()
     let role = userData?.role
 
     if (!role) {

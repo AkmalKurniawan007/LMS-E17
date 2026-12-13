@@ -7,6 +7,7 @@ import { ArrowLeft, Clock, Calendar, Video, FileText, CheckSquare, Users, Play, 
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/utils/supabase/client"
 import { toast } from "sonner"
+import { useAcademicSettings } from '@/lib/academic-settings-context'
 import QuizBuilderClient from "./quiz-builder-client"
 import { logAction } from "@/utils/logger-actions"
 import { getMentorBatchStudents } from '../../actions'
@@ -37,7 +38,8 @@ export default function MentorSessionDetailPage({
   const [uploadType, setUploadType] = React.useState<"material" | "task" | "quiz">("material")
   const [newMaterial, setNewMaterial] = React.useState({ title: "", type: "pdf", url: "" })
   const [newTask, setNewTask] = React.useState({ title: "", description: "", deadline: "", is_final_project: false, is_bnsp: false })
-  const [newQuiz, setNewQuiz] = React.useState({ title: "", passingGrade: 70, maxRetries: 3, deadline: "", is_bnsp: false })
+  const { maxQuizRetries } = useAcademicSettings()
+  const [newQuiz, setNewQuiz] = React.useState({ title: "", passingGrade: 70, maxRetries: maxQuizRetries, deadline: "", is_bnsp: false })
   const [managingQuizId, setManagingQuizId] = React.useState<string | null>(null)
 
   // Edit states
@@ -218,7 +220,7 @@ export default function MentorSessionDetailPage({
       toast.error("Gagal menambahkan kuis: " + error.message)
     } else {
       toast.success("Kuis berhasil ditambahkan")
-      setNewQuiz({ title: "", passingGrade: 70, maxRetries: 3, deadline: "", is_bnsp: false })
+      setNewQuiz({ title: "", passingGrade: 70, maxRetries: maxQuizRetries, deadline: "", is_bnsp: false })
       setIsAddingMaterial(false)
       fetchSessionData()
     }
@@ -638,7 +640,7 @@ export default function MentorSessionDetailPage({
                         type="checkbox" 
                         id="quiz_is_bnsp"
                         checked={newQuiz.is_bnsp}
-                        onChange={e => setNewQuiz({...newQuiz, is_bnsp: e.target.checked})}
+                        onChange={e => setNewQuiz({...newQuiz, is_bnsp: e.target.checked, maxRetries: e.target.checked ? 3 : maxQuizRetries})}
                         className="h-4 w-4 rounded border-slate-300 text-e17-navy focus:ring-e17-navy"
                       />
                       <label htmlFor="quiz_is_bnsp" className="text-sm font-medium text-slate-700 cursor-pointer">
@@ -760,7 +762,7 @@ export default function MentorSessionDetailPage({
                                     <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 rounded uppercase">BNSP</span>
                                   )}
                                 </div>
-                                <p className="text-xs text-slate-500 mt-0.5">KUM: {quiz.passing_grade} | Max Percobaan: {quiz.max_retries}x</p>
+                                <p className="text-xs text-slate-500 mt-0.5">KUM: {quiz.passing_grade} | Max Percobaan: {quiz.is_bnsp && quiz.max_retries == null ? '–' : `${quiz.max_retries ?? maxQuizRetries}x`}</p>
                                 {quiz.deadline && <p className="text-xs text-rose-600 font-bold mt-0.5">Deadline: {new Date(quiz.deadline).toLocaleString('id-ID')}</p>}
                               </div>
                             </div>
@@ -779,7 +781,7 @@ export default function MentorSessionDetailPage({
                                   id: quiz.id, 
                                   title: quiz.title, 
                                   passingGrade: quiz.passing_grade, 
-                                  maxRetries: quiz.max_retries, 
+                                  maxRetries: quiz.max_retries,
                                   deadline: localDeadline,
                                   is_bnsp: quiz.is_bnsp || false
                                 });
@@ -975,7 +977,7 @@ export default function MentorSessionDetailPage({
                    </div>
                    <div>
                      <label className="block text-xs font-bold text-slate-700 mb-1">Max Percobaan</label>
-                     <input required placeholder="1" value={editingQuiz.maxRetries || ''} onFocus={e => e.target.select()} onChange={e => setEditingQuiz({...editingQuiz, maxRetries: e.target.value === '' ? ('' as any) : (parseInt(e.target.value) || 0)})} type="number" min="1" className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm" />
+                     <input required placeholder="1" value={editingQuiz.maxRetries ?? (editingQuiz.is_bnsp ? '' : maxQuizRetries)} onFocus={e => e.target.select()} onChange={e => setEditingQuiz({...editingQuiz, maxRetries: e.target.value === '' ? ('' as any) : (parseInt(e.target.value) || 0)})} type="number" min="1" className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm" />
                    </div>
                  </div>
                   <div>

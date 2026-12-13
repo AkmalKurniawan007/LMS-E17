@@ -1127,7 +1127,9 @@ test('SUITE 5: updateOrderStatus tier upgrade, NULL preservation, and junior gua
 test('SUITE 6: Siswa Dashboard Page fail-closed handling', async t => {
   let mockSupabase;
 
-  const dashboardPage = load('src/app/(lms)/(dashboard)/siswa/page.tsx', name => {
+  const dashboardPage = load('src/app/(lms)/(dashboard)/siswa/page.tsx', function resolveDashboard(name) {
+    if (name === '@/lib/app-settings.server') return { getAppSettings: async () => ({ lateGraceHours: 0 }) };
+    if (name === '@/lib/task-deadline') return load('src/lib/task-deadline.ts', resolveDashboard);
     if (name === '@/lib/session-schedule-window') return load('src/lib/session-schedule-window.ts', dep => {
       assert.equal(dep, '@/app/(lms)/(dashboard)/admin/batches/[batchId]/session-schedule');
       return load('src/app/(lms)/(dashboard)/admin/batches/[batchId]/session-schedule.ts', () => assert.fail('Unexpected schedule dependency'));
@@ -1338,6 +1340,7 @@ test('SUITE 7: LmsLayout client component privilege state & fail-closed checks',
   };
 
   const LmsLayout = load('src/app/(lms)/layout.tsx', name => {
+    if (name === '@/lib/app-settings') return load('src/lib/app-settings.ts', dep => { throw Error(dep); });
     if (name === 'react') return mockReact;
     if (name === '@supabase/supabase-js') return require(name);
     if (name === 'react/jsx-runtime') return {
