@@ -52,6 +52,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  redirects() {
+    return [{ source: "/siswa/attendance", destination: "/siswa/courses", permanent: false }];
+  },
   images: {
     // Foto marketing masih dari layanan luar; next/image mengubah ukuran & format (WebP) di server.
     remotePatterns: [

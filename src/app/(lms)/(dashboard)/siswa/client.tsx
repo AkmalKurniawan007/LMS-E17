@@ -365,7 +365,7 @@ export default function SiswaDashboardClient({
               <h2 className="font-bold text-e17-dark flex items-center text-sm">
                 <Percent className="mr-2 h-4 w-4 text-e17-navy" /> Status Kehadiran
               </h2>
-              <Link href="/siswa/attendance" className="text-xs font-semibold text-e17-navy hover:underline">Detail</Link>
+              <Link href={`/siswa/courses?batch=${encodeURIComponent(activeBootcamp.id)}`} className="text-xs font-semibold text-e17-navy hover:underline">Kehadiran per sesi</Link>
             </div>
             <div className="flex items-center">
               <div className="relative flex items-center justify-center h-16 w-16 shrink-0">

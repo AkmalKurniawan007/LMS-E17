@@ -35,6 +35,20 @@ test('empty profile date is saved as null', () => {
   assert.ok(read('profile/page.tsx').includes('birth_date: profile.birth_date || null'))
 })
 
+test('dashboard attendance link goes straight to the same batch in Kelas Saya', () => {
+  const client = read('siswa/client.tsx')
+  assert.match(client, /href=\{`\/siswa\/courses\?batch=\$\{encodeURIComponent\(activeBootcamp\.id\)\}`\}[^>]*>Kehadiran per sesi<\/Link>/)
+  assert.doesNotMatch(client, /href="\/siswa\/attendance"/)
+})
+
+test('old attendance URL redirects to the existing student course page', async () => {
+  const { default: config } = load('../../../../next.config.ts', null, { 'next-intl/plugin': { default: () => config => config } })
+  assert.deepEqual((await config.redirects?.())?.find(r => r.source === '/siswa/attendance'), {
+    source: '/siswa/attendance', destination: '/siswa/courses', permanent: false,
+  })
+  assert.ok(read('siswa/courses/page.tsx').includes('Sudah Absen'))
+})
+
 const today = new Date().toLocaleDateString('sv-SE')
 const meeting = 'https://meet.example.org/room'
 const schedule = load('../../../lib/session-schedule-window.ts', null, {})
