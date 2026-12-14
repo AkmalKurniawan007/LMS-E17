@@ -53,7 +53,10 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
   redirects() {
-    return [{ source: "/siswa/attendance", destination: "/siswa/courses", permanent: false }];
+    return [
+      { source: "/siswa/attendance", destination: "/siswa/courses", permanent: false },
+      { source: "/admin/marketing", destination: "/admin/marketing/programs", permanent: false },
+    ];
   },
   images: {
     // Foto marketing masih dari layanan luar; next/image mengubah ukuran & format (WebP) di server.

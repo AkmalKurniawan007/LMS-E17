@@ -104,14 +104,14 @@ export default function MarketingDashboardPage() {
                   </div>
                 </Link>
                 
-                <Link href="/admin/marketing" className="group flex items-center justify-between p-4 rounded-xl border border-slate-200 hover:border-e17-primary hover:bg-slate-50 transition-colors">
+                <Link href="/admin/marketing/programs" className="group flex items-center justify-between p-4 rounded-xl border border-slate-200 hover:border-e17-primary hover:bg-slate-50 transition-colors">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-lg bg-purple-50 flex items-center justify-center group-hover:bg-purple-100 transition-colors">
                       <Globe className="w-4 h-4 text-purple-600" />
                     </div>
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">Edit Course</p>
-                      <p className="text-xs text-slate-500">Ubah teks halaman depan</p>
+                      <p className="text-sm font-semibold text-slate-900">Program &amp; Video</p>
+                      <p className="text-xs text-slate-500">Kelola program, paket, dan materi video</p>
                     </div>
                   </div>
                 </Link>
