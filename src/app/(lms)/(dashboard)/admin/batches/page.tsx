@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Pagination } from "@/components/ui/pagination"
 import { createClient } from "@/utils/supabase/client"
+import { BATCH_KIND_LABELS, batchKindLabel } from "@/lib/batch-kind"
 
 export default function AdminBatchesPage() {
   const supabase = createClient()
@@ -14,6 +15,7 @@ export default function AdminBatchesPage() {
   const [isLoading, setIsLoading] = React.useState(true)
   const [searchQuery, setSearchQuery] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState("Semua")
+  const [kindFilter, setKindFilter] = React.useState("Semua")
   const [currentPage, setCurrentPage] = React.useState(1)
   const itemsPerPage = 10
 
@@ -22,13 +24,14 @@ export default function AdminBatchesPage() {
       const matchSearch = b.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           b.program.toLowerCase().includes(searchQuery.toLowerCase())
       const matchStatus = statusFilter === "Semua" ? true : b.status === statusFilter
-      return matchSearch && matchStatus
+      const matchKind = kindFilter === "Semua" || (b.batch_kind ?? "") === kindFilter
+      return matchSearch && matchStatus && matchKind
     })
-  }, [batches, searchQuery, statusFilter])
+  }, [batches, searchQuery, statusFilter, kindFilter])
 
   React.useEffect(() => {
     setCurrentPage(1)
-  }, [searchQuery, statusFilter])
+  }, [searchQuery, statusFilter, kindFilter])
 
   const paginatedBatches = React.useMemo(() => {
     const startIndex = (currentPage - 1) * itemsPerPage
@@ -46,6 +49,7 @@ export default function AdminBatchesPage() {
       .select(`
         id,
         name,
+        batch_kind,
         start_date,
         end_date,
         programs ( name ),
@@ -67,6 +71,7 @@ export default function AdminBatchesPage() {
         return {
           id: b.id,
           name: b.name,
+          batch_kind: b.batch_kind,
           program: b.programs?.name || "Program Dihapus",
           mentor: b.batch_mentors?.[0]?.users?.full_name || "Belum Ada",
           startDate: new Date(b.start_date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }),
@@ -132,8 +137,8 @@ export default function AdminBatchesPage() {
       </div>
 
       {/* Toolbar */}
-      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between card-clean p-4">
-        <div className="relative w-full sm:w-96">
+      <div className="flex flex-col lg:flex-row gap-4 items-center justify-between card-clean p-4">
+        <div className="relative w-full lg:w-96">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
             <Search className="h-4 w-4 text-slate-400" />
           </div>
@@ -145,13 +150,25 @@ export default function AdminBatchesPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
-        <div className="flex items-center space-x-2 w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
+          <select
+            aria-label="Jenis Batch"
+            className="h-10 w-full lg:w-48 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy"
+            value={kindFilter}
+            onChange={e => setKindFilter(e.target.value)}
+          >
+            <option value="Semua">Semua Jenis</option>
+            {Object.entries(BATCH_KIND_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+            <option value="">{batchKindLabel(null)}</option>
+          </select>
           <div className="relative w-full">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <Filter className="h-4 w-4 text-slate-400" />
             </div>
             <select
-              className="flex h-10 w-full sm:w-48 rounded-md border border-slate-300 bg-white pl-10 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy"
+              className="flex h-10 w-full lg:w-48 rounded-md border border-slate-300 bg-white pl-10 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
@@ -200,6 +217,9 @@ export default function AdminBatchesPage() {
                       <Link href={`/admin/batches/${batch.id}`} className="font-bold text-e17-dark hover:text-e17-navy transition-colors">
                         {batch.name}
                       </Link>
+                      <span className="block w-fit mt-1 px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                        {batchKindLabel(batch.batch_kind)}
+                      </span>
                     </td>
                     <td className="px-6 py-4 text-slate-600">{batch.program}</td>
                     <td className="px-6 py-4 text-slate-600">{batch.mentor}</td>

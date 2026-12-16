@@ -7,6 +7,7 @@ import { ArrowLeft, Save, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/utils/supabase/client"
+import { BATCH_KIND_LABELS, batchKindLabel, isBatchKind } from "@/lib/batch-kind"
 
 import { useAcademicSettings } from '@/lib/academic-settings-context'
 
@@ -24,6 +25,7 @@ function CreateBatchForm() {
 
   const [formData, setFormData] = React.useState({
     program_id: preselectedProgramId,
+    batch_kind: "",
     name: "",
     mentor_id: "",
     start_date: "",
@@ -60,6 +62,11 @@ function CreateBatchForm() {
       return
     }
 
+    if (formData.batch_kind !== "" && !isBatchKind(formData.batch_kind)) {
+      alert("Jenis batch tidak valid.")
+      return
+    }
+
     setIsSubmitting(true)
     
     // 1. Insert into batches
@@ -68,6 +75,7 @@ function CreateBatchForm() {
       .insert({
         program_id: formData.program_id,
         name: formData.name,
+        batch_kind: formData.batch_kind || null,
         start_date: formData.start_date,
         end_date: formData.end_date || null,
         timezone: formData.timezone,
@@ -150,6 +158,22 @@ function CreateBatchForm() {
                   value={formData.name}
                   onChange={e => setFormData({...formData, name: e.target.value})}
                 />
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="batch-kind" className="text-sm font-semibold text-slate-700">Jenis Batch</label>
+                <select
+                  id="batch-kind"
+                  className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy"
+                  value={formData.batch_kind}
+                  onChange={e => setFormData({...formData, batch_kind: e.target.value})}
+                  disabled={isLoading || isSubmitting}
+                >
+                  <option value="">{batchKindLabel(null)}</option>
+                  {Object.entries(BATCH_KIND_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-2">

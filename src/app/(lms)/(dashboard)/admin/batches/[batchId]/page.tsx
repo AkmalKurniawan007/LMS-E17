@@ -12,6 +12,7 @@ import { SessionLocation, SessionLocationFields } from "@/components/SessionLoca
 import { buildLocationPayload } from "@/lib/session-location"
 import { Input } from "@/components/ui/input"
 import { createClient } from "@/utils/supabase/client"
+import { BATCH_KIND_LABELS, batchKindLabel, isBatchKind } from "@/lib/batch-kind"
 import DatePicker from "react-datepicker"
 import "react-datepicker/dist/react-datepicker.css"
 import { id } from "date-fns/locale"
@@ -38,6 +39,8 @@ export default function AdminBatchDetailPage({
   const [activeTab, setActiveTab] = React.useState<"students" | "sessions" | "settings" | "certificates">("students")
 
   const [batchData, setBatchData] = React.useState<any>(null)
+  const [batchKind, setBatchKind] = React.useState("")
+  const [isSavingKind, setIsSavingKind] = React.useState(false)
   const [students, setStudents] = React.useState<any[]>([])
   const [sessions, setSessions] = React.useState<any[]>([])
   const [mentors, setMentors] = React.useState<any[]>([])
@@ -101,7 +104,7 @@ export default function AdminBatchDetailPage({
     supabase
       .from('batches')
       .select(`
-        id, name, start_date, end_date, program_id, certificate_template_url,
+        id, name, batch_kind, start_date, end_date, program_id, certificate_template_url,
         programs ( name ),
         batch_mentors ( mentor_id, users ( full_name ) )
       `)
@@ -141,6 +144,7 @@ export default function AdminBatchDetailPage({
         mentor: (batch.batch_mentors as any)?.[0]?.users?.full_name || "Belum Ada",
         status
       })
+      setBatchKind(batch.batch_kind ?? "")
       setEditForm({
         name: batch.name,
         start_date: batch.start_date,
@@ -170,6 +174,32 @@ export default function AdminBatchDetailPage({
     }
 
     setIsLoading(false)
+  }
+
+  const handleSaveKind = async () => {
+    if (batchData.id !== batchId || (batchKind !== "" && !isBatchKind(batchKind))) {
+      alert("Gagal menyimpan jenis batch. Periksa kembali pilihan Anda.")
+      return
+    }
+    const batch_kind = batchKind || null
+    setIsSavingKind(true)
+    try {
+      const { data, error } = await supabase.from('batches')
+        .update({ batch_kind })
+        .eq('id', batchId)
+        .select('id,batch_kind')
+        .maybeSingle()
+      if (error || !data || data.id !== batchId || data.batch_kind !== batch_kind) {
+        alert("Gagal menyimpan jenis batch. Silakan muat ulang halaman.")
+        return
+      }
+      setBatchData({ ...batchData, batch_kind })
+      alert("Jenis batch berhasil disimpan.")
+    } catch {
+      alert("Gagal menyimpan jenis batch. Silakan muat ulang halaman.")
+    } finally {
+      setIsSavingKind(false)
+    }
   }
 
   const handleUpdateBatch = async () => {
@@ -1088,6 +1118,26 @@ export default function AdminBatchDetailPage({
               <h2 className="text-lg font-bold text-e17-dark">Pengaturan Batch</h2>
               <p className="text-sm text-slate-500">Ubah informasi dasar batch dan penugasan mentor.</p>
             </div>
+            <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-end gap-3">
+              <div className="space-y-2 sm:w-64">
+                <label htmlFor="batch-kind" className="text-sm font-semibold text-slate-700">Jenis Batch</label>
+                <select
+                  id="batch-kind"
+                  className="flex h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-e17-navy"
+                  value={batchKind}
+                  onChange={e => setBatchKind(e.target.value)}
+                  disabled={isSaving || isSavingKind}
+                >
+                  <option value="">{batchKindLabel(null)}</option>
+                  {Object.entries(BATCH_KIND_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </div>
+              <Button type="button" variant="orange" onClick={handleSaveKind} disabled={isSaving || isSavingKind || batchKind === (batchData.batch_kind ?? "")}>
+                {isSavingKind ? "Menyimpan..." : "Simpan Jenis Batch"}
+              </Button>
+            </div>
             <div className="p-6 max-w-2xl space-y-6">
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-slate-700">Nama Batch</label>
@@ -1129,7 +1179,7 @@ export default function AdminBatchDetailPage({
               </div>
               
               <div className="pt-4 border-t border-slate-100 flex justify-end">
-                <Button variant="orange" className="font-bold shadow-sm" onClick={handleUpdateBatch} disabled={isSaving}>
+                <Button variant="orange" className="font-bold shadow-sm" onClick={handleUpdateBatch} disabled={isSaving || isSavingKind}>
                   {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                   Simpan Perubahan
                 </Button>
